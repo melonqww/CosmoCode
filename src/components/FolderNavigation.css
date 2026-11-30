@@ -1,0 +1,11 @@
+.storage-folder-navigation{gap:8px;min-width:0}
+.storage-folder-navigation>.notes-all-button{flex:none}
+.storage-navigation-arrows{display:flex;align-items:center;gap:2px;flex:none}
+.storage-navigation-arrows button{display:grid;place-items:center;width:27px;height:27px;padding:4px}
+.storage-navigation-arrows svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.storage-folder-path{display:flex;align-items:center;min-width:0;overflow-x:auto;scrollbar-width:none;color:var(--subtle)}
+.storage-folder-path::-webkit-scrollbar{display:none}
+.storage-folder-path>span{display:flex;align-items:center;flex:none}
+.storage-folder-path button{padding:4px 5px;font-size:11px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--subtle)}
+.storage-folder-path button[aria-current]{color:var(--text)}
+.storage-path-slash{margin:0 3px;font-size:11px;color:var(--muted)}

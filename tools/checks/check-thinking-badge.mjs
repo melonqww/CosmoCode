@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';import {build} from 'esbuild';
+await build({entryPoints:['src/lib/thinkingBadge.ts'],outfile:'output/thinking-badge-test.mjs',bundle:true,platform:'node',format:'esm'});
+const {thinkingBadge}=await import('../../output/thinking-badge-test.mjs');
+const neon={mode:'levels',values:['low','medium','high','xhigh'],default:'high'};
+assert.equal(thinkingBadge(neon),'Высокое');assert.equal(thinkingBadge(neon,{enabled:true,level:'xhigh'}),'Очень высокое');assert.equal(thinkingBadge(neon,{enabled:false,level:'minimal'}),'Высокое');
+assert.equal(thinkingBadge({mode:'configurable',values:[false,true],default:true},{enabled:false}),'Размышления выключены');
+assert.equal(thinkingBadge({mode:'always',values:[true],default:true},{enabled:false}),'Размышления включены');assert.equal(thinkingBadge({mode:'unknown',values:[]},{enabled:true,level:'high'}),null);
+const gemma={mode:'toggle',values:[false,true]};
+assert.equal(thinkingBadge(gemma),'Автоматически');
+assert.equal(thinkingBadge(gemma,{enabled:true}),'Размышления включены');
+assert.equal(thinkingBadge(gemma,{enabled:false}),'Размышления выключены');
+console.log('PASS full labels follow model capability, selected state and defaults');

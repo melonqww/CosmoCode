@@ -1,0 +1,101 @@
+# Dependencies and generated application bundles
+node_modules/
+dist/
+dist-ssr/
+/src-tauri/target/
+/src-tauri/gen/schemas/
+/src-tauri/resources/adapters/
+/src-tauri/resources/legal/
+/tools/vendor/
+
+# Local planning, audit notes and editor preferences
+/Architecture/
+/SYSTEM-AUDIT.md
+/.vscode/
+/.idea/
+/.codex/
+/.agents/
+
+# Personal application data and exported conversations
+/saves/
+/backups/
+/chat-history/
+/checkpoints/
+/documents/
+/data/
+/UserData/
+/UserData.migrating-*/
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+*.dpapi
+chat-history.json
+chat-history*.json
+adapter-settings.json
+
+# API keys and machine-specific configuration
+.env
+.env.*
+!.env.example
+*.local
+*.pem
+*.key
+
+# Model weights and training data are distributed separately
+/models/
+/datasets/
+*.gguf
+*.safetensors
+*.onnx
+*.pt
+*.pth
+
+# Build metadata, logs and temporary files
+/output/*
+!/output/autostart-build-config.json
+*.tsbuildinfo
+/vite.config.js
+/vite.config.d.ts
+*.log
+*.tmp
+*.bak
+*~
+.DS_Store
+Thumbs.db
+
+# Keep source, lockfiles, build provenance, README, LICENSE, NOTICE,
+# model documentation and legal notices/source snapshots in the repository.
+
+# Downloaded voice runtime; recreated from verified upstream assets
+/src-tauri/resources/whisper/
+*.bin.part
+
+# Generated isolated context checks
+/tests/.context-runtime/
+/tests/.task-runtime/
+/tests/.sounds-runtime/
+/tests/.plan-progress-runtime/
+/tests/.questions-runtime/
+/tests/.skills-runtime/
+/tests/.skills-fixtures/
+/tests/.storage-runtime/
+/tests/skills-native-check.rmeta
+
+/tests/.mcp-runtime/
+/tests/.mcp-update-runtime/
+/tests/.performance-runtime/
+/output/playwright/
+/output/model-settings-preview/
+/.playwright-cli/
+
+/tests/.git-runtime/
+/tests/.usage-runtime/
+
+# Regenerated test bundles and isolated workspaces
+/tests/.*-runtime/
+/tests/.runtime-upgrades/
+/tests/*.bundle.mjs
+/tests/*-results.json

@@ -1,0 +1,17 @@
+name: Feature request
+description: Explain a task that CosmoCode could support better.
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the task and the current difficulty.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Include alternatives if you have tried them.
+    validations:
+      required: true

@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" role="img" aria-label="CosmoCode — Your personal AI workspace">
+  <defs>
+    <linearGradient id="star-cream-dark" x1="40" y1="30" x2="79" y2="98" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff0cc" />
+      <stop offset="1" stop-color="#f4dfae" />
+    </linearGradient>
+    <clipPath id="star-clip-dark">
+      <path d="M62.3 21.4Q62.5 20.3 63.2 21.5C73 35 74 51 83 58C91 63 101 62 108 62.2Q109 62.3 108.2 63C100 69 89 71 78 74C66 81 64 86 64.4 102.5Q64.3 103.4 63.5 102.4C56 92 54 80 49 74C43 64 37 63 20.4 63Q19.1 63 20.3 62C35 52 54 57 60 40C62.2 34 62.3 27 62.3 21.4Z M49 74L61.5 50Q63.3 47.3 65 50L78 74C65 64.5 61 64 49 74Z" clip-rule="evenodd" />
+    </clipPath>
+    <radialGradient id="ambient-dark" cx="50%" cy="46%" r="55%">
+      <stop offset="0%" stop-color="#e8bd69" stop-opacity="0.08" />
+      <stop offset="55%" stop-color="#e46b50" stop-opacity="0.03" />
+      <stop offset="100%" stop-color="#141413" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <rect width="1200" height="300" rx="18" fill="#141413" />
+  <rect x="0.75" y="0.75" width="1198.5" height="298.5" rx="17.25" fill="none" stroke="#2a2926" stroke-width="1.5" />
+  <rect width="1200" height="300" rx="18" fill="url(#ambient-dark)" />
+
+  <!-- Subtle orbital hairlines -->
+  <g fill="none" stroke="#f4dfae" stroke-opacity="0.07" stroke-width="1">
+    <ellipse cx="600" cy="150" rx="470" ry="128" />
+    <ellipse cx="600" cy="150" rx="340" ry="92" />
+    <circle cx="240" cy="76" r="2" fill="#f4dfae" fill-opacity="0.24" stroke="none" />
+    <circle cx="965" cy="222" r="2" fill="#e46b50" fill-opacity="0.32" stroke="none" />
+    <circle cx="888" cy="68" r="1.5" fill="#f4dfae" fill-opacity="0.18" stroke="none" />
+    <circle cx="312" cy="236" r="1.5" fill="#f4dfae" fill-opacity="0.16" stroke="none" />
+  </g>
+
+  <!-- CosmoCode star emblem -->
+  <g transform="translate(556, 36) scale(0.6875)">
+    <path d="M62.3 21.4Q62.5 20.3 63.2 21.5C73 35 74 51 83 58C91 63 101 62 108 62.2Q109 62.3 108.2 63C100 69 89 71 78 74C66 81 64 86 64.4 102.5Q64.3 103.4 63.5 102.4C56 92 54 80 49 74C43 64 37 63 20.4 63Q19.1 63 20.3 62C35 52 54 57 60 40C62.2 34 62.3 27 62.3 21.4Z M49 74L61.5 50Q63.3 47.3 65 50L78 74C65 64.5 61 64 49 74Z" fill-rule="evenodd" fill="url(#star-cream-dark)" />
+    <g clip-path="url(#star-clip-dark)">
+      <path fill="#e8bd69" d="M63 21C78 40 75 58 69 69L78 74L88 57L75 31Z" />
+      <path fill="#e46b50" d="M70 34C78 54 80 61 95 62L111 62L106 72L78 74C72 65 75 48 70 34Z" />
+      <path fill="#e46b50" d="M78 74C65 66 55 77 60 92L65 106C63 90 65 81 78 74Z" />
+    </g>
+  </g>
+
+  <text x="600" y="176" text-anchor="middle" fill="#f4f1ea" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, Helvetica, Arial, sans-serif" font-size="44" font-weight="600" letter-spacing="-0.025em">CosmoCode</text>
+  <text x="600" y="216" text-anchor="middle" fill="#b7b1a6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, Helvetica, Arial, sans-serif" font-size="18" font-weight="400" letter-spacing="0.01em">Intelligence, on your terms.</text>
+  <text x="600" y="248" text-anchor="middle" fill="#827d74" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="400" letter-spacing="0.02em">Local and cloud models · Your knowledge, your tools, your machine</text>
+</svg>

@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';
+import {mkdir,writeFile} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+import path from 'node:path';
+import mcps from '../mcp-catalog.json' with {type:'json'};
+import skills from '../skill-catalog.json' with {type:'json'};
+const saved=new Map();globalThis.localStorage={getItem:key=>saved.get(key)??null,setItem:(key,value)=>saved.set(key,value)};
+globalThis.window=Object.assign(new EventTarget(),{setInterval:()=>1,clearInterval:()=>{}});
+const source=mcps.find(item=>item.id==='context7'),skill=skills.find(item=>item.id==='json-canvas');
+const connections=[{config:{id:'catalog-context7',catalogId:'context7',version:source.version,description:'',enabled:true,allowedTools:['fixture_read'],command:'C:/fixture/node.exe',args:['old-server.js']},catalog:null}];
+globalThis.catalogMock={calls:[],sources:{mcps:mcps.map(item=>item.id===source.id?{...item,latestVersion:'99.0.0'}:item),skills:skills.map(item=>item.id===skill.id?{...item,revision:'a'.repeat(40)}:item),checkedAt:Date.now(),errors:[]},connections,skillState:{installed:[{id:skill.id,revision:skill.revision,installedAt:0}],catalog:skills,updates:[skill.id],custom:[],damaged:[]}};
+const out=path.resolve('tests/.skills-runtime/notices.mjs');await mkdir(path.dirname(out),{recursive:true});
+await build({stdin:{contents:`export * from './src/lib/catalogUpdates';export * from './src/lib/catalogNotices';`,resolveDir:process.cwd()},outfile:out,bundle:true,platform:'node',format:'esm',plugins:[{name:'fixture-ipc',setup(b){b.onResolve({filter:/^@tauri-apps\/api\/core$/},()=>({path:'ipc',namespace:'fixture'}));b.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:`export class Channel{};export async function invoke(name,args){const m=globalThis.catalogMock;m.calls.push({name,args});if(name==='catalog_refresh')return structuredClone(m.sources);if(name==='mcp_list')return {connections:structuredClone(m.connections)};if(name==='skills_list')return structuredClone(m.skillState);throw Error('Forbidden unexpected IPC: '+name);}`,loader:'js'}));}}]});
+let lib=await import(pathToFileURL(out).href);const mock=globalThis.catalogMock;
+await lib.refreshCatalogs(true);assert.equal(lib.unreadUpdates('mcp').length,1);assert.equal(lib.unreadUpdates('skill').length,1);
+assert.ok(mock.calls.every(call=>!['skills_install','mcp_install_package','mcp_save','mcp_probe','mcp_call'].includes(call.name)));
+assert.deepEqual(mock.connections,connections);console.log('PASS discovery never installs, starts, disables or rewrites the old MCP');
+assert.equal(lib.unreadUpdates('mcp').length,1);await lib.markUpdateSeen('mcp',source.id);assert.equal(lib.unreadUpdates('mcp').length,0);assert.equal(lib.unreadUpdates('skill').length,1);
+await lib.refreshCatalogs(true);assert.equal(lib.unreadUpdates('mcp').length,0);console.log('PASS one card clears only its own version; refresh does not revive a viewed dot');
+lib=await import(pathToFileURL(out).href+'?restart');await lib.refreshCatalogs(false,true);assert.equal(lib.unreadUpdates('mcp').length,0);assert.equal(lib.unreadUpdates('skill').length,1);console.log('PASS viewed and unviewed states survive a module restart');
+mock.sources.mcps.find(item=>item.id===source.id).latestVersion='100.0.0';await lib.refreshCatalogs(true);assert.equal(lib.unreadUpdates('mcp').length,1);console.log('PASS a newer release shows a new unread dot');
+await lib.setAutoUpdates(false);mock.calls.length=0;const stop=lib.startCatalogUpdates();await lib.refreshCatalogs();stop();assert.equal(mock.calls.find(call=>call.name==='catalog_refresh').args.cachedOnly,true);console.log('PASS disabled checks restore cached notices without requesting a network refresh');
+mock.connections[0].config.version='100.0.0';await lib.refreshInstalledUpdates();assert.equal(lib.unreadUpdates('mcp').length,0);console.log('PASS installing a release clears its update; seen status never forces installation');
+const {checkSources}=await import('../catalog-sources.mjs');const originalFetch=globalThis.fetch;globalThis.fetch=()=>{throw Error('Cached startup must not access network');};
+try{await checkSources({root:path.resolve('tests/.skills-runtime/cached-notices'),cachedOnly:true});}finally{globalThis.fetch=originalFetch;}
+console.log('PASS cached-only native adapter path works without network');
+await writeFile('tests/catalog-notice-results.json',JSON.stringify({manualInstallationOnly:true,perVersionSeenState:true,restartPersistence:true,newReleaseRenotifies:true,cachedStartupWithoutNetwork:true,oldConnectionPreserved:true},null,2)+'\n');

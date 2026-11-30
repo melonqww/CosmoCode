@@ -1,0 +1,14 @@
+.profile-data-settings{display:grid;gap:18px}
+.profile-transfer-row{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:18px 0;border-top:1px solid var(--line)}
+.profile-transfer-row h3,.profile-import-review h3{margin:0;color:var(--text);font-size:13px;font-weight:550}
+.profile-transfer-row p{margin:5px 0 0!important}.profile-transfer-row>button{flex:none}
+.profile-data-settings button{border:1px solid var(--line);border-radius:8px;padding:8px 12px;background:transparent;color:var(--text);font:inherit;font-size:12px;cursor:pointer;transition:background-color .15s,border-color .15s}
+.profile-data-settings button:hover:not(:disabled){background:var(--hover);border-color:var(--line-strong)}
+.profile-data-settings button:disabled{opacity:.45;cursor:default}.profile-data-settings button:focus-visible{outline:2px solid var(--subtle);outline-offset:2px}
+.profile-import-review{padding:18px;border:1px solid var(--line-strong);border-radius:10px;background:var(--input)}
+.profile-import-review dl{display:grid;grid-template-columns:1fr auto;gap:8px 20px;max-width:320px;margin:18px 0;font-size:12px}
+.profile-import-review dt{color:var(--muted)}.profile-import-review dd{margin:0;font-variant-numeric:tabular-nums}
+.profile-import-review .profile-import-confirm{background:var(--raised);border-color:var(--line-strong)}
+.profile-transfer-progress{display:grid;gap:8px;margin:12px 0;color:var(--subtle);font-size:12px}.profile-transfer-progress progress{width:100%;height:4px;accent-color:var(--text)}
+@media(max-width:1000px){.profile-transfer-row{align-items:flex-start;gap:12px;flex-direction:column}}
+@media(prefers-reduced-motion:reduce){.profile-data-settings button{transition:none}}

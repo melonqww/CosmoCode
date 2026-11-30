@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import { build } from 'esbuild';
+const result = await build({ entryPoints: ['src/lib/modelCatalog.ts'], write: false, bundle: true, platform: 'node', format: 'esm' });
+const { modelDisplayName } = await import('data:text/javascript;base64,' + Buffer.from(result.outputFiles[0].text).toString('base64'));
+assert.equal(modelDisplayName('hf.co/turintech/Qwen3.5-0.8B-Artemis-GGUF:Q5_K_M'), 'Qwen3.5 0.8B Artemis');
+assert.equal(modelDisplayName('hf.co/author/DeepSeek-R1-Distill-Qwen-7B-GGUF:Q4_K_M'), 'DeepSeek R1 Distill Qwen 7B');
+assert.equal(modelDisplayName('hf.co/author/Model-Q4_K_M-GGUF:Q4_K_M'), 'Model');
+assert.equal(modelDisplayName('hf.co/unsloth/Qwen3.5-9B-Instruct-UD-Q4_K_XL-GGUF:Q4_K_XL'), 'Qwen3.5 9B Instruct');
+assert.equal(modelDisplayName('bartowski/Llama-3.3-70B-Instruct-GGUF:Q4_K_M'), 'Llama 3.3 70B Instruct');
+assert.equal(modelDisplayName('registry.ollama.ai/library/qwen3:14b'), 'Qwen3 14B');
+assert.equal(modelDisplayName('qwen3:14b'), 'Qwen3 14B');
+assert.equal(modelDisplayName('qwen3.5:4b'), 'Qwen3.5 4B');
+assert.equal(modelDisplayName('my-custom-model:latest'), 'my-custom-model:latest');
+assert.equal(modelDisplayName('api:google:gemini-2.5-pro'), 'Gemini 2.5 Pro');
+console.log('PASS model display names normalize HF/registry/quant junk consistently');

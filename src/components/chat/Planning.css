@@ -1,0 +1,34 @@
+.composer-add-menu{position:relative;display:flex;align-items:center;gap:5px}
+.composer-actions-menu{position:absolute;bottom:calc(100% + 10px);left:0;min-width:225px;padding:5px;border:1px solid var(--line);border-radius:12px;background:var(--panel,#222);box-shadow:0 8px 24px #0005;z-index:20;animation:composer-menu-in .14s ease-out}
+.composer-actions-menu button{width:100%;display:flex;align-items:center;gap:10px;padding:10px;border:0;border-radius:7px;background:transparent;color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.composer-actions-menu button:hover,.composer-actions-menu button:focus-visible{background:var(--select)}
+.composer-actions-menu svg,.planning-badge svg,.plan-card svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.composer-actions-menu svg{width:20px;height:20px;min-width:20px;flex:0 0 20px;stroke-width:1.6}
+.planning-badge{position:relative;display:grid;place-items:center;width:28px;height:28px;border:0;border-radius:7px;background:transparent;color:#dfbd71;cursor:pointer}
+.planning-badge:hover{background:var(--select)}
+.planning-badge .planning-remove{position:absolute;opacity:0;font-size:21px;color:var(--text);transition:opacity .14s}
+.planning-badge:hover>svg,.planning-badge:focus-visible>svg{opacity:0}
+.planning-badge .planning-remove svg{opacity:1;color:var(--text)}
+.planning-badge:hover .planning-remove,.planning-badge:focus-visible .planning-remove{opacity:1}
+.plan-card{margin:12px 0;padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--select)}
+.plan-card header{display:flex;align-items:center;justify-content:space-between;color:var(--subtle)}
+.plan-card-label{display:flex;align-items:center;gap:8px;font-size:12px}
+.plan-card header button{display:grid;place-items:center;border:0;border-radius:6px;padding:5px;background:transparent;color:var(--subtle);cursor:pointer}
+.plan-card h3{font-size:17px;margin:14px 0;overflow-wrap:anywhere}
+.plan-card-content{max-height:160px;overflow:hidden;mask-image:linear-gradient(#000 65%,transparent)}
+.plan-card.expanded .plan-card-content{max-height:none;mask-image:none}
+.plan-card footer{display:flex;justify-content:space-between;gap:10px;margin-top:14px}
+.plan-card footer button{border:1px solid var(--line);border-radius:7px;padding:7px 11px;background:transparent;color:var(--text);font:inherit;font-size:12px;cursor:pointer}
+.plan-card button:hover{background:var(--panel)}
+.plan-card button:disabled{opacity:.45;cursor:default}
+@keyframes composer-menu-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.composer-actions-menu{animation:none}.planning-remove{transition:none}}
+
+.plan-preview-panel .plan-preview-actions{display:flex;align-items:center;gap:4px;flex:none}
+.plan-preview-actions svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.plan-preview-panel header .plan-preview-actions button{display:grid;place-items:center;flex:none;width:32px;height:32px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--muted);cursor:pointer;transition:background-color .15s,color .15s}
+.plan-preview-panel header .plan-preview-actions button:hover{background:var(--hover);color:var(--text)}
+.plan-preview-panel header .plan-preview-actions button:focus-visible{outline:2px solid var(--subtle);outline-offset:2px}
+.plan-preview-panel header .plan-preview-actions button:disabled{opacity:.45;cursor:default}
+@media(prefers-reduced-motion:reduce){.plan-preview-panel header .plan-preview-actions button{transition:none}}
+.plan-card footer{flex-wrap:wrap}

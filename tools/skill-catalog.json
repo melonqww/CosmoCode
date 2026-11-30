@@ -1,0 +1,1360 @@
+[
+  {
+    "id": "frontend-design",
+    "name": "Дизайн интерфейсов",
+    "description": "Композиция, типографика и оформление веб-интерфейсов.",
+    "details": "Помогает выбрать визуальное направление, спланировать оформление и создать интерфейс под конкретную задачу.",
+    "capabilities": [
+      "Выбор цветов, шрифтов и компоновки",
+      "Создание страниц и компонентов",
+      "Проверка дизайна по исходному заданию"
+    ],
+    "author": "Anthropic",
+    "license": "Apache-2.0",
+    "repository": "anthropics/skills",
+    "revision": "dbd4588f9e1033efb41dad4bef2f7947c8993d44",
+    "folder": "skills/frontend-design",
+    "licenseSource": "skills/frontend-design/LICENSE.txt",
+    "keywords": "дизайн интерфейс сайт страница frontend design ui css layout typography",
+    "files": [
+      {
+        "path": "LICENSE.txt",
+        "source": "skills/frontend-design/LICENSE.txt",
+        "bytes": 10174,
+        "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+      },
+      {
+        "path": "SKILL.md",
+        "source": "skills/frontend-design/SKILL.md",
+        "bytes": 9390,
+        "sha256": "d91970639e9f5c37682ac7ab60094d35f1c7c1f38d731bd56396563aee10c1d3"
+      }
+    ]
+  },
+  {
+    "id": "internal-comms",
+    "name": "Отчёты и обновления",
+    "description": "Отчёты о прогрессе, новости проекта и ответы на частые вопросы.",
+    "details": "Помогает оформлять сообщения о ходе работы. Подбирает подходящий формат из включённых примеров.",
+    "capabilities": [
+      "Отчёты: прогресс, планы и проблемы",
+      "Новости и обновления проекта",
+      "Ответы на частые вопросы"
+    ],
+    "author": "Anthropic",
+    "license": "Apache-2.0",
+    "repository": "anthropics/skills",
+    "revision": "dbd4588f9e1033efb41dad4bef2f7947c8993d44",
+    "folder": "skills/internal-comms",
+    "licenseSource": "skills/internal-comms/LICENSE.txt",
+    "keywords": "отчёт отчет прогресс новости проекта faq updates status newsletter internal comms",
+    "files": [
+      {
+        "path": "LICENSE.txt",
+        "source": "skills/internal-comms/LICENSE.txt",
+        "bytes": 11345,
+        "sha256": "bc6b3af2f331cbc7fb0da1344efb2cbe5877a31498b4d70dbc7000f3405a1362"
+      },
+      {
+        "path": "SKILL.md",
+        "source": "skills/internal-comms/SKILL.md",
+        "bytes": 1511,
+        "sha256": "067b7587a344a928fc6534ef66b1bcd591fc7c26d207ea7ca3334aeb678d6475"
+      },
+      {
+        "path": "examples/3p-updates.md",
+        "source": "skills/internal-comms/examples/3p-updates.md",
+        "bytes": 3274,
+        "sha256": "087e4363c0f3513728a7e695eeb9ead5c3ecd12a4681b59340691180e65b68fc"
+      },
+      {
+        "path": "examples/company-newsletter.md",
+        "source": "skills/internal-comms/examples/company-newsletter.md",
+        "bytes": 3295,
+        "sha256": "30f81cfbdb03858a006169c72169024089c7c5d3d32611d337782da4f38c86b5"
+      },
+      {
+        "path": "examples/faq-answers.md",
+        "source": "skills/internal-comms/examples/faq-answers.md",
+        "bytes": 2366,
+        "sha256": "5ecd3356cd6666937f2ebefa753253edfdbdca15e368d07baf398bfcced72484"
+      },
+      {
+        "path": "examples/general-comms.md",
+        "source": "skills/internal-comms/examples/general-comms.md",
+        "bytes": 602,
+        "sha256": "4d3a4bb198a77626bcf018e96b2b45a2dbabed172d4ade0fcd70d23ae8a47a47"
+      }
+    ]
+  },
+  {
+    "id": "obsidian-markdown",
+    "name": "Заметки Obsidian",
+    "description": "Markdown-заметки со ссылками, тегами и свойствами.",
+    "details": "Помогает создавать и редактировать заметки в формате Obsidian. Работает с файлами выбранной папки проекта.",
+    "capabilities": [
+      "Внутренние ссылки и вложения",
+      "Свойства, теги и псевдонимы",
+      "Выделенные блоки и оформление заметок"
+    ],
+    "author": "Steph Ango (kepano)",
+    "license": "MIT",
+    "repository": "kepano/obsidian-skills",
+    "revision": "e389391fa6fa7d1fdade84b205bc8cd745141e6e",
+    "folder": "plugins/obsidian/skills/obsidian-markdown",
+    "licenseSource": "LICENSE",
+    "keywords": "obsidian заметка заметки markdown wikilink callout frontmatter vault",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "source": "plugins/obsidian/skills/obsidian-markdown/SKILL.md",
+        "bytes": 6120,
+        "sha256": "f1c4ff5257d3f9743af797d755cabeef129f553704d5ff67ebf1239f9569f081"
+      },
+      {
+        "path": "references/CALLOUTS.md",
+        "source": "plugins/obsidian/skills/obsidian-markdown/references/CALLOUTS.md",
+        "bytes": 1238,
+        "sha256": "9912ec2e3f8711f65b8ceb82cc19cbffc5e6f8ccf2ab627e18926c522c383d8b"
+      },
+      {
+        "path": "references/EMBEDS.md",
+        "source": "plugins/obsidian/skills/obsidian-markdown/references/EMBEDS.md",
+        "bytes": 861,
+        "sha256": "63b6205507e28fb58cf200bc348a2b139e50ae739743e2e6316732148973cb7a"
+      },
+      {
+        "path": "references/PROPERTIES.md",
+        "source": "plugins/obsidian/skills/obsidian-markdown/references/PROPERTIES.md",
+        "bytes": 1461,
+        "sha256": "f2d01b096a1c981a675e86b6a8c46bab271b278497646d465467b8120043b87c"
+      },
+      {
+        "path": "LICENSE",
+        "source": "LICENSE",
+        "bytes": 1077,
+        "sha256": "64c64d48361edfe8610016441bf593256ea9b67f133b00f47c55aa29ee878567"
+      }
+    ],
+    "checkedCommit": "e389391fa6fa7d1fdade84b205bc8cd745141e6e"
+  },
+  {
+    "id": "json-canvas",
+    "name": "Карты идей",
+    "description": "Карты идей и схемы связей в формате JSON Canvas.",
+    "details": "Помогает создавать и изменять файлы .canvas с текстовыми блоками, группами и связями. Готовый файл можно открыть в Obsidian.",
+    "capabilities": [
+      "Карты идей и схемы",
+      "Текстовые блоки, группы и связи",
+      "Проверка структуры JSON и ссылок между блоками"
+    ],
+    "author": "Steph Ango (kepano)",
+    "license": "MIT",
+    "repository": "kepano/obsidian-skills",
+    "revision": "60b7f25b04ffc718a615f69436bd6031859ea3e6",
+    "folder": "plugins/obsidian/skills/json-canvas",
+    "licenseSource": "LICENSE",
+    "keywords": "canvas карта идей схема mind map diagram nodes edges json",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "source": "plugins/obsidian/skills/json-canvas/SKILL.md",
+        "bytes": 8748,
+        "sha256": "4db4e69eea910b598c249e41bcdda85a70856348adaf11c35371198e258d50a6"
+      },
+      {
+        "path": "references/EXAMPLES.md",
+        "source": "plugins/obsidian/skills/json-canvas/references/EXAMPLES.md",
+        "bytes": 6476,
+        "sha256": "f5ce15a4b74643122396265e8c37c828874a4005794de2aee7030662968768eb"
+      },
+      {
+        "path": "LICENSE",
+        "source": "LICENSE",
+        "bytes": 1077,
+        "sha256": "64c64d48361edfe8610016441bf593256ea9b67f133b00f47c55aa29ee878567"
+      }
+    ],
+    "checkedCommit": "60b7f25b04ffc718a615f69436bd6031859ea3e6"
+  },
+  {
+    "id": "verification-before-completion",
+    "name": "Проверка результата",
+    "description": "Проверка выполненной работы перед сообщением о завершении.",
+    "details": "Помогает сопоставлять заявления о завершении с фактическими результатами команд, тестов и проверок.",
+    "capabilities": [
+      "Выбор проверки под задачу",
+      "Проверка вывода и кода завершения",
+      "Отчёт о подтверждённых результатах и ограничениях"
+    ],
+    "author": "Jesse Vincent (obra)",
+    "license": "MIT",
+    "repository": "obra/superpowers",
+    "revision": "bb92a77741419a4ab5f06e711a283343f1ada0c3",
+    "folder": "skills/verification-before-completion",
+    "licenseSource": "LICENSE",
+    "keywords": "проверка результат завершение тест сборка verification completion tests build evidence",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "source": "skills/verification-before-completion/SKILL.md",
+        "bytes": 3646,
+        "sha256": "2befe7fc55bcadaa3d97dd9e8efeb633d2561c0ebe74c5a8b17c4d9e7e4520b3"
+      },
+      {
+        "path": "LICENSE",
+        "source": "LICENSE",
+        "bytes": 1070,
+        "sha256": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400"
+      }
+    ]
+  },
+  {
+    "id": "copy-editing",
+    "name": "Редактура текста",
+    "description": "Редактирование текста: ясность, тон и точность формулировок.",
+    "details": "Оригинальный навык Copy Editing: последовательная редактура существующего маркетингового текста с сохранением смысла и авторского голоса.",
+    "capabilities": [
+      "Проверка ясности и тона",
+      "Улучшение формулировок",
+      "Проверка утверждений и согласованности"
+    ],
+    "author": "Corey Haines",
+    "license": "MIT",
+    "repository": "coreyhaines31/marketingskills",
+    "revision": "c7d7dfb6b460fc376b4b2204b78a9c9fd5ca6467",
+    "folder": "skills/copy-editing",
+    "licenseSource": "LICENSE",
+    "keywords": "редактура редактирование текст copy editing proofread polish",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "source": "skills/copy-editing/SKILL.md",
+        "bytes": 17894,
+        "sha256": "d23184ad62cbe29f64684b934c99d4ae8c7f03dec9c5a5d6bd492d645f5b9719"
+      },
+      {
+        "path": "evals/evals.json",
+        "source": "skills/copy-editing/evals/evals.json",
+        "bytes": 10564,
+        "sha256": "ebd1577d16a6c79a4c4fe230b758d68320c2c532ac653f039177c4ee91d9ddfa"
+      },
+      {
+        "path": "references/checklist.md",
+        "source": "skills/copy-editing/references/checklist.md",
+        "bytes": 2462,
+        "sha256": "b7779e6a33a752076825ea4304ed56b57a24eacd00d65be873297ca9365323a2"
+      },
+      {
+        "path": "references/content-refresh.md",
+        "source": "skills/copy-editing/references/content-refresh.md",
+        "bytes": 4662,
+        "sha256": "ba73cdf278fe6b552eee27eb1452494f11f9d17ef67d720657e0982f76fb961b"
+      },
+      {
+        "path": "references/plain-english-alternatives.md",
+        "source": "skills/copy-editing/references/plain-english-alternatives.md",
+        "bytes": 8258,
+        "sha256": "df4f820d4c63ae8a517c64a243c101658352cd07d002355bf3c97de0a00f3775"
+      },
+      {
+        "path": "LICENSE",
+        "source": "LICENSE",
+        "bytes": 1069,
+        "sha256": "b70d71e24e40fce5da8f4b6f9cd862096a048e433db7f3c8cac5e348e6d34591"
+      }
+    ]
+  },
+  {
+    "id": "copywriting",
+    "name": "Тексты для сайта",
+    "description": "Заголовки, описания продукта и тексты страниц.",
+    "details": "Оригинальный навык Copywriting: подготовка маркетинговых текстов под аудиторию, продукт и цель страницы.",
+    "capabilities": [
+      "Тексты лендингов и страниц продукта",
+      "Заголовки и призывы к действию",
+      "Формулировка преимуществ продукта"
+    ],
+    "author": "Corey Haines",
+    "license": "MIT",
+    "repository": "coreyhaines31/marketingskills",
+    "revision": "c7d7dfb6b460fc376b4b2204b78a9c9fd5ca6467",
+    "folder": "skills/copywriting",
+    "licenseSource": "LICENSE",
+    "keywords": "текст сайт лендинг заголовок продукт copywriting landing headline website",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "source": "skills/copywriting/SKILL.md",
+        "bytes": 11515,
+        "sha256": "ecb4693fba9cc4f8841ec20f179574f04f69cbb1fb4cc66c59d955a22eccea6f"
+      },
+      {
+        "path": "evals/evals.json",
+        "source": "skills/copywriting/evals/evals.json",
+        "bytes": 11550,
+        "sha256": "c365b3208b3e07b97520bce9acca496fc5f939e3e1d70fec54bf1e8f9f92b0d7"
+      },
+      {
+        "path": "references/ai-tells.md",
+        "source": "skills/copywriting/references/ai-tells.md",
+        "bytes": 15617,
+        "sha256": "048a436d35d011313a4dd49dd1c6a6fb9f05203a2e40b8970ff88e7a2c548591"
+      },
+      {
+        "path": "references/copy-frameworks.md",
+        "source": "skills/copywriting/references/copy-frameworks.md",
+        "bytes": 14352,
+        "sha256": "352122944bf9e891ceb0e003adce41591d111e9d97057700626249919dfe430d"
+      },
+      {
+        "path": "references/natural-transitions.md",
+        "source": "skills/copywriting/references/natural-transitions.md",
+        "bytes": 5561,
+        "sha256": "9bd61b0de5be2c4de4ce130c68236b4f290b12737823827a458bb2b4c8584683"
+      },
+      {
+        "path": "LICENSE",
+        "source": "LICENSE",
+        "bytes": 1069,
+        "sha256": "b70d71e24e40fce5da8f4b6f9cd862096a048e433db7f3c8cac5e348e6d34591"
+      }
+    ]
+  },
+  {
+    "id": "seo-audit",
+    "name": "SEO-аудит",
+    "description": "Поиск проблем индексации, структуры и содержания сайта.",
+    "details": "Оригинальный навык SEO Audit: проверка технических и содержательных проблем сайта с выводами на основе доступных данных.",
+    "capabilities": [
+      "Проверка индексации и метаданных",
+      "Анализ структуры и содержания",
+      "Приоритеты исправлений"
+    ],
+    "author": "Corey Haines",
+    "license": "MIT",
+    "repository": "coreyhaines31/marketingskills",
+    "revision": "c7d7dfb6b460fc376b4b2204b78a9c9fd5ca6467",
+    "folder": "skills/seo-audit",
+    "licenseSource": "LICENSE",
+    "keywords": "seo аудит сайт индексация метаданные audit indexing ranking search",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "source": "skills/seo-audit/SKILL.md",
+        "bytes": 18111,
+        "sha256": "bd5f6fca1334fc960d54403f7142e6d9da066eac7eb2b1ae194b7304bcf76d67"
+      },
+      {
+        "path": "evals/evals.json",
+        "source": "skills/seo-audit/evals/evals.json",
+        "bytes": 15717,
+        "sha256": "1524e98916ab53abb894fb80827a8d0e1815041adca2ee2023b89916d68f22b2"
+      },
+      {
+        "path": "references/ai-writing-detection.md",
+        "source": "skills/seo-audit/references/ai-writing-detection.md",
+        "bytes": 6528,
+        "sha256": "f1e273f56ce7e2215ff218bf903680ddcec0fd026ab90c3ebfb3439ed0edfaa4"
+      },
+      {
+        "path": "references/international-seo.md",
+        "source": "skills/seo-audit/references/international-seo.md",
+        "bytes": 14898,
+        "sha256": "0603022cca968acf7889fc224221aa0e70955ba64355bc18b06f7e86b32f45e5"
+      },
+      {
+        "path": "references/local-seo-pages-and-measurement.md",
+        "source": "skills/seo-audit/references/local-seo-pages-and-measurement.md",
+        "bytes": 4036,
+        "sha256": "20607ef91c4b8b37346f42130a6f51ed4ce64dc2731b6e1328b5b14f16917fe3"
+      },
+      {
+        "path": "references/local-seo-profile-and-citations.md",
+        "source": "skills/seo-audit/references/local-seo-profile-and-citations.md",
+        "bytes": 3971,
+        "sha256": "83b1b63eb6083e7aab1f56c4928335ea2a235e837861a9e9e8043b6af162a1f3"
+      },
+      {
+        "path": "references/local-seo.md",
+        "source": "skills/seo-audit/references/local-seo.md",
+        "bytes": 7249,
+        "sha256": "d2666d9c225bc36f9737ce612894abbe7e263b5974e2db7c1efc50f6010bb376"
+      },
+      {
+        "path": "references/rankings-push.md",
+        "source": "skills/seo-audit/references/rankings-push.md",
+        "bytes": 4466,
+        "sha256": "2a51fa3569e00c10353526bfa98ca1faccccf9c37be78f5f229c72116f5d2154"
+      },
+      {
+        "path": "references/title-tags.md",
+        "source": "skills/seo-audit/references/title-tags.md",
+        "bytes": 5533,
+        "sha256": "c40b3c6af3600ca15670db8eb81000c7ca6fa25265a6550ccc630f53db3fcf51"
+      },
+      {
+        "path": "LICENSE",
+        "source": "LICENSE",
+        "bytes": 1069,
+        "sha256": "b70d71e24e40fce5da8f4b6f9cd862096a048e433db7f3c8cac5e348e6d34591"
+      }
+    ]
+  },
+  {
+    "id": "systematic-debugging",
+    "name": "Диагностика ошибок",
+    "description": "Поиск причины ошибки перед внесением исправлений.",
+    "details": "Оригинальный навык Systematic Debugging: воспроизведение проблемы, сбор фактов, проверка гипотезы и подтверждение исправления.",
+    "capabilities": [
+      "Воспроизведение ошибки",
+      "Поиск первопричины",
+      "Проверка гипотез и исправлений"
+    ],
+    "author": "Jesse Vincent (obra)",
+    "license": "MIT",
+    "repository": "obra/superpowers",
+    "revision": "bb92a77741419a4ab5f06e711a283343f1ada0c3",
+    "folder": "skills/systematic-debugging",
+    "licenseSource": "LICENSE",
+    "keywords": "ошибка баг диагностика отладка debugging bug failure root cause",
+    "files": [
+      {
+        "path": "CREATION-LOG.md",
+        "source": "skills/systematic-debugging/CREATION-LOG.md",
+        "bytes": 4257,
+        "sha256": "c24733a5b1821bd6bed1fc950261f0b9f4e90097e0bbb96459d8179713730789"
+      },
+      {
+        "path": "SKILL.md",
+        "source": "skills/systematic-debugging/SKILL.md",
+        "bytes": 9530,
+        "sha256": "51c6435d98c83c42c96ba7c35725a0b2c376cd487fb1a4e6bd0ddbe7e33ef202"
+      },
+      {
+        "path": "condition-based-waiting-example.ts",
+        "source": "skills/systematic-debugging/condition-based-waiting-example.ts",
+        "bytes": 5054,
+        "sha256": "40ae5ebe497fdf310200e43fe986552546d0a22837c0d39e855db1cfd33eb88e"
+      },
+      {
+        "path": "condition-based-waiting.md",
+        "source": "skills/systematic-debugging/condition-based-waiting.md",
+        "bytes": 3516,
+        "sha256": "e89fec8400d6cd50f43407cec9fab50976ba4d55d0ec2eb51c0bd68036b54c26"
+      },
+      {
+        "path": "defense-in-depth.md",
+        "source": "skills/systematic-debugging/defense-in-depth.md",
+        "bytes": 3650,
+        "sha256": "1e175fb86fc357e58c6aebf5441e481e1b7868b4380c0456b63a17eefbd18ba7"
+      },
+      {
+        "path": "find-polluter.sh",
+        "source": "skills/systematic-debugging/find-polluter.sh",
+        "bytes": 1986,
+        "sha256": "dd7b8f13c4cc2a24b33ff87b18da9248f3e1c80a085c3316224f69ff0fa5c43c"
+      },
+      {
+        "path": "root-cause-tracing.md",
+        "source": "skills/systematic-debugging/root-cause-tracing.md",
+        "bytes": 5321,
+        "sha256": "75b933b6a8c40bdb2031b10f21654395b56ec6ab6bc7b018c18d3fe57aeb7fb8"
+      },
+      {
+        "path": "test-academic.md",
+        "source": "skills/systematic-debugging/test-academic.md",
+        "bytes": 653,
+        "sha256": "fe2ba480d78ac0d686dc025f41c2a32a43d642bf533f91b0c6053a04d35d6486"
+      },
+      {
+        "path": "test-pressure-1.md",
+        "source": "skills/systematic-debugging/test-pressure-1.md",
+        "bytes": 1900,
+        "sha256": "0b6a915db0054577819834c79be9eb614e97bddba10d73768e1fbe91cfed048a"
+      },
+      {
+        "path": "test-pressure-2.md",
+        "source": "skills/systematic-debugging/test-pressure-2.md",
+        "bytes": 2283,
+        "sha256": "b2030aeffba07050e8ad573ddf87486457c4a016a786bb326235bebd856f2016"
+      },
+      {
+        "path": "test-pressure-3.md",
+        "source": "skills/systematic-debugging/test-pressure-3.md",
+        "bytes": 2692,
+        "sha256": "96b50a52e2c7989c9cf20fb752c47c1e9a3a70dc362f8f7989f8f5b64dac7708"
+      },
+      {
+        "path": "LICENSE",
+        "source": "LICENSE",
+        "bytes": 1070,
+        "sha256": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400"
+      }
+    ]
+  },
+  {
+    "id": "test-driven-development",
+    "name": "Разработка через тесты",
+    "description": "Цикл: падающий тест, реализация и рефакторинг.",
+    "details": "Оригинальное руководство по TDD: сначала воспроизвести требование тестом, затем написать код и проверить результат. Для запуска тестов нужен инструментарий вашего проекта.",
+    "capabilities": [
+      "Проверка нового поведения тестом",
+      "Минимальная реализация",
+      "Рефакторинг с повторной проверкой"
+    ],
+    "author": "Jesse Vincent (obra)",
+    "license": "MIT",
+    "repository": "obra/superpowers",
+    "revision": "bb92a77741419a4ab5f06e711a283343f1ada0c3",
+    "folder": "skills/test-driven-development",
+    "licenseSource": "LICENSE",
+    "keywords": "тесты разработка код tdd tests red green refactor",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "source": "skills/test-driven-development/SKILL.md",
+        "bytes": 9578,
+        "sha256": "64b03fce4aee5a97a93160cea8111f3ba13a17b7c001db4bd5836d67fd10705d"
+      },
+      {
+        "path": "writing-good-tests.md",
+        "source": "skills/test-driven-development/writing-good-tests.md",
+        "bytes": 8268,
+        "sha256": "51471c853306ff92ca8bb41dcaea05f31c0e46b03651f8f3c99754b7172f4ae1"
+      },
+      {
+        "path": "LICENSE",
+        "source": "LICENSE",
+        "bytes": 1070,
+        "sha256": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400"
+      }
+    ]
+  },
+  {
+    "id": "receiving-code-review",
+    "name": "Разбор замечаний к коду",
+    "description": "Проверка замечаний ревью перед изменением кода.",
+    "details": "Помогает понять замечания, проверить их применимость к проекту и последовательно внести обоснованные исправления.",
+    "capabilities": [
+      "Проверка замечаний по исходникам",
+      "Выявление неясных требований",
+      "Исправления с проверкой результата"
+    ],
+    "author": "Jesse Vincent (obra)",
+    "license": "MIT",
+    "repository": "obra/superpowers",
+    "revision": "bb92a77741419a4ab5f06e711a283343f1ada0c3",
+    "folder": "skills/receiving-code-review",
+    "licenseSource": "LICENSE",
+    "keywords": "ревью замечания проверка код review feedback",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "source": "skills/receiving-code-review/SKILL.md",
+        "bytes": 6203,
+        "sha256": "091df1629510af1b92fc4abd6f96732ebedb4cb2c0f3457e8f2740b0504a2438"
+      },
+      {
+        "path": "LICENSE",
+        "source": "LICENSE",
+        "bytes": 1070,
+        "sha256": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400"
+      }
+    ]
+  },
+  {
+    "id": "obsidian-bases",
+    "name": "Базы заметок Obsidian",
+    "description": "Таблицы, фильтры и формулы для заметок Obsidian.",
+    "details": "Создаёт и редактирует файлы .base с представлениями заметок, фильтрами и вычисляемыми свойствами. Для просмотра результата требуется Obsidian с поддержкой Bases.",
+    "capabilities": [
+      "Создание представлений .base",
+      "Фильтры и вычисляемые свойства",
+      "Проверка структуры YAML и формул"
+    ],
+    "author": "Steph Ango (kepano)",
+    "license": "MIT",
+    "repository": "kepano/obsidian-skills",
+    "revision": "96cf4d19ff1255dce0ea90a19ce4951354b46bd5",
+    "folder": "plugins/obsidian/skills/obsidian-bases",
+    "licenseSource": "LICENSE",
+    "keywords": "obsidian bases заметки база таблица фильтры yaml formulas",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "source": "plugins/obsidian/skills/obsidian-bases/SKILL.md",
+        "bytes": 17121,
+        "sha256": "7a1659e2c00e7b74c8767002213dd977967ddd30dd15a7f33b693e783a4546e9"
+      },
+      {
+        "path": "references/FUNCTIONS_REFERENCE.md",
+        "source": "plugins/obsidian/skills/obsidian-bases/references/FUNCTIONS_REFERENCE.md",
+        "bytes": 7538,
+        "sha256": "208fd63aead9bca1975626fea52605e6ab9434dc0529d923feb36b18b8877d3b"
+      },
+      {
+        "path": "LICENSE",
+        "source": "LICENSE",
+        "bytes": 1077,
+        "sha256": "64c64d48361edfe8610016441bf593256ea9b67f133b00f47c55aa29ee878567"
+      }
+    ],
+    "checkedCommit": "96cf4d19ff1255dce0ea90a19ce4951354b46bd5"
+  },
+  {
+    "id": "content-strategy",
+    "name": "Контент-стратегия",
+    "description": "Темы, форматы и план публикаций для продукта.",
+    "details": "Помогает определить аудиторию, подобрать темы и каналы распространения и составить план контента под цели продукта.",
+    "capabilities": [
+      "Выбор тем и тематических кластеров",
+      "Планирование публикаций",
+      "Выбор каналов распространения"
+    ],
+    "author": "Corey Haines",
+    "license": "MIT",
+    "repository": "coreyhaines31/marketingskills",
+    "revision": "c7d7dfb6b460fc376b4b2204b78a9c9fd5ca6467",
+    "folder": "skills/content-strategy",
+    "licenseSource": "LICENSE",
+    "keywords": "контент стратегия публикации темы блог content strategy editorial",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "source": "skills/content-strategy/SKILL.md",
+        "bytes": 19174,
+        "sha256": "dce9f4027ae129691e92623541a360bee9356137a7eecf68afa95674af118e68"
+      },
+      {
+        "path": "evals/evals.json",
+        "source": "skills/content-strategy/evals/evals.json",
+        "bytes": 10190,
+        "sha256": "10167e7125ee77cbabe4f03953750dd99ea147f7461027fdbb0cf8e089e5506d"
+      },
+      {
+        "path": "references/content-distribution.md",
+        "source": "skills/content-strategy/references/content-distribution.md",
+        "bytes": 5576,
+        "sha256": "1861a1aab0627ab29c279000879a9889242da1ba85e677acdc759c66a6241778"
+      },
+      {
+        "path": "references/headless-cms.md",
+        "source": "skills/content-strategy/references/headless-cms.md",
+        "bytes": 8583,
+        "sha256": "efc796ae9596d1efcb876683db2d9b7c10c83e76e1cb69e527097907d5b4fc3f"
+      },
+      {
+        "path": "LICENSE",
+        "source": "LICENSE",
+        "bytes": 1069,
+        "sha256": "b70d71e24e40fce5da8f4b6f9cd862096a048e433db7f3c8cac5e348e6d34591"
+      }
+    ]
+  },
+  {
+    "id": "mcp-builder",
+    "name": "Разработка MCP-серверов",
+    "description": "Проектирование и проверка MCP-инструментов на Python и TypeScript.",
+    "details": "Оригинальное руководство Anthropic по созданию MCP-серверов с примерами и скриптами оценки. Для запуска примеров нужны Python или Node.js и зависимости проекта; при установке выполняется только загрузка файлов.",
+    "capabilities": [
+      "Проектирование MCP-инструментов",
+      "Справочники Python и TypeScript SDK",
+      "Подготовка сценариев оценки"
+    ],
+    "author": "Anthropic",
+    "license": "Apache-2.0",
+    "repository": "anthropics/skills",
+    "revision": "dbd4588f9e1033efb41dad4bef2f7947c8993d44",
+    "folder": "skills/mcp-builder",
+    "licenseSource": "skills/mcp-builder/LICENSE.txt",
+    "keywords": "mcp сервер разработка python typescript sdk tools integration",
+    "files": [
+      {
+        "path": "LICENSE.txt",
+        "source": "skills/mcp-builder/LICENSE.txt",
+        "bytes": 11345,
+        "sha256": "bc6b3af2f331cbc7fb0da1344efb2cbe5877a31498b4d70dbc7000f3405a1362"
+      },
+      {
+        "path": "SKILL.md",
+        "source": "skills/mcp-builder/SKILL.md",
+        "bytes": 9092,
+        "sha256": "0f4592dcb53cf2b5d6b7febee6b4152018b565551a1c29e3c612f57b218ab295"
+      },
+      {
+        "path": "reference/evaluation.md",
+        "source": "skills/mcp-builder/reference/evaluation.md",
+        "bytes": 21663,
+        "sha256": "8c99479f8a2d22a636c38e274537aac3610879e26f34e0709825077c4576f427"
+      },
+      {
+        "path": "reference/mcp_best_practices.md",
+        "source": "skills/mcp-builder/reference/mcp_best_practices.md",
+        "bytes": 7330,
+        "sha256": "80fb4369a349447cf18ecdd7494fe7938b6065377e9f08c077cec411093a3007"
+      },
+      {
+        "path": "reference/node_mcp_server.md",
+        "source": "skills/mcp-builder/reference/node_mcp_server.md",
+        "bytes": 28550,
+        "sha256": "c3ba35a4f599dd53be9c6555ae72c19a7bf412cd5426576c2c08d42755482c66"
+      },
+      {
+        "path": "reference/python_mcp_server.md",
+        "source": "skills/mcp-builder/reference/python_mcp_server.md",
+        "bytes": 25099,
+        "sha256": "2da52f77e675191014ca2e146a4b95aa04d0ca7dd7e2b100322df15ade685e80"
+      },
+      {
+        "path": "scripts/connections.py",
+        "source": "skills/mcp-builder/scripts/connections.py",
+        "bytes": 4875,
+        "sha256": "9403668a2041568772082a8b334122c1f88daf0541fb393af4522d0094a47a6e"
+      },
+      {
+        "path": "scripts/evaluation.py",
+        "source": "skills/mcp-builder/scripts/evaluation.py",
+        "bytes": 12579,
+        "sha256": "49ed1d17cdce5da101b210197740713f49b935c29d4f339542a14b132658e6f7"
+      },
+      {
+        "path": "scripts/example_evaluation.xml",
+        "source": "skills/mcp-builder/scripts/example_evaluation.xml",
+        "bytes": 1194,
+        "sha256": "9272b348ddcc4b06ba562367ccd0770e018158c0068ac5116d5e34aaeff8777a"
+      },
+      {
+        "path": "scripts/requirements.txt",
+        "source": "skills/mcp-builder/scripts/requirements.txt",
+        "bytes": 29,
+        "sha256": "d5d7558b2368ecea9dfeed7d1fbc71ee9e0750bebd1282faa527d528a344c3c7"
+      }
+    ]
+  },
+  {
+    "id": "crafting-effective-readmes",
+    "name": "README проекта",
+    "description": "Создание и обновление README под аудиторию проекта.",
+    "details": "Помогает описать установку, первый запуск и использование проекта, проверить документацию по реальным файлам.",
+    "capabilities": [
+      "Подбор структуры README",
+      "Проверка актуальности команд и примеров"
+    ],
+    "repository": "softaworks/agent-toolkit",
+    "folder": "skills/crafting-effective-readmes",
+    "revision": "efbd228db868b0b55f91d58a97971f3339cfe155",
+    "license": "MIT",
+    "licenseSource": "LICENSE",
+    "author": "softaworks",
+    "keywords": "crafting-effective-readmes",
+    "files": [
+      {
+        "path": "README.md",
+        "source": "skills/crafting-effective-readmes/README.md",
+        "bytes": 6186,
+        "sha256": "f3be191de12d5f3ffb1293348830b28e067d181542f606e5efcbe5563ae106ca"
+      },
+      {
+        "path": "SKILL.md",
+        "source": "skills/crafting-effective-readmes/SKILL.md",
+        "bytes": 2676,
+        "sha256": "638b271fdc148249ed8896dbdcf15f9067a8d64ba7d2d82ec3e86f8d82831b51"
+      },
+      {
+        "path": "references/art-of-readme.md",
+        "source": "skills/crafting-effective-readmes/references/art-of-readme.md",
+        "bytes": 24440,
+        "sha256": "8ca299e44ce728bd5e15803b1414b893c52ff67aed1d395181a789a5b7c98123"
+      },
+      {
+        "path": "references/make-a-readme.md",
+        "source": "skills/crafting-effective-readmes/references/make-a-readme.md",
+        "bytes": 6679,
+        "sha256": "81b1d33bc39b53dd8444c627fb7a5424a6a1272507a3f03e1a13c4bc03761057"
+      },
+      {
+        "path": "references/standard-readme-example-maximal.md",
+        "source": "skills/crafting-effective-readmes/references/standard-readme-example-maximal.md",
+        "bytes": 1586,
+        "sha256": "75133e20217c8a431ab33d42c53e22a69bb5a57828cea6dfd2c93c1bc8693ba2"
+      },
+      {
+        "path": "references/standard-readme-example-minimal.md",
+        "source": "skills/crafting-effective-readmes/references/standard-readme-example-minimal.md",
+        "bytes": 169,
+        "sha256": "1377439694911b257ed0ced67efd8b46212c9f05e1d831730fa3ff7180fcd162"
+      },
+      {
+        "path": "references/standard-readme-spec.md",
+        "source": "skills/crafting-effective-readmes/references/standard-readme-spec.md",
+        "bytes": 9864,
+        "sha256": "e1b5584f15ed13e60442ff78e4989af7b6934c42330faa6fe567e9757aafbb22"
+      },
+      {
+        "path": "section-checklist.md",
+        "source": "skills/crafting-effective-readmes/section-checklist.md",
+        "bytes": 680,
+        "sha256": "e9da988cb2f4ec9f9bb830e7e39e161ff7053c80d55f2c6f043fa2beaf4b777b"
+      },
+      {
+        "path": "style-guide.md",
+        "source": "skills/crafting-effective-readmes/style-guide.md",
+        "bytes": 434,
+        "sha256": "9bc6308113d392d75bbd792799db1c4b12c852d45ec500e2d10f4e2b1230ce60"
+      },
+      {
+        "path": "templates/internal.md",
+        "source": "skills/crafting-effective-readmes/templates/internal.md",
+        "bytes": 1952,
+        "sha256": "6d2d0ac208385fa97f5753608f3a941411f40daaa1901fb60021d29ed24c6ff0"
+      },
+      {
+        "path": "templates/oss.md",
+        "source": "skills/crafting-effective-readmes/templates/oss.md",
+        "bytes": 1667,
+        "sha256": "4e92c24937dee83f1d7fe7b8265ddaf91e5f1b1ae6808e1863f704d94949fa74"
+      },
+      {
+        "path": "templates/personal.md",
+        "source": "skills/crafting-effective-readmes/templates/personal.md",
+        "bytes": 1078,
+        "sha256": "2aea82c27a5f779b4cd4d67c3d5c08fc4c6ed476a18298ca7b3070f8a7ec6714"
+      },
+      {
+        "path": "templates/xdg-config.md",
+        "source": "skills/crafting-effective-readmes/templates/xdg-config.md",
+        "bytes": 1478,
+        "sha256": "129095375dedfc2856bf68b561d7968c57aae433721f5ac412442e51ff94abc5"
+      },
+      {
+        "path": "using-references.md",
+        "source": "skills/crafting-effective-readmes/using-references.md",
+        "bytes": 1325,
+        "sha256": "de80ec04ef24a43fdb205d47883efcc544acc6e179f8c072c54778f663045ce6"
+      },
+      {
+        "path": "LICENSE",
+        "source": "LICENSE",
+        "bytes": 1072,
+        "sha256": "4b4447da5344f8b2d3a8a19ba8366d1ac7a24d9ab4690bd04576dc772ddf8321"
+      }
+    ],
+    "checkedCommit": "efbd228db868b0b55f91d58a97971f3339cfe155"
+  },
+  {
+    "id": "mermaid-diagrams",
+    "name": "Схемы Mermaid",
+    "description": "Код схем процессов, взаимодействий и архитектуры.",
+    "details": "Помогает подготовить Mermaid-код для Markdown и .mmd: схемы процессов, последовательности и связи данных. Встроенный просмотр диаграмм не требуется для создания исходника.",
+    "capabilities": [
+      "Схемы процессов и взаимодействий",
+      "Схемы данных и архитектуры"
+    ],
+    "repository": "softaworks/agent-toolkit",
+    "folder": "skills/mermaid-diagrams",
+    "revision": "025dcd003b457880d4b541ad5c8b8d29bbb2e6a9",
+    "license": "MIT",
+    "licenseSource": "LICENSE",
+    "author": "softaworks",
+    "keywords": "mermaid-diagrams",
+    "files": [
+      {
+        "path": "README.md",
+        "source": "skills/mermaid-diagrams/README.md",
+        "bytes": 9352,
+        "sha256": "e2f7f6e8d4415c57368cf0492eb98b12be18526f963383a9e64dcb741eb602de"
+      },
+      {
+        "path": "SKILL.md",
+        "source": "skills/mermaid-diagrams/SKILL.md",
+        "bytes": 7479,
+        "sha256": "79bca3c767a821a28aa7d83a9673010b2066afa4889923ea5946153c8967e824"
+      },
+      {
+        "path": "references/advanced-features.md",
+        "source": "skills/mermaid-diagrams/references/advanced-features.md",
+        "bytes": 10365,
+        "sha256": "5b816a153915de49ccae229a70103e724f68c3fc8b7a5b38f67a59f973af37bc"
+      },
+      {
+        "path": "references/architecture-diagrams.md",
+        "source": "skills/mermaid-diagrams/references/architecture-diagrams.md",
+        "bytes": 4858,
+        "sha256": "117bc72208e20dacb355d007b444dce7433f174a0ba9b76ab0a3361b8d580706"
+      },
+      {
+        "path": "references/c4-diagrams.md",
+        "source": "skills/mermaid-diagrams/references/c4-diagrams.md",
+        "bytes": 15266,
+        "sha256": "28e73813c730721995aab4084b913459687a8065f28e2a5e8ef7a94cd8116fd9"
+      },
+      {
+        "path": "references/class-diagrams.md",
+        "source": "skills/mermaid-diagrams/references/class-diagrams.md",
+        "bytes": 6915,
+        "sha256": "5eba3606f37be8409843826901f0c846a1bd4796e2e9145c787d4e5ba1646ce3"
+      },
+      {
+        "path": "references/erd-diagrams.md",
+        "source": "skills/mermaid-diagrams/references/erd-diagrams.md",
+        "bytes": 12348,
+        "sha256": "639ee58f4925e0721fc3a2c70fd083ec256fe861baa62a56d039c01315fc58ff"
+      },
+      {
+        "path": "references/flowcharts.md",
+        "source": "skills/mermaid-diagrams/references/flowcharts.md",
+        "bytes": 9844,
+        "sha256": "73b599797659ced9211ab947e3d4aee4f3ef2bfb4c1aefcfd6537276d2a21f96"
+      },
+      {
+        "path": "references/sequence-diagrams.md",
+        "source": "skills/mermaid-diagrams/references/sequence-diagrams.md",
+        "bytes": 9213,
+        "sha256": "11900f082d21c7e3fc0addcd2bf50689a1c36a5af806207942a2f772cb5e2b3b"
+      },
+      {
+        "path": "LICENSE",
+        "source": "LICENSE",
+        "bytes": 1072,
+        "sha256": "4b4447da5344f8b2d3a8a19ba8366d1ac7a24d9ab4690bd04576dc772ddf8321"
+      }
+    ],
+    "checkedCommit": "025dcd003b457880d4b541ad5c8b8d29bbb2e6a9"
+  },
+  {
+    "id": "react-useeffect",
+    "name": "Состояние и эффекты React",
+    "description": "Проверка useEffect и синхронизации состояния React.",
+    "details": "Помогает убрать лишние эффекты и производное состояние, выбрать обработчики событий и корректную очистку подписок.",
+    "capabilities": [
+      "Разбор лишних useEffect",
+      "Очистка подписок и запросов"
+    ],
+    "repository": "softaworks/agent-toolkit",
+    "folder": "skills/react-useeffect",
+    "revision": "1ef06f0abb5b3560fc87be5a101805ee48000aa0",
+    "license": "MIT",
+    "licenseSource": "LICENSE",
+    "author": "softaworks",
+    "keywords": "react-useeffect",
+    "files": [
+      {
+        "path": "README.md",
+        "source": "skills/react-useeffect/README.md",
+        "bytes": 10084,
+        "sha256": "3243efe481279ec686abb42407a680949e1da78e400af1bb2ebd5a5ded536088"
+      },
+      {
+        "path": "SKILL.md",
+        "source": "skills/react-useeffect/SKILL.md",
+        "bytes": 2351,
+        "sha256": "f31e9925d6bb22e78b661152f857c7a28664b9fa97b803cd0fd0ef6afeb3111b"
+      },
+      {
+        "path": "alternatives.md",
+        "source": "skills/react-useeffect/alternatives.md",
+        "bytes": 5865,
+        "sha256": "cbb4551edc9d860789c0c44b4298b86132334dff0010dac4aece71f9175df561"
+      },
+      {
+        "path": "anti-patterns.md",
+        "source": "skills/react-useeffect/anti-patterns.md",
+        "bytes": 6145,
+        "sha256": "69146321260d67972646ba3cc98465d516431f543c4908cc60c2d60886a8dda9"
+      },
+      {
+        "path": "LICENSE",
+        "source": "LICENSE",
+        "bytes": 1072,
+        "sha256": "4b4447da5344f8b2d3a8a19ba8366d1ac7a24d9ab4690bd04576dc772ddf8321"
+      }
+    ],
+    "checkedCommit": "1ef06f0abb5b3560fc87be5a101805ee48000aa0"
+  },
+  {
+    "id": "webapp-testing",
+    "name": "Тестирование веб-приложений",
+    "description": "Проверка веб-приложений через Playwright, скриншоты и поиск ошибок интерфейса.",
+    "details": "Проверка веб-приложений через Playwright, скриншоты и поиск ошибок интерфейса.",
+    "capabilities": [],
+    "author": "anthropics",
+    "license": "Apache-2.0",
+    "repository": "anthropics/skills",
+    "folder": "skills/webapp-testing",
+    "revision": "b9e19e6f44773509fbdd7001d77ff41a49a486c1",
+    "licenseSource": "skills/webapp-testing/LICENSE.txt",
+    "keywords": "playwright тест веб приложение ui баги скриншоты webapp testing",
+    "checkedCommit": "b9e19e6f44773509fbdd7001d77ff41a49a486c1",
+    "files": [
+      {
+        "path": "LICENSE.txt",
+        "source": "skills/webapp-testing/LICENSE.txt",
+        "bytes": 11345,
+        "sha256": "bc6b3af2f331cbc7fb0da1344efb2cbe5877a31498b4d70dbc7000f3405a1362"
+      },
+      {
+        "path": "SKILL.md",
+        "source": "skills/webapp-testing/SKILL.md",
+        "bytes": 3913,
+        "sha256": "51b7349e77ec63b7744a6f63647e7566a0b4d2e301121cc10e8c2113af6556a2"
+      },
+      {
+        "path": "examples/console_logging.py",
+        "source": "skills/webapp-testing/examples/console_logging.py",
+        "bytes": 1027,
+        "sha256": "ea46877289acb82da7e7ce59d0bc37c8977cd57e2a006d0c88d7a1c625bf95da"
+      },
+      {
+        "path": "examples/element_discovery.py",
+        "source": "skills/webapp-testing/examples/element_discovery.py",
+        "bytes": 1463,
+        "sha256": "d63c89604a22f8845d724e95dda45db49b1bf57c25ce0a83afbb7b8da3d402f0"
+      },
+      {
+        "path": "examples/static_html_automation.py",
+        "source": "skills/webapp-testing/examples/static_html_automation.py",
+        "bytes": 953,
+        "sha256": "9d533aafb875ee3ab8b8ebf8f5b9003ac8d999da3d09b285cce252e623140064"
+      },
+      {
+        "path": "scripts/with_server.py",
+        "source": "skills/webapp-testing/scripts/with_server.py",
+        "bytes": 3693,
+        "sha256": "b0dcf4918935b795f4eda9821579b9902119235ff4447f687a30286e7d0925fd"
+      }
+    ]
+  },
+  {
+    "id": "brand-guidelines",
+    "name": "Гайдлайны бренда",
+    "description": "Применение фирменных цветов, типографики и визуального стиля.",
+    "details": "Применение фирменных цветов, типографики и визуального стиля.",
+    "capabilities": [],
+    "author": "anthropics",
+    "license": "Apache-2.0",
+    "repository": "anthropics/skills",
+    "folder": "skills/brand-guidelines",
+    "revision": "b9e19e6f44773509fbdd7001d77ff41a49a486c1",
+    "licenseSource": "skills/brand-guidelines/LICENSE.txt",
+    "keywords": "бренд стиль цвета типографика brand guidelines design",
+    "checkedCommit": "b9e19e6f44773509fbdd7001d77ff41a49a486c1",
+    "files": [
+      {
+        "path": "LICENSE.txt",
+        "source": "skills/brand-guidelines/LICENSE.txt",
+        "bytes": 11345,
+        "sha256": "bc6b3af2f331cbc7fb0da1344efb2cbe5877a31498b4d70dbc7000f3405a1362"
+      },
+      {
+        "path": "SKILL.md",
+        "source": "skills/brand-guidelines/SKILL.md",
+        "bytes": 2235,
+        "sha256": "1120b3769e2985cefb3d25be981b1f914abeba57ae079b83c20c666c164fa9fe"
+      }
+    ]
+  },
+  {
+    "id": "requesting-code-review",
+    "name": "Подготовка к код-ревью",
+    "description": "Самопроверка изменений и подготовка аккуратного описания перед ревью.",
+    "details": "Самопроверка изменений и подготовка аккуратного описания перед ревью.",
+    "capabilities": [],
+    "author": "obra",
+    "license": "MIT",
+    "repository": "obra/superpowers",
+    "folder": "skills/requesting-code-review",
+    "revision": "bb92a77741419a4ab5f06e711a283343f1ada0c3",
+    "licenseSource": "LICENSE",
+    "keywords": "ревью код diff pr проверка code review",
+    "checkedCommit": "bb92a77741419a4ab5f06e711a283343f1ada0c3",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "source": "skills/requesting-code-review/SKILL.md",
+        "bytes": 2974,
+        "sha256": "2180e14a448e9410bec88e6646a2d1f0ce7fdd58de27388c1e052e929679d2bc"
+      },
+      {
+        "path": "code-reviewer.md",
+        "source": "skills/requesting-code-review/code-reviewer.md",
+        "bytes": 6449,
+        "sha256": "82e370be6b3447523816286195571e4216ba56ba1ad6ad0e87862294c4c78dcb"
+      },
+      {
+        "path": "LICENSE",
+        "source": "LICENSE",
+        "bytes": 1070,
+        "sha256": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400"
+      }
+    ]
+  },
+  {
+    "id": "using-git-worktrees",
+    "name": "Работа с Git Worktrees",
+    "description": "Изолированная разработка фич в отдельных рабочих директориях Git.",
+    "details": "Изолированная разработка фич в отдельных рабочих директориях Git.",
+    "capabilities": [],
+    "author": "obra",
+    "license": "MIT",
+    "repository": "obra/superpowers",
+    "folder": "skills/using-git-worktrees",
+    "revision": "bc868020bbcec32bbaf9d6b51fa0538dba0b487f",
+    "licenseSource": "LICENSE",
+    "keywords": "git worktree ветки изоляция разработка",
+    "checkedCommit": "bc868020bbcec32bbaf9d6b51fa0538dba0b487f",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "source": "skills/using-git-worktrees/SKILL.md",
+        "bytes": 6813,
+        "sha256": "8cfb86f121269e8f7f12361e6795c4f6738828340e28964c9229d365666c9edd"
+      },
+      {
+        "path": "LICENSE",
+        "source": "LICENSE",
+        "bytes": 1070,
+        "sha256": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400"
+      }
+    ]
+  },
+  {
+    "id": "supabase-postgres-best-practices",
+    "name": "Практики PostgreSQL и Supabase",
+    "description": "Проектирование схем, индексов, RLS-политик и оптимизация SQL-запросов.",
+    "details": "Проектирование схем, индексов, RLS-политик и оптимизация SQL-запросов.",
+    "capabilities": [],
+    "author": "supabase",
+    "license": "MIT",
+    "repository": "supabase/agent-skills",
+    "folder": "skills/supabase-postgres-best-practices",
+    "revision": "1207767388a0ffb55f21fb4e6988fee96942431d",
+    "licenseSource": "LICENSE",
+    "keywords": "postgres postgresql supabase sql индексы rls база данных",
+    "checkedCommit": "1207767388a0ffb55f21fb4e6988fee96942431d",
+    "files": [
+      {
+        "path": "CHANGELOG.md",
+        "source": "skills/supabase-postgres-best-practices/CHANGELOG.md",
+        "bytes": 5684,
+        "sha256": "751ad110037c85d400018c9894716a04fa46357ff55c22b1169b280752e19e88"
+      },
+      {
+        "path": "SKILL.md",
+        "source": "skills/supabase-postgres-best-practices/SKILL.md",
+        "bytes": 3231,
+        "sha256": "ad65e776f45e761bafc609d3f506c77c1032225aa65e0c4c02f241b8071e5855"
+      },
+      {
+        "path": "references/_contributing.md",
+        "source": "skills/supabase-postgres-best-practices/references/_contributing.md",
+        "bytes": 4113,
+        "sha256": "191e039e7d94764e6073410b513b559f9a594e0fdf0252a30c2a2986df2ab3bc"
+      },
+      {
+        "path": "references/_sections.md",
+        "source": "skills/supabase-postgres-best-practices/references/_sections.md",
+        "bytes": 1682,
+        "sha256": "c9e992612b422c7122de0b7542ebc2450db283edaab08cfe86c6d657fcccccd5"
+      },
+      {
+        "path": "references/_template.md",
+        "source": "skills/supabase-postgres-best-practices/references/_template.md",
+        "bytes": 1040,
+        "sha256": "6299954250f212caabe339d752c3e5313a8e07d1a182a4e4b425baee91df1bd2"
+      },
+      {
+        "path": "references/advanced-full-text-search.md",
+        "source": "skills/supabase-postgres-best-practices/references/advanced-full-text-search.md",
+        "bytes": 1468,
+        "sha256": "40c2606bbb4c4dce31308f201b24cc7f58c7df05b1d9c6856fe2b888d3b7cf28"
+      },
+      {
+        "path": "references/advanced-jsonb-indexing.md",
+        "source": "skills/supabase-postgres-best-practices/references/advanced-jsonb-indexing.md",
+        "bytes": 1444,
+        "sha256": "24cacf6a8bc35901dd566d24502ce8e57f810a5c196b897e61d52726e521d106"
+      },
+      {
+        "path": "references/conn-idle-timeout.md",
+        "source": "skills/supabase-postgres-best-practices/references/conn-idle-timeout.md",
+        "bytes": 1282,
+        "sha256": "630588902c00fcec59a5988cc5d042f76dcf2c923a535abfd8c47dca205eaed5"
+      },
+      {
+        "path": "references/conn-limits.md",
+        "source": "skills/supabase-postgres-best-practices/references/conn-limits.md",
+        "bytes": 1325,
+        "sha256": "11b2a67a7c7679cbbc5d807bbb17e69c98484a581d0c8b929c03408f412b81b2"
+      },
+      {
+        "path": "references/conn-pooling.md",
+        "source": "skills/supabase-postgres-best-practices/references/conn-pooling.md",
+        "bytes": 1382,
+        "sha256": "88cf086bf98ba865d2e9d0579974e1366b14157619d6a93e7da77be91084e4a5"
+      },
+      {
+        "path": "references/conn-prepared-statements.md",
+        "source": "skills/supabase-postgres-best-practices/references/conn-prepared-statements.md",
+        "bytes": 1529,
+        "sha256": "174e9332fe3dda5c99b2b00159fb1915ae36c00bab3a7882c14e73e4344e946e"
+      },
+      {
+        "path": "references/data-batch-inserts.md",
+        "source": "skills/supabase-postgres-best-practices/references/data-batch-inserts.md",
+        "bytes": 1287,
+        "sha256": "531933b82d6a622d0fae29e0ea80be6fe5d78655adf2804c271ea84a1930de37"
+      },
+      {
+        "path": "references/data-n-plus-one.md",
+        "source": "skills/supabase-postgres-best-practices/references/data-n-plus-one.md",
+        "bytes": 1361,
+        "sha256": "21a44905e5b16a42741892ec34bb1bfef124d049b140a76934a9acd0f46f5fc2"
+      },
+      {
+        "path": "references/data-pagination.md",
+        "source": "skills/supabase-postgres-best-practices/references/data-pagination.md",
+        "bytes": 1358,
+        "sha256": "73c9fa10a3d439bedea0e11b640bd25bf30dd50f0d9006cf85baf7c3151543fa"
+      },
+      {
+        "path": "references/data-upsert.md",
+        "source": "skills/supabase-postgres-best-practices/references/data-upsert.md",
+        "bytes": 1390,
+        "sha256": "2612af83b20a2701dde30ef1f8d7efd26b7e9eef84717226b8f038a2d2150ff7"
+      },
+      {
+        "path": "references/lock-advisory.md",
+        "source": "skills/supabase-postgres-best-practices/references/lock-advisory.md",
+        "bytes": 1531,
+        "sha256": "c88d259dbf81c3771438f59a165f7eab8acd09999dd370bdf807521c73f35aab"
+      },
+      {
+        "path": "references/lock-deadlock-prevention.md",
+        "source": "skills/supabase-postgres-best-practices/references/lock-deadlock-prevention.md",
+        "bytes": 1855,
+        "sha256": "09aee46f51d7178c8e55fe056cd5a94a64ba2c122fe418e6900cd99f297b2347"
+      },
+      {
+        "path": "references/lock-short-transactions.md",
+        "source": "skills/supabase-postgres-best-practices/references/lock-short-transactions.md",
+        "bytes": 1350,
+        "sha256": "5aa7f61095916986d39644b446cdbcd2bacca7ef698a3bb50b3f82dd60207602"
+      },
+      {
+        "path": "references/lock-skip-locked.md",
+        "source": "skills/supabase-postgres-best-practices/references/lock-skip-locked.md",
+        "bytes": 1353,
+        "sha256": "6c45077f430f29cd9cd8f448c94d578e827e7bd023fcdaf717a756acb116fa4b"
+      },
+      {
+        "path": "references/monitor-explain-analyze.md",
+        "source": "skills/supabase-postgres-best-practices/references/monitor-explain-analyze.md",
+        "bytes": 1441,
+        "sha256": "4cb67ffbf8e57f2e5b380b0beb4242528b513723ce314a2c2ffcf083bd4203d7"
+      },
+      {
+        "path": "references/monitor-pg-stat-statements.md",
+        "source": "skills/supabase-postgres-best-practices/references/monitor-pg-stat-statements.md",
+        "bytes": 1418,
+        "sha256": "89dca99d4e894fcbdcac136be7ad9fbc03d1342904f065c1b198dc9cf495f098"
+      },
+      {
+        "path": "references/monitor-vacuum-analyze.md",
+        "source": "skills/supabase-postgres-best-practices/references/monitor-vacuum-analyze.md",
+        "bytes": 1506,
+        "sha256": "2892272011710eb49b3f185ec12f15ce9ce4c365792c672f6e2a9c90da426a1a"
+      },
+      {
+        "path": "references/query-composite-indexes.md",
+        "source": "skills/supabase-postgres-best-practices/references/query-composite-indexes.md",
+        "bytes": 1454,
+        "sha256": "73e42424e671f0266e74fdb220db3196790f69fb43e2b19c7b9483eb4971b554"
+      },
+      {
+        "path": "references/query-covering-indexes.md",
+        "source": "skills/supabase-postgres-best-practices/references/query-covering-indexes.md",
+        "bytes": 1287,
+        "sha256": "daf2a7f0477fb7357b62b5fb5b185b1995a77a186347e45cb780e25e7a7589b6"
+      },
+      {
+        "path": "references/query-index-types.md",
+        "source": "skills/supabase-postgres-best-practices/references/query-index-types.md",
+        "bytes": 1521,
+        "sha256": "472a74f22c2df203bd0154999b3a5a0187cca2ab3d9a3978e305bb7c32f1a282"
+      },
+      {
+        "path": "references/query-missing-indexes.md",
+        "source": "skills/supabase-postgres-best-practices/references/query-missing-indexes.md",
+        "bytes": 1218,
+        "sha256": "91ad8b0ff4365704b4830a7f077c6f140f7140fd5d3ce5cd0b92b160cf9e25f1"
+      },
+      {
+        "path": "references/query-partial-indexes.md",
+        "source": "skills/supabase-postgres-best-practices/references/query-partial-indexes.md",
+        "bytes": 1347,
+        "sha256": "6448982bc8558c6555284958edc331b29239c6a0130e6b4501dd6d4da607a6dd"
+      },
+      {
+        "path": "references/schema-constraints.md",
+        "source": "skills/supabase-postgres-best-practices/references/schema-constraints.md",
+        "bytes": 1880,
+        "sha256": "90e8efda3e9e81095e642911ad4aae2809d160f29414338fa997253238f510f8"
+      },
+      {
+        "path": "references/schema-data-types.md",
+        "source": "skills/supabase-postgres-best-practices/references/schema-data-types.md",
+        "bytes": 1453,
+        "sha256": "e01b58c14c7f3f65d8ead580b9a4fcf70b83baaab0f9a5f83c569c9fd113e8c8"
+      },
+      {
+        "path": "references/schema-foreign-key-indexes.md",
+        "source": "skills/supabase-postgres-best-practices/references/schema-foreign-key-indexes.md",
+        "bytes": 1679,
+        "sha256": "7587713d12a65a212365459b3d39e4717d8a79e4073b10bd62f1054d8192c0dd"
+      },
+      {
+        "path": "references/schema-lowercase-identifiers.md",
+        "source": "skills/supabase-postgres-best-practices/references/schema-lowercase-identifiers.md",
+        "bytes": 1728,
+        "sha256": "4bc80f70865f2390872591f326c8a6be6456a0aeb5a7e5a2475d7cd9d43059ab"
+      },
+      {
+        "path": "references/schema-partitioning.md",
+        "source": "skills/supabase-postgres-best-practices/references/schema-partitioning.md",
+        "bytes": 1548,
+        "sha256": "541e13fbeaf4bb1485c9059d4c9417dbdb766cf16f4237cd63a04ada7ec45b90"
+      },
+      {
+        "path": "references/schema-primary-keys.md",
+        "source": "skills/supabase-postgres-best-practices/references/schema-primary-keys.md",
+        "bytes": 1821,
+        "sha256": "3c8beabef82066f9a0838b926da0885117fd2d9a263aaf84cb5ca9e5f0d400e9"
+      },
+      {
+        "path": "references/security-privileges.md",
+        "source": "skills/supabase-postgres-best-practices/references/security-privileges.md",
+        "bytes": 1566,
+        "sha256": "095909274a4fb43df785d7144cf674eeb40284d2d45628f14af4108737b93663"
+      },
+      {
+        "path": "references/security-rls-basics.md",
+        "source": "skills/supabase-postgres-best-practices/references/security-rls-basics.md",
+        "bytes": 1372,
+        "sha256": "e04dd1a3a382aafdaaa73fe9f7976352acdde6e90c2a2470d281b94d4f44b096"
+      },
+      {
+        "path": "references/security-rls-performance.md",
+        "source": "skills/supabase-postgres-best-practices/references/security-rls-performance.md",
+        "bytes": 2103,
+        "sha256": "2e1faeca7d5746e246b1c78f9492fe2a9cfa41c4d7fa1e23c402d58fa18ea014"
+      },
+      {
+        "path": "LICENSE",
+        "source": "LICENSE",
+        "bytes": 1065,
+        "sha256": "b65e575eb4f04a13c187d64e958321298e2ab84d67aa8428819f362056ba292c"
+      }
+    ]
+  }
+]

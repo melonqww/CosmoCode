@@ -1,0 +1,10 @@
+* text=auto eol=lf
+
+# License and provenance records are checked byte for byte.
+legal/** -text
+*.crate -text
+*.png -text
+*.ico -text
+*.icns -text
+*.wav -text
+*.bin -text

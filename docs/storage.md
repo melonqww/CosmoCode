@@ -1,0 +1,38 @@
+# Storage and data transfer
+
+`src-tauri/src/storage.rs` owns the native profile. Installed and development builds share `%LOCALAPPDATA%/CosmoCode/UserData`; the EXE location does not select a different profile.
+
+## Profile contents
+
+| Path | Contents |
+| --- | --- |
+| `database/workspace.sqlite3` | Projects, settings, and access preferences |
+| `database/chat-history.sqlite3` | Conversations, task memory, drafts, and attachments |
+| `database/personal-notes.sqlite3` | Notes and file-block metadata |
+| `database/mcp.sqlite3`, `config/` | Integration configuration |
+| `skills/`, `mcp/` | Installed packages, environments, and persistent integration data |
+| `documents/`, `personal-note-files/`, `library-uploads/` | Documents and imported attachments |
+| `plans/`, `file-checkpoints/`, `speech/` | Plans, file checkpoints, and voice resources |
+| `backups/`, `cache/`, `staging/`, `logs/` | Backups and working data |
+
+Project folders and Obsidian vaults remain at their original locations; the profile stores references. Ollama manages its weights, including the `OLLAMA_MODELS` setting.
+
+## Protection and writes
+
+Windows DPAPI protects API keys for the current account. Portable exports omit keys, so users enter them again after import. Old exports and backups are not rewritten automatically. Copying encrypted keys to another machine does not make them portable.
+
+Read or decryption failures must not replace existing data with empty defaults. The settings queue retains failed writes for retry; resolve save errors before a normal exit. A profile lock prevents simultaneous writers.
+
+Changing the bundle ID does not move the shared profile or rename its database keys. Previous Tauri directories can remain migration sources for older installations. Migration retains the original data and verifies a copied profile before publication.
+
+## Backups and restore
+
+Data management is available in application settings. Consistent backups use SQLite's backup API and verify ordinary files. Pending writes must finish; running tasks may block the operation. A partial copy is not a completed backup.
+
+Rebuildable MCP installation environments and caches are excluded from normal backups. Persistent MCP data is retained. Packages may need reinstallation after restore. Keep the original backup until the restored profile has been checked.
+
+## Runtime verification profiles
+
+`--verify-runtime` requires an absolute `COSMOCODE_VERIFICATION_PROFILE` path. The directory must be empty or carry the diagnostic marker created by CosmoCode. The mode uses its own profile, skips normal single-instance activation and notification registration, and must not be pointed at personal data. It does not change the normal application's profile location.
+
+Keep profiles, databases, keys, private notes, logs, and conversation exports out of Git. The ignored `Architecture/` archive can contain test data and is not part of the public source distribution.

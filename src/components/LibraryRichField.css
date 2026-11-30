@@ -1,0 +1,24 @@
+.library-rich-field{display:flex;flex-direction:column;gap:10px;margin:24px 0}
+.library-rich-label{font-size:12px;color:var(--subtle)}
+.library-rich-tools{display:flex;align-items:center;flex-wrap:wrap;gap:3px;border:0;padding:5px 0;margin:0}
+.library-rich-tools button{display:grid;place-items:center;width:30px;height:30px;padding:5px;font-size:12px}
+.library-rich-tools .note-color span{width:11px;height:11px;border-radius:50%;display:block}
+.library-rich-editor{box-sizing:border-box;padding:16px 18px;border:1px solid var(--line-strong);border-radius:10px;background:var(--main);color:var(--text);font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere;overflow-y:auto}
+.library-rich-editor p,.library-rich-editor div{margin:0}
+.library-rich-editor:focus{outline:none;border-color:var(--subtle)}
+.library-rich-field.is-title .library-rich-editor{font-size:21px;font-weight:550;min-height:68px;max-height:112px}
+.library-rich-field.is-description .library-rich-editor{height:170px;min-height:170px;max-height:170px}
+.library-rich-editor:empty:before{content:attr(data-placeholder);color:var(--muted);pointer-events:none}
+.library-rich-field>.library-field-count{align-self:flex-end}
+
+.library-rich-editor:has(>p:only-child:empty):before,.library-rich-editor:has(>p:only-child>br:only-child):before{content:attr(data-placeholder);color:var(--muted);pointer-events:none}
+
+.library-rich-field{margin:0 0 14px;gap:8px;position:relative}
+.library-rich-label{display:none}
+.library-rich-field.is-title .library-rich-editor{font-size:20px;min-height:54px;max-height:100px;padding:11px 14px;font-weight:600}
+.library-rich-field.is-description .library-rich-editor{height:330px;min-height:330px;max-height:330px;padding:15px}
+.library-rich-editor{border-color:color-mix(in srgb,var(--text) 27%,transparent);border-radius:9px}
+.library-rich-editor:focus{border-color:color-mix(in srgb,var(--text) 50%,transparent)}
+.library-rich-tools{padding:8px 0 12px;gap:2px}
+.library-rich-tools svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.library-rich-editor h2{font-size:19px;margin:0 0 8px}.library-rich-editor ul,.library-rich-editor ol{margin:4px 0;padding-left:24px}.library-rich-editor blockquote{border-left:2px solid var(--line-strong);margin:4px 0;padding-left:12px}.library-rich-editor pre{font-size:12px;margin:4px 0;white-space:pre-wrap}

@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "reviewedAt": "2026-11-28",
+  "distribution": "free-mit-desktop",
+  "hostedService": false,
+  "sharedSearchCredentials": false,
+  "decision": "Reviewed for the documented free desktop scope; publisher rights and user-owned service contracts still apply.",
+  "files": [
+    {
+      "file": "tools/search-api.mjs",
+      "sha256": "094d8321a7d35bb3fbfd69bfc236c6efcbc65e3d744c7dfbe2855e57b2ec137d"
+    },
+    {
+      "file": "tools/search-state.mjs",
+      "sha256": "44051053043f010779d722043c9b04cced983cf85e95136faddfdf99d9a19bec"
+    },
+    {
+      "file": "legal/SEARCH-REPLACEMENT.md",
+      "sha256": "5bc6018754262c0229664af2cc0de2a3f36a9a83a4e14c138922f07d6418df57"
+    }
+  ]
+}

@@ -1,0 +1,311 @@
+
+.personal-notes{flex:1;min-height:0;display:flex;flex-direction:column;padding:8px 24px 0;overflow:hidden;box-sizing:border-box;position:relative}
+.personal-notes button{cursor:pointer;font:inherit;color:inherit;background:transparent;border:1px solid transparent;border-radius:7px;transition:color .18s,background .18s,border-color .18s}
+.personal-notes button:disabled{opacity:.45;cursor:default}.personal-notes button:hover:not(:disabled){background:var(--hover,rgba(128,128,128,.1));color:var(--text)}
+.personal-notes button:focus-visible,.personal-notes input:focus-visible,.note-body:focus-visible{outline:2px solid var(--text);outline-offset:3px}
+
+
+.notes-create-shortcut{position:absolute;top:9px;right:0;z-index:8;width:30px;height:32px}
+.personal-notes .notes-create-trigger{position:absolute;right:0;top:0;display:flex;align-items:center;width:max-content;max-width:calc(100vw - 50px);height:32px;padding:0 12px 0 0;border:1px solid var(--line-strong);border-right:0;border-radius:0;clip-path:polygon(0 50%,8px 0,100% 0,100% 100%,8px 100%);background:var(--raised);color:var(--subtle);box-shadow:-3px 3px 12px #0002;transform:translateX(calc(100% - 30px));transition:transform .24s cubic-bezier(.2,.7,.2,1),color .18s,background .18s}
+.notes-create-tab-icon{display:grid;place-items:center;flex:0 0 32px;width:32px;height:30px;padding-left:3px;box-sizing:border-box}
+.notes-create-tab-icon svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.notes-create-tab-label{font-size:11px;white-space:nowrap;opacity:0;transition:opacity .16s}
+.notes-create-shortcut:hover .notes-create-trigger,.notes-create-shortcut:focus-within .notes-create-trigger{transform:translateX(0);color:var(--text)}
+.notes-create-shortcut:hover .notes-create-tab-label,.notes-create-shortcut:focus-within .notes-create-tab-label{opacity:1}
+.notes-layout{display:flex;gap:28px;flex:1;min-height:0;min-width:0}
+.notes-feed{flex:1;min-width:0;min-height:0;overflow-y:auto;overflow-x:hidden;padding:6px 48px 45px 4px;scrollbar-width:thin;scrollbar-color:var(--scroll,#414141) transparent;scroll-behavior:smooth;overflow-anchor:auto}
+.notes-feed-inner{width:100%;max-width:none;margin:0;min-width:0}
+.note-feed-item{padding:10px 0 27px;margin-bottom:26px;border-bottom:1px solid rgba(255,255,255,.7);min-width:0}
+.note-feed-item:last-child{border-bottom:0}
+.note-feed-placeholder{min-height:180px;color:var(--muted);display:flex;flex-direction:column;gap:10px;padding:14px 0;font-size:12px}.note-feed-placeholder strong{color:var(--text);font-size:18px}
+.notes-loading,.notes-more{font-size:12px;color:var(--muted);padding:15px 0}.notes-more{text-align:center}.notes-more button{padding:9px 16px}
+.notes-welcome{padding:110px 20px;text-align:center;color:var(--muted)}.notes-welcome h2{font-size:19px;color:var(--text);font-weight:550}.notes-welcome p{font-size:13px;line-height:1.8;max-width:350px;margin:0 auto}
+.note-editor{min-width:0;width:100%;box-sizing:border-box}
+
+.note-meta{display:flex;align-items:center;gap:10px;margin-bottom:12px;font-size:11px;color:var(--muted)}
+.note-meta time{font-size:11px;white-space:nowrap}
+.personal-notes .note-source{display:grid;place-items:center;width:28px;height:28px;padding:4px;color:var(--subtle);flex:none}
+.note-source svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.45;stroke-linecap:round;stroke-linejoin:round}
+.note-title{font:inherit;font-weight:600;font-size:22px;line-height:1.4;color:var(--text);padding:0;margin:0 0 13px;overflow-wrap:anywhere}
+input.note-title{background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;width:100%;box-sizing:border-box;padding:3px 0 7px}
+.note-body{width:100%;min-width:0;overflow-wrap:anywhere;box-sizing:border-box;line-height:1.8;font-size:14px;color:var(--text);outline:none}
+.note-body[contenteditable="true"]{min-height:90px;border-radius:5px;padding:7px 0}
+.note-body p{margin:0 0 12px}.note-body p:last-child{margin-bottom:0}
+.note-body:empty:before{content:attr(data-placeholder);color:var(--muted);pointer-events:none}
+.note-body table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px;margin:16px 0}
+.note-body td,.note-body th{border:1px solid var(--line);padding:9px 12px;vertical-align:top;overflow-wrap:anywhere}
+.note-body th{background:var(--raised);font-weight:550;text-align:left}
+.note-body pre{font:12px/1.7 monospace;white-space:pre-wrap;background:var(--raised);padding:14px;border:1px solid var(--line);border-radius:8px;overflow-wrap:anywhere}
+.note-body blockquote{border-left:2px solid var(--line-strong);margin-left:0;padding-left:15px}
+.note-body h1,.note-body h2,.note-body h3{line-height:1.4}.note-body ul,.note-body ol{padding-left:24px}.note-body li{margin-bottom:4px}
+.note-tools{display:flex;align-items:center;gap:3px;flex-wrap:wrap;padding:5px 0 10px;margin-bottom:10px;border-bottom:1px solid var(--line)}
+.note-tools>button{width:28px;height:29px;padding:3px 6px;font-size:13px}.note-tool-divider{height:16px;border-left:1px solid var(--line);margin:0 5px}
+.note-color span{display:block;width:13px;height:13px;background:var(--note-color);border-radius:50%;border:1px solid var(--line)}
+.note-footer{display:flex;align-items:center;justify-content:flex-end;gap:12px;margin-top:17px;min-width:0}
+.note-edit-status{display:flex;align-items:center;gap:10px;flex:1;min-width:0;font-size:10px;color:var(--muted)}.note-edit-status>span{white-space:nowrap}
+
+.note-actions{display:flex;align-items:center;gap:7px;margin-left:auto;opacity:0;visibility:hidden;pointer-events:none;transform:translateY(3px);transition:opacity .16s,transform .16s,visibility .16s}
+.note-editor:hover .note-actions,.note-editor:focus-within .note-actions{opacity:1;visibility:visible;pointer-events:auto;transform:translateY(0)}
+.note-editor:focus-visible{outline:1px solid var(--line-strong);outline-offset:8px;border-radius:4px}
+@media(hover:none){.note-actions{opacity:1;visibility:visible;pointer-events:auto;transform:none}}
+.note-actions button{display:grid;place-items:center;width:30px;height:30px;padding:5px;color:var(--muted);font-size:16px}.note-actions button.active{color:var(--text)}
+.note-actions svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.note-move{position:relative;min-width:0}.note-move>button{padding:5px;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.note-move-menu{position:absolute;bottom:100%;left:0;z-index:8;min-width:130px;max-width:220px;max-height:200px;overflow:auto;background:var(--raised,#252525);padding:5px;border:1px solid var(--line);border-radius:8px;box-shadow:0 10px 25px #0003}
+.note-move-menu button{display:block;width:100%;padding:8px;text-align:left;overflow-wrap:anywhere}
+.notes-error{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;line-height:1.6;padding:10px 12px;margin-bottom:10px;background:#c0505018;border-radius:8px;overflow-wrap:anywhere}.notes-error button{display:inline-flex;align-items:center;justify-content:center;flex:none;width:26px;height:26px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--muted);cursor:pointer}.notes-error button:hover{background:var(--hover);color:var(--text)}
+.notes-dialog{max-width:420px;width:calc(100% - 40px);padding:24px!important;box-sizing:border-box;background:var(--raised,#232323);color:var(--text);border:1px solid var(--line);border-radius:14px;box-shadow:0 20px 70px #0005}
+.notes-dialog input{width:100%;box-sizing:border-box;margin:12px 0;padding:10px;border:1px solid var(--line-strong);background:transparent;color:inherit;border-radius:7px}.notes-dialog p{font-size:13px;line-height:1.7;overflow-wrap:anywhere}
+.notes-dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}.notes-dialog-actions button{padding:8px 14px;border-color:var(--line)}.notes-dialog .danger-action{color:#e9a1a1;border-color:#ad666655}
+.note-capture-menu{min-width:210px}.note-capture-menu button{white-space:normal;text-align:left}
+@media(max-width:1120px){.personal-notes{padding:8px 20px 0}.notes-layout{gap:20px}.notes-folders{flex-basis:120px}.notes-feed{padding-right:46px}}
+@media(max-width:760px){.personal-notes{padding:8px 15px 0}.notes-folders{flex-basis:100px}.notes-layout{gap:14px}.notes-folders>button,.notes-folder-row>button{font-size:12px}.note-title{font-size:20px}.note-meta time{font-size:10px}.note-edit-status>span{display:none}}
+@media(prefers-reduced-motion:reduce){.personal-notes,.personal-notes *{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+.note-attachment{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:rgba(128,128,128,.06);border:1px solid rgba(128,128,128,.16);border-radius:8px;padding:11px;margin-top:12px}.note-attachment>div{display:flex;flex-direction:column;gap:5px;flex:1;min-width:100px}.note-attachment strong{font-size:12px;overflow-wrap:anywhere}.note-attachment small{font-size:10px;color:var(--muted,#929292)}.note-attachment button{font-size:11px;padding:6px;border-color:rgba(128,128,128,.18)}
+
+
+.notes-folder-shortcut{top:49px}.note-folder-icon{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linejoin:round;stroke-linecap:round}.notes-folder-row>button{gap:8px}
+
+.notes-folder-shortcut.is-open .notes-create-trigger{transform:translateX(0);color:var(--text)}
+.notes-folder-shortcut.is-open .notes-create-tab-label{opacity:1}
+.notes-folder-menu-backdrop{position:fixed;inset:0;z-index:9}
+.notes-folder-menu{position:absolute;top:88px;right:8px;z-index:10;width:min(320px,calc(100% - 16px));box-sizing:border-box;padding:12px;border:1px solid var(--line-strong);border-radius:11px;background:var(--raised);box-shadow:0 12px 34px #0004}
+.notes-folder-menu header{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px;padding:0 4px;font-size:14px}
+.notes-folder-menu header button{width:28px;height:28px;font-size:21px}
+.notes-folder-menu-home{width:100%;text-align:left;padding:9px;font-size:12px!important}
+.notes-folder-menu-list{max-height:min(310px,calc(100vh - 280px));overflow:auto;padding:4px 0}
+.notes-folder-menu-list>p{font-size:12px;padding:10px;color:var(--muted)}
+.notes-folder-menu-row{display:flex;align-items:center;gap:3px}
+.notes-folder-menu-row>button:first-child{display:flex;align-items:center;gap:8px;flex:1;min-width:0;text-align:left;padding:9px;font-size:12px}
+.notes-folder-menu-row span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.notes-folder-menu-row small{margin-left:auto;color:var(--muted);font-size:10px}
+.notes-folder-menu-row>button:not(:first-child){width:27px;height:28px;color:var(--muted)}
+.notes-folder-menu button.active,.notes-move-destinations button.active{background:var(--hover);color:var(--text)}
+.notes-folder-menu footer{display:flex;flex-direction:column;gap:4px;border-top:1px solid var(--line);padding-top:8px;margin-top:6px}
+.notes-folder-menu footer button{padding:9px;text-align:left;font-size:12px}
+.notes-move-dialog>p{font-size:12px}.notes-move-destinations{display:flex;flex-wrap:wrap;gap:5px;margin:12px 0}.notes-move-destinations button{padding:7px 9px;font-size:12px;border-color:var(--line)}
+.notes-move-items{max-height:260px;overflow:auto}.notes-move-items label{display:flex;align-items:center;gap:9px;padding:8px 0;font-size:12px}
+.notes-move-items input[type="checkbox"]{width:14px;flex:none;margin:0;accent-color:var(--text)}
+.notes-move-items span{min-width:0;overflow-wrap:anywhere}
+
+.notes-create-shortcut{top:49px}.notes-folder-shortcut{top:89px}.notes-folder-menu{top:128px}.notes-folder-menu:focus{outline:none}
+.notes-folder-menu header button{display:grid;place-items:center;flex:none;padding:0;line-height:1}
+.notes-folder-menu header button svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
+.notes-filter-dot{position:absolute;right:3px;top:4px;width:4px;height:4px;border-radius:50%;background:var(--text)}
+.notes-filter-menu{top:45px;width:min(350px,calc(100% - 16px));max-height:calc(100vh - 150px);overflow:auto;padding:16px}
+.notes-filter-search{display:flex;align-items:center;gap:8px;padding:9px 10px;margin:12px 0 18px;border:1px solid var(--line-strong);border-radius:8px;background:var(--main)}
+.notes-filter-search:focus-within{border-color:var(--subtle)}
+.notes-filter-search svg{width:16px;height:16px;flex:none;fill:none;stroke:var(--muted);stroke-width:1.5;stroke-linecap:round}
+.notes-filter-search input{min-width:0;width:100%;font:inherit;font-size:12px;color:var(--text);border:0;background:transparent;outline:none!important}
+.notes-filter-search button{padding:0;width:20px;height:20px;flex:none}
+.notes-filter-menu section{margin:14px 0}.notes-filter-menu section>small{display:block;margin-bottom:7px;color:var(--muted);font-size:11px}
+.notes-filter-options{display:flex;flex-wrap:wrap;gap:5px}
+.personal-notes .notes-filter-options button{padding:6px 9px;border:1px solid var(--line);font-size:11px;max-width:100%;overflow-wrap:anywhere}
+.personal-notes .notes-filter-options button.active{border-color:var(--subtle);background:var(--hover);color:var(--text)}
+.notes-filter-menu footer{flex-direction:row;align-items:center;justify-content:space-between;font-size:11px;color:var(--muted)}
+.notes-filter-menu footer button{font-size:11px;padding:7px}
+.notes-compose-backdrop{z-index:60}
+.note-compose-dialog{position:relative;display:flex;flex-direction:column;width:min(700px,calc(100% - 40px));max-width:700px;max-height:calc(100vh - 70px);padding:22px!important}
+.note-compose-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+.note-compose-heading h2{font-size:17px;margin:0;font-weight:600}
+.note-compose-heading button{width:28px;height:28px;display:grid;place-items:center;padding:0;font-size:21px}
+.note-compose-content{overflow:auto;min-height:0;padding:0 5px 0 0}
+.note-compose-content .note-meta,.note-compose-content .note-footer{display:none}
+.note-compose-content input.note-title{margin:0 0 14px;padding:5px 0 9px;border:0;border-bottom:1px solid var(--line);border-radius:0;font-size:20px}
+.note-compose-content .note-body{min-height:230px}
+.note-compose-content .note-tools{position:sticky;top:0;background:var(--raised);z-index:1}
+.note-compose-footer{display:flex;align-items:center;gap:8px;margin-top:18px;padding-top:15px;border-top:1px solid var(--line)}
+.note-compose-footer>button,.note-compose-folder>button{padding:8px 12px;border-color:var(--line);font-size:12px}
+.note-compose-folder{position:relative;margin-right:auto;min-width:0}
+.note-compose-folder>button{max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.note-compose-folder .note-move-menu{max-width:260px;min-width:180px}
+.personal-notes .note-compose-save{background:var(--text);color:var(--main);border-color:var(--text)}
+.personal-notes .note-compose-save:hover:not(:disabled){background:var(--text);color:var(--main);filter:brightness(.9)}
+.note-discard-confirm{position:absolute;inset:0;z-index:12;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;border-radius:14px;background:var(--raised)}
+.note-discard-confirm p{font-size:16px;font-weight:600}.note-discard-confirm>div{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.note-discard-confirm button{padding:9px 13px;border-color:var(--line-strong);font-size:12px}
+@media(max-width:600px){.note-compose-dialog{width:calc(100% - 20px);padding:16px!important;max-height:calc(100vh - 30px)}.note-compose-footer{flex-wrap:wrap}.note-compose-folder{flex-basis:100%}.note-compose-content .note-body{min-height:160px}}
+
+/* Compact filters, folder actions and a wider distraction-free editor. */
+.notes-filter-menu{width:min(320px,calc(100% - 16px));overflow:visible}
+.notes-filter-search{margin:12px 0}
+.notes-filter-fields{display:flex;flex-direction:column;gap:5px}
+.note-choice{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+.note-choice>span{font-size:11px;color:var(--muted);flex:none}
+.note-choice>button{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;width:190px;padding:8px;font-size:12px;text-align:right}
+.note-choice>button>span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.note-choice svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.5;flex:none}
+.note-choice-options{position:absolute;top:100%;right:0;z-index:15;min-width:180px;max-width:100%;max-height:180px;overflow:auto;padding:5px;border:1px solid var(--line-strong);border-radius:9px;background:var(--raised);box-shadow:0 10px 30px #0005}
+.note-choice-options button{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;text-align:left;padding:8px;font-size:12px;overflow-wrap:anywhere}
+.notes-folder-menu-row{flex-wrap:wrap}
+.note-folder-actions{display:contents}
+.note-folder-actions>button{opacity:0;pointer-events:none;display:grid;place-items:center;width:28px;height:28px;padding:5px;color:var(--muted);transition:opacity .16s}
+.note-folder-actions>button svg{width:17px;height:17px;fill:currentColor}
+.notes-folder-menu-row:hover .note-folder-actions>button,.notes-folder-menu-row:focus-within .note-folder-actions>button,.note-folder-actions.is-open>button{opacity:1;pointer-events:auto}
+.note-folder-action-menu{flex:0 0 100%;box-sizing:border-box;display:flex;flex-direction:column;padding:5px;margin:3px 0 8px;border:1px solid var(--line);border-radius:8px;background:var(--main)}
+.note-folder-action-menu button{width:100%;text-align:left;padding:8px 10px;font-size:12px}
+.note-compose-dialog{max-width:940px;width:min(940px,calc(100% - 48px));height:min(740px,calc(100vh - 70px))}
+.note-compose-content{flex:1;padding:0 8px 0 0}
+.note-compose-content .note-body{min-height:330px}
+.personal-notes .note-title:focus-visible,.personal-notes .note-body:focus-visible{outline:none}
+.note-compose-content input.note-title{border:0;padding:5px 0;margin:0 0 18px}
+.note-tools{border:0;padding-bottom:10px}
+.note-tools>button{width:30px;min-width:30px;font-size:12px}
+.note-compose-content .note-tools{padding:8px 0 12px}
+.note-compose-footer{border:0}
+.note-feed-item{border-bottom:1px solid var(--line)}
+@media(hover:none){.note-folder-actions>button{opacity:1;pointer-events:auto}}
+@media(max-width:600px){.note-compose-dialog{width:calc(100% - 20px);height:calc(100vh - 30px)}.note-compose-content .note-body{min-height:200px}}
+
+/* Project-style folder tree and separate action menu. */
+.notes-folder-menu-row{flex-wrap:nowrap;gap:2px}
+.personal-notes .notes-folder-menu-row>.note-folder-chevron{width:22px;height:28px;min-width:22px;flex:0 0 22px;padding:3px;display:grid;place-items:center}
+.note-folder-chevron-space{width:22px;flex:0 0 22px}
+.note-folder-chevron svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s}
+.note-folder-chevron.expanded svg{transform:rotate(90deg)}
+.personal-notes .notes-folder-menu-row>.note-folder-select{display:flex;align-items:center;gap:7px;flex:1;width:auto;min-width:0;text-align:left;padding:8px 4px;font-size:12px}
+.note-folder-select>span{flex:1;min-width:0}
+.note-folder-select>small{margin-left:0}
+.note-folder-children{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .22s ease,opacity .18s ease}
+.note-folder-children.expanded{grid-template-rows:1fr;opacity:1}
+.note-folder-children>div{min-height:0;overflow:hidden}
+.personal-notes .notes-folder-menu-row>.note-folder-more{flex:0 0 27px;width:27px;height:28px;padding:5px;display:grid;place-items:center;opacity:0;pointer-events:none;transition:opacity .16s}
+.note-folder-more svg{width:17px;height:17px;fill:currentColor}
+.notes-folder-menu-row:hover>.note-folder-more,.notes-folder-menu-row:focus-within>.note-folder-more{opacity:1;pointer-events:auto}
+.note-pin-icon{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.note-pinned-mark{display:grid;place-items:center;color:var(--subtle)}
+.note-folder-popup{max-height:calc(100vh - 16px);overflow:auto}
+.notes-pinned-filter{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:11px;color:var(--muted);padding:8px 0;margin-top:4px;cursor:pointer}
+.notes-pinned-filter input{position:absolute;opacity:0;width:1px;height:1px}
+.notes-filter-switch{position:relative;display:block;width:29px;height:17px;border-radius:12px;background:var(--line-strong);transition:background .18s}
+.notes-filter-switch:after{content:"";position:absolute;left:3px;top:3px;width:11px;height:11px;border-radius:50%;background:var(--subtle);transition:transform .18s,background .18s}
+.notes-pinned-filter input:checked+.notes-filter-switch{background:var(--text)}
+.notes-pinned-filter input:checked+.notes-filter-switch:after{transform:translateX(12px);background:var(--main)}
+.notes-pinned-filter input:focus-visible+.notes-filter-switch{outline:2px solid var(--subtle);outline-offset:3px}
+/* Visible boundaries without the former oversized focus outlines. */
+.note-compose-content input.note-title{border:1px solid var(--line-strong);border-radius:8px;padding:12px 14px;margin-bottom:12px;background:var(--main)}
+.note-compose-content input.note-title:focus{border-color:var(--subtle)}
+.note-compose-content .note-body{border:1px solid var(--line-strong);border-radius:9px;padding:15px;background:var(--main)}
+.note-compose-content .note-body:focus{border-color:var(--subtle)}
+.note-compose-content .note-tools{margin-bottom:8px}
+@media(hover:none){.personal-notes .notes-folder-menu-row>.note-folder-more{opacity:1;pointer-events:auto}}
+
+.note-compose-content input.note-title,.note-compose-content .note-body{border-color:color-mix(in srgb,var(--text) 27%,transparent)}
+.note-compose-content input.note-title:focus,.note-compose-content .note-body:focus{border-color:color-mix(in srgb,var(--text) 50%,transparent)}
+
+/* Leaf folders use the entire available row, including its left edge. */
+.notes-folder-menu-row.is-leaf.is-selected{background:var(--hover);border-radius:7px}
+.personal-notes .notes-folder-menu-row.is-leaf>.note-folder-select{padding-left:8px;background:transparent}
+.personal-notes .notes-folder-menu-row.is-leaf>.note-folder-select.active{background:transparent}
+
+/* A folder row shares one highlight with its action button. */
+.notes-folder-menu-row.is-selected,.notes-folder-menu-row:hover,.notes-folder-menu-row:focus-within{background:var(--hover);border-radius:7px}
+.personal-notes .notes-folder-menu-row>.note-folder-select.active,.personal-notes .notes-folder-menu-row>.note-folder-select:hover{background:transparent}
+.note-attach-icon{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.note-file-input{display:none}
+.note-embedded-file{display:flex;clear:both;min-width:0;margin:14px 0;user-select:none}
+.note-files-footer{display:flex;align-items:flex-start;flex-wrap:wrap;gap:12px;padding-top:16px}
+.note-file-card{position:relative;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;gap:10px;padding:13px;border:1px solid var(--line-strong);border-radius:9px;background:var(--raised);color:var(--text);overflow:hidden;font:inherit;line-height:1.4;user-select:none}
+.note-file-card[draggable=true]{cursor:grab}.note-file-card[draggable=true]:active{cursor:grabbing}
+.note-file-info{display:flex;align-items:flex-start;gap:9px;min-width:0}
+.note-file-icon{display:grid;place-items:center;width:26px;flex:none}
+.note-file-icon svg{width:23px;height:23px;fill:none;stroke:var(--subtle);stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.note-file-info>div{display:flex;flex-direction:column;gap:5px;min-width:0}
+.note-file-info strong{font-size:12px;font-weight:550;overflow-wrap:anywhere}
+.note-file-info small,.note-file-drag-hint{font-size:10px;color:var(--muted)}
+.note-file-controls{display:flex;gap:4px;flex-wrap:wrap}
+.personal-notes .note-file-controls button{display:grid;place-items:center;width:25px;height:25px;padding:0;font-size:13px;color:var(--subtle)}
+.personal-notes .note-file-controls button.active{background:var(--hover);color:var(--text)}
+.personal-notes .note-file-resize{position:absolute;bottom:2px;right:2px;width:20px;height:20px;padding:0;font-size:12px;cursor:nwse-resize;touch-action:none;color:var(--muted)}
+.note-file-choice-backdrop{position:fixed;inset:0;z-index:85;display:flex;align-items:center;justify-content:center;background:#0006;backdrop-filter:blur(2px)}
+.note-file-choice{width:min(390px,calc(100vw - 40px));padding:22px;box-sizing:border-box;border:1px solid var(--line-strong);border-radius:13px;background:var(--raised);box-shadow:0 18px 55px #0005}
+.note-file-choice h3{margin:0;font-size:17px;font-weight:600}.note-file-choice p{margin:8px 0 18px;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.personal-notes .note-file-choice>button{display:flex;flex-direction:column;gap:5px;align-items:flex-start;width:100%;padding:12px;margin:8px 0;text-align:left;border-color:var(--line-strong)}
+.note-file-choice button strong{font-size:12px;font-weight:550}.note-file-choice button span{font-size:11px;color:var(--muted)}
+.personal-notes .note-file-choice>.note-file-choice-cancel{align-items:center;padding:8px;border:0;font-size:12px}
+
+.note-file-loading{min-height:48px;padding:12px;color:var(--muted);font-size:11px;box-sizing:border-box}
+
+/* Keep reading direction normal while placing native scrollbars on the left. */
+.personal-notes{padding-left:0}
+.notes-feed{direction:rtl;padding-left:0}
+.notes-feed-inner{direction:ltr;padding-left:24px;box-sizing:border-box;text-align:left}
+.note-compose-content{direction:rtl;padding-right:0;padding-left:8px}
+.note-compose-content>.note-editor{direction:ltr;text-align:left}
+.note-canvas{position:relative;min-width:0}
+.note-floating-layer{position:absolute;inset:0;pointer-events:none;z-index:3}
+.note-floating-file{position:absolute;width:max-content;max-width:100%;pointer-events:auto}
+.note-floating-file:hover,.note-floating-file:focus-within{z-index:4}
+.note-file-card{display:flex;flex-direction:column;justify-content:center;box-sizing:border-box;position:relative;padding:14px;gap:0;overflow:visible;min-height:0;background:var(--raised);border:1px solid var(--line-strong);border-radius:10px;box-shadow:0 3px 12px #0002;transition:width .12s ease,height .12s ease;direction:ltr;touch-action:none}
+.note-file-card.is-editable{cursor:grab}.note-file-card.is-editable:active{cursor:grabbing}
+.note-file-card[data-preset=row]{padding:8px 12px;border-radius:8px}
+.note-file-card[data-preset=square] .note-file-info{flex-direction:column;align-items:center;gap:13px;text-align:center}
+.note-file-card[data-preset=square] .note-file-icon{width:40px}
+.note-file-card[data-preset=square] .note-file-icon svg{width:32px;height:32px}
+.note-file-info{align-items:center;overflow:hidden;pointer-events:none}
+.note-file-info>div{overflow:hidden}
+.note-file-info strong{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12px}
+.note-file-card[data-preset=row] .note-file-info strong{-webkit-line-clamp:1}
+.note-file-info small{font-size:10px}
+.personal-notes .note-file-controls{position:absolute;right:0;bottom:calc(100% + 5px);top:auto;display:flex;flex-wrap:nowrap;gap:2px;padding:3px;border:1px solid var(--line-strong);border-radius:8px;background:var(--menu);box-shadow:0 5px 18px #0003;opacity:0;visibility:hidden;transition:opacity .14s,visibility .14s;cursor:default}
+.note-file-card:hover .note-file-controls,.note-file-card:focus-within .note-file-controls{opacity:1;visibility:visible}
+.note-file-controls:after{content:"";position:absolute;left:0;right:0;top:100%;height:8px}
+.personal-notes .note-file-controls button{width:26px;height:26px;padding:5px;color:var(--subtle);display:grid;place-items:center}
+.note-file-controls svg,.note-file-grip svg,.note-file-resize svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.personal-notes .note-file-grip{position:absolute;left:2px;top:2px;width:22px;height:22px;padding:4px;opacity:0;color:var(--muted);cursor:grab}
+.personal-notes .note-file-resize{width:22px;height:22px;right:2px;bottom:2px;padding:3px;opacity:0;cursor:nwse-resize;touch-action:none}
+.note-file-card:hover .note-file-grip,.note-file-card:focus-within .note-file-grip,.note-file-card:hover .note-file-resize,.note-file-card:focus-within .note-file-resize{opacity:1}
+.note-file-size-menu{position:absolute;right:0;bottom:calc(100% + 42px);z-index:8;width:178px;padding:5px;border:1px solid var(--line-strong);border-radius:9px;background:var(--menu);box-shadow:0 10px 30px #0004;cursor:default}
+.note-file-size-menu[hidden]{display:none}
+.personal-notes .note-file-size-menu button{display:flex;align-items:center;gap:9px;width:100%;padding:8px;font-size:11px;text-align:left}
+.note-file-size-menu svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.4}
+.note-file-size-menu button[aria-checked=true]{background:var(--hover)}
+@media(max-width:760px){.notes-feed-inner{padding-left:15px}}
+@media(hover:none){.note-file-controls{opacity:1!important;visibility:visible!important}.note-file-grip,.note-file-resize{opacity:1!important}}
+
+.personal-notes .note-file-controls{top:4px;bottom:auto;right:4px}
+.note-file-controls:after{display:none}
+.note-file-size-menu{top:36px;bottom:auto;right:4px}
+.note-file-card[data-preset=row]:hover .note-file-info,.note-file-card[data-preset=row]:focus-within .note-file-info{padding-right:140px}
+.note-file-card[data-preset=row] .note-file-grip{left:auto;right:4px;top:auto;bottom:2px}
+
+.note-file-card.is-moving{z-index:1001;transition:none;box-shadow:0 12px 35px #0005;cursor:grabbing}
+.note-floating-file:has(.is-moving){z-index:1001}
+.note-file-preview{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;border-radius:inherit;pointer-events:none;background:var(--raised)}
+.note-file-card.has-image .note-file-info{position:absolute;left:0;right:0;bottom:0;padding:6px 10px;background:linear-gradient(transparent,#000b);border-radius:0 0 9px 9px;color:#fff;min-height:24px}
+.note-file-card.has-image .note-file-info small,.note-file-card.has-image .note-file-icon{display:none}
+.note-file-card.has-image .note-file-info strong{font-size:10px;-webkit-line-clamp:1}
+.note-file-card.has-image[data-preset=row] .note-file-preview{width:64px;border-radius:7px 0 0 7px}
+.note-file-card.has-image[data-preset=row] .note-file-info{position:static;margin-left:66px;padding:0;background:none;color:var(--text)}
+.note-file-card.has-image[data-preset=square] .note-file-info{align-items:flex-start;text-align:left}
+.note-file-card.has-image .note-file-controls,.note-file-card.has-image .note-file-grip,.note-file-card.has-image .note-file-resize{z-index:2;background:var(--menu);border-radius:6px}
+
+/* Keep preset dimensions exact while dragging and immediately after reopening the editor. */
+.note-file-card{transition:none}
+.notes-feed-navigation{flex:none;display:flex;align-items:center;padding:0 48px 7px 24px;min-height:28px}
+.personal-notes .notes-all-button{padding:5px 10px;font-size:11px;line-height:16px;border:1px solid var(--line-strong);border-radius:7px;color:var(--subtle);background:var(--raised)}
+.personal-notes .notes-all-button[aria-pressed=true]{color:var(--text)}
+
+.notes-filter-shortcut{top:9px}
+.notes-filter-shortcut.is-open .notes-create-trigger{transform:translateX(0);color:var(--text)}
+.notes-filter-shortcut.is-open .notes-create-tab-label{opacity:1}
+.notes-filter-shortcut .notes-create-tab-icon{position:relative}
+.notes-filter-shortcut .notes-create-trigger.active{color:var(--text)}
+
+.pinned-star-icon{width:15px;height:15px;flex:none;display:block}
+.note-actions svg.pinned-star-icon{width:19px;height:19px}
+
+/* Compose/editor scrolling stays on the right; the notes feed retains its own layout. */
+.note-compose-content{direction:ltr;padding-left:0;padding-right:8px}
+.note-compose-content>.note-editor{direction:ltr;text-align:left}
+
+.note-visual-blocks{min-width:0;width:100%;padding:4px 0}
+.note-visual-blocks .visual-block{margin:12px 0}
+
+.note-saved-visual{position:relative;padding-bottom:22px}
+.note-saved-visual .visual-block{margin-bottom:3px}
+.note-remove-visual{position:absolute;bottom:0;right:2px;display:grid;place-items:center;width:26px;height:26px;border:0;border-radius:6px;background:transparent;color:var(--muted);cursor:pointer;opacity:0;transition:opacity .15s ease}
+.note-saved-visual:hover .note-remove-visual,.note-saved-visual:focus-within .note-remove-visual{opacity:1}
+.note-remove-visual:hover{background:var(--hover);color:var(--text)}
+.note-remove-visual svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+@media(hover:none){.note-remove-visual{opacity:1}}
+@media(prefers-reduced-motion:reduce){.note-remove-visual{transition:none}}

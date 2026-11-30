@@ -1,0 +1,1168 @@
+{
+  "skills": [
+    {
+      "id": "frontend-design",
+      "name": "Дизайн интерфейсов",
+      "description": "Композиция, типографика и оформление веб-интерфейсов.",
+      "details": "Помогает выбрать визуальное направление, спланировать оформление и создать интерфейс под конкретную задачу.",
+      "capabilities": [
+        "Выбор цветов, шрифтов и компоновки",
+        "Создание страниц и компонентов",
+        "Проверка дизайна по исходному заданию"
+      ],
+      "author": "Anthropic",
+      "license": "Apache-2.0",
+      "repository": "anthropics/skills",
+      "revision": "41bbe19d1a1a7eaab5e7bb9050a417e5c6cffc8f",
+      "folder": "skills/frontend-design",
+      "licenseSource": "skills/frontend-design/LICENSE.txt",
+      "keywords": "дизайн интерфейс сайт страница frontend design ui css layout typography",
+      "files": [
+        {
+          "path": "LICENSE.txt",
+          "source": "skills/frontend-design/LICENSE.txt",
+          "bytes": 10174,
+          "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+        },
+        {
+          "path": "SKILL.md",
+          "source": "skills/frontend-design/SKILL.md",
+          "bytes": 9390,
+          "sha256": "d91970639e9f5c37682ac7ab60094d35f1c7c1f38d731bd56396563aee10c1d3"
+        }
+      ]
+    },
+    {
+      "id": "internal-comms",
+      "name": "Отчёты и обновления",
+      "description": "Отчёты о прогрессе, новости проекта и ответы на частые вопросы.",
+      "details": "Помогает оформлять сообщения о ходе работы. Подбирает подходящий формат из включённых примеров.",
+      "capabilities": [
+        "Отчёты: прогресс, планы и проблемы",
+        "Новости и обновления проекта",
+        "Ответы на частые вопросы"
+      ],
+      "author": "Anthropic",
+      "license": "Apache-2.0",
+      "repository": "anthropics/skills",
+      "revision": "b9e19e6f44773509fbdd7001d77ff41a49a486c1",
+      "folder": "skills/internal-comms",
+      "licenseSource": "skills/internal-comms/LICENSE.txt",
+      "keywords": "отчёт отчет прогресс новости проекта faq updates status newsletter internal comms",
+      "files": [
+        {
+          "path": "LICENSE.txt",
+          "source": "skills/internal-comms/LICENSE.txt",
+          "bytes": 11345,
+          "sha256": "bc6b3af2f331cbc7fb0da1344efb2cbe5877a31498b4d70dbc7000f3405a1362"
+        },
+        {
+          "path": "SKILL.md",
+          "source": "skills/internal-comms/SKILL.md",
+          "bytes": 1511,
+          "sha256": "067b7587a344a928fc6534ef66b1bcd591fc7c26d207ea7ca3334aeb678d6475"
+        },
+        {
+          "path": "examples/3p-updates.md",
+          "source": "skills/internal-comms/examples/3p-updates.md",
+          "bytes": 3274,
+          "sha256": "087e4363c0f3513728a7e695eeb9ead5c3ecd12a4681b59340691180e65b68fc"
+        },
+        {
+          "path": "examples/company-newsletter.md",
+          "source": "skills/internal-comms/examples/company-newsletter.md",
+          "bytes": 3295,
+          "sha256": "30f81cfbdb03858a006169c72169024089c7c5d3d32611d337782da4f38c86b5"
+        },
+        {
+          "path": "examples/faq-answers.md",
+          "source": "skills/internal-comms/examples/faq-answers.md",
+          "bytes": 2366,
+          "sha256": "5ecd3356cd6666937f2ebefa753253edfdbdca15e368d07baf398bfcced72484"
+        },
+        {
+          "path": "examples/general-comms.md",
+          "source": "skills/internal-comms/examples/general-comms.md",
+          "bytes": 602,
+          "sha256": "4d3a4bb198a77626bcf018e96b2b45a2dbabed172d4ade0fcd70d23ae8a47a47"
+        }
+      ]
+    },
+    {
+      "id": "obsidian-markdown",
+      "name": "Заметки Obsidian",
+      "description": "Markdown-заметки со ссылками, тегами и свойствами.",
+      "details": "Помогает создавать и редактировать заметки в формате Obsidian. Работает с файлами выбранной папки проекта.",
+      "capabilities": [
+        "Внутренние ссылки и вложения",
+        "Свойства, теги и псевдонимы",
+        "Выделенные блоки и оформление заметок"
+      ],
+      "author": "Steph Ango (kepano)",
+      "license": "MIT",
+      "repository": "kepano/obsidian-skills",
+      "revision": "d790939c3e631d12c3047533fddaa7c0e0218304",
+      "folder": "skills/obsidian-markdown",
+      "licenseSource": "LICENSE",
+      "keywords": "obsidian заметка заметки markdown wikilink callout frontmatter vault",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "source": "skills/obsidian-markdown/SKILL.md",
+          "bytes": 5367,
+          "sha256": "7ad72e1f0a9081ed325e76b6402ad5de50a00e63e2341fd403a92f147234a007"
+        },
+        {
+          "path": "references/CALLOUTS.md",
+          "source": "skills/obsidian-markdown/references/CALLOUTS.md",
+          "bytes": 1238,
+          "sha256": "9912ec2e3f8711f65b8ceb82cc19cbffc5e6f8ccf2ab627e18926c522c383d8b"
+        },
+        {
+          "path": "references/EMBEDS.md",
+          "source": "skills/obsidian-markdown/references/EMBEDS.md",
+          "bytes": 861,
+          "sha256": "63b6205507e28fb58cf200bc348a2b139e50ae739743e2e6316732148973cb7a"
+        },
+        {
+          "path": "references/PROPERTIES.md",
+          "source": "skills/obsidian-markdown/references/PROPERTIES.md",
+          "bytes": 1149,
+          "sha256": "392953b5838c3ab3df135b5a914f100ae7b95e4501b6a2e5c8dc63da3ac7558b"
+        },
+        {
+          "path": "LICENSE",
+          "source": "LICENSE",
+          "bytes": 1077,
+          "sha256": "64c64d48361edfe8610016441bf593256ea9b67f133b00f47c55aa29ee878567"
+        }
+      ]
+    },
+    {
+      "id": "json-canvas",
+      "name": "Карты идей",
+      "description": "Карты идей и схемы связей в формате JSON Canvas.",
+      "details": "Помогает создавать и изменять файлы .canvas с текстовыми блоками, группами и связями. Готовый файл можно открыть в Obsidian.",
+      "capabilities": [
+        "Карты идей и схемы",
+        "Текстовые блоки, группы и связи",
+        "Проверка структуры JSON и ссылок между блоками"
+      ],
+      "author": "Steph Ango (kepano)",
+      "license": "MIT",
+      "repository": "kepano/obsidian-skills",
+      "revision": "5a557ceba792fcb4c58591f3117c6887810d8df1",
+      "folder": "skills/json-canvas",
+      "licenseSource": "LICENSE",
+      "keywords": "canvas карта идей схема mind map diagram nodes edges json",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "source": "skills/json-canvas/SKILL.md",
+          "bytes": 7624,
+          "sha256": "97d1ae0728955c4203922753d5656890e5e4dd371b8306ea11884f9b510f1b85"
+        },
+        {
+          "path": "references/EXAMPLES.md",
+          "source": "skills/json-canvas/references/EXAMPLES.md",
+          "bytes": 6476,
+          "sha256": "f5ce15a4b74643122396265e8c37c828874a4005794de2aee7030662968768eb"
+        },
+        {
+          "path": "LICENSE",
+          "source": "LICENSE",
+          "bytes": 1077,
+          "sha256": "64c64d48361edfe8610016441bf593256ea9b67f133b00f47c55aa29ee878567"
+        }
+      ]
+    },
+    {
+      "id": "verification-before-completion",
+      "name": "Проверка результата",
+      "description": "Проверка выполненной работы перед сообщением о завершении.",
+      "details": "Помогает сопоставлять заявления о завершении с фактическими результатами команд, тестов и проверок.",
+      "capabilities": [
+        "Выбор проверки под задачу",
+        "Проверка вывода и кода завершения",
+        "Отчёт о подтверждённых результатах и ограничениях"
+      ],
+      "author": "Jesse Vincent (obra)",
+      "license": "MIT",
+      "repository": "obra/superpowers",
+      "revision": "3be5aad3dd2400ef23b15680969f4bcd3b6d7b8b",
+      "folder": "skills/verification-before-completion",
+      "licenseSource": "LICENSE",
+      "keywords": "проверка результат завершение тест сборка verification completion tests build evidence",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "source": "skills/verification-before-completion/SKILL.md",
+          "bytes": 3646,
+          "sha256": "2befe7fc55bcadaa3d97dd9e8efeb633d2561c0ebe74c5a8b17c4d9e7e4520b3"
+        },
+        {
+          "path": "LICENSE",
+          "source": "LICENSE",
+          "bytes": 1070,
+          "sha256": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400"
+        }
+      ]
+    },
+    {
+      "id": "copy-editing",
+      "name": "Редактура текста",
+      "description": "Редактирование текста: ясность, тон и точность формулировок.",
+      "details": "Оригинальный навык Copy Editing: последовательная редактура существующего маркетингового текста с сохранением смысла и авторского голоса.",
+      "capabilities": [
+        "Проверка ясности и тона",
+        "Улучшение формулировок",
+        "Проверка утверждений и согласованности"
+      ],
+      "author": "Corey Haines",
+      "license": "MIT",
+      "repository": "coreyhaines31/marketingskills",
+      "revision": "b7fb899ff4aff55a61f3cbc692b3e2b50d3f013b",
+      "folder": "skills/copy-editing",
+      "licenseSource": "LICENSE",
+      "keywords": "редактура редактирование текст copy editing proofread polish",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "source": "skills/copy-editing/SKILL.md",
+          "bytes": 17894,
+          "sha256": "d23184ad62cbe29f64684b934c99d4ae8c7f03dec9c5a5d6bd492d645f5b9719"
+        },
+        {
+          "path": "evals/evals.json",
+          "source": "skills/copy-editing/evals/evals.json",
+          "bytes": 10564,
+          "sha256": "ebd1577d16a6c79a4c4fe230b758d68320c2c532ac653f039177c4ee91d9ddfa"
+        },
+        {
+          "path": "references/checklist.md",
+          "source": "skills/copy-editing/references/checklist.md",
+          "bytes": 2462,
+          "sha256": "b7779e6a33a752076825ea4304ed56b57a24eacd00d65be873297ca9365323a2"
+        },
+        {
+          "path": "references/content-refresh.md",
+          "source": "skills/copy-editing/references/content-refresh.md",
+          "bytes": 4662,
+          "sha256": "ba73cdf278fe6b552eee27eb1452494f11f9d17ef67d720657e0982f76fb961b"
+        },
+        {
+          "path": "references/plain-english-alternatives.md",
+          "source": "skills/copy-editing/references/plain-english-alternatives.md",
+          "bytes": 8258,
+          "sha256": "df4f820d4c63ae8a517c64a243c101658352cd07d002355bf3c97de0a00f3775"
+        },
+        {
+          "path": "LICENSE",
+          "source": "LICENSE",
+          "bytes": 1069,
+          "sha256": "b70d71e24e40fce5da8f4b6f9cd862096a048e433db7f3c8cac5e348e6d34591"
+        }
+      ]
+    },
+    {
+      "id": "copywriting",
+      "name": "Тексты для сайта",
+      "description": "Заголовки, описания продукта и тексты страниц.",
+      "details": "Оригинальный навык Copywriting: подготовка маркетинговых текстов под аудиторию, продукт и цель страницы.",
+      "capabilities": [
+        "Тексты лендингов и страниц продукта",
+        "Заголовки и призывы к действию",
+        "Формулировка преимуществ продукта"
+      ],
+      "author": "Corey Haines",
+      "license": "MIT",
+      "repository": "coreyhaines31/marketingskills",
+      "revision": "801b750f9a2d635d6461a1c8ab71a2eb4873065d",
+      "folder": "skills/copywriting",
+      "licenseSource": "LICENSE",
+      "keywords": "текст сайт лендинг заголовок продукт copywriting landing headline website",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "source": "skills/copywriting/SKILL.md",
+          "bytes": 11515,
+          "sha256": "ecb4693fba9cc4f8841ec20f179574f04f69cbb1fb4cc66c59d955a22eccea6f"
+        },
+        {
+          "path": "evals/evals.json",
+          "source": "skills/copywriting/evals/evals.json",
+          "bytes": 11550,
+          "sha256": "c365b3208b3e07b97520bce9acca496fc5f939e3e1d70fec54bf1e8f9f92b0d7"
+        },
+        {
+          "path": "references/ai-tells.md",
+          "source": "skills/copywriting/references/ai-tells.md",
+          "bytes": 15617,
+          "sha256": "048a436d35d011313a4dd49dd1c6a6fb9f05203a2e40b8970ff88e7a2c548591"
+        },
+        {
+          "path": "references/copy-frameworks.md",
+          "source": "skills/copywriting/references/copy-frameworks.md",
+          "bytes": 14352,
+          "sha256": "352122944bf9e891ceb0e003adce41591d111e9d97057700626249919dfe430d"
+        },
+        {
+          "path": "references/natural-transitions.md",
+          "source": "skills/copywriting/references/natural-transitions.md",
+          "bytes": 5561,
+          "sha256": "9bd61b0de5be2c4de4ce130c68236b4f290b12737823827a458bb2b4c8584683"
+        },
+        {
+          "path": "LICENSE",
+          "source": "LICENSE",
+          "bytes": 1069,
+          "sha256": "b70d71e24e40fce5da8f4b6f9cd862096a048e433db7f3c8cac5e348e6d34591"
+        }
+      ]
+    },
+    {
+      "id": "seo-audit",
+      "name": "SEO-аудит",
+      "description": "Поиск проблем индексации, структуры и содержания сайта.",
+      "details": "Оригинальный навык SEO Audit: проверка технических и содержательных проблем сайта с выводами на основе доступных данных.",
+      "capabilities": [
+        "Проверка индексации и метаданных",
+        "Анализ структуры и содержания",
+        "Приоритеты исправлений"
+      ],
+      "author": "Corey Haines",
+      "license": "MIT",
+      "repository": "coreyhaines31/marketingskills",
+      "revision": "6b9e9387265d9e3049258f7eae3f746d3c3ddf87",
+      "folder": "skills/seo-audit",
+      "licenseSource": "LICENSE",
+      "keywords": "seo аудит сайт индексация метаданные audit indexing ranking search",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "source": "skills/seo-audit/SKILL.md",
+          "bytes": 18111,
+          "sha256": "bd5f6fca1334fc960d54403f7142e6d9da066eac7eb2b1ae194b7304bcf76d67"
+        },
+        {
+          "path": "evals/evals.json",
+          "source": "skills/seo-audit/evals/evals.json",
+          "bytes": 15717,
+          "sha256": "1524e98916ab53abb894fb80827a8d0e1815041adca2ee2023b89916d68f22b2"
+        },
+        {
+          "path": "references/ai-writing-detection.md",
+          "source": "skills/seo-audit/references/ai-writing-detection.md",
+          "bytes": 6528,
+          "sha256": "f1e273f56ce7e2215ff218bf903680ddcec0fd026ab90c3ebfb3439ed0edfaa4"
+        },
+        {
+          "path": "references/international-seo.md",
+          "source": "skills/seo-audit/references/international-seo.md",
+          "bytes": 14898,
+          "sha256": "0603022cca968acf7889fc224221aa0e70955ba64355bc18b06f7e86b32f45e5"
+        },
+        {
+          "path": "references/local-seo-pages-and-measurement.md",
+          "source": "skills/seo-audit/references/local-seo-pages-and-measurement.md",
+          "bytes": 4036,
+          "sha256": "20607ef91c4b8b37346f42130a6f51ed4ce64dc2731b6e1328b5b14f16917fe3"
+        },
+        {
+          "path": "references/local-seo-profile-and-citations.md",
+          "source": "skills/seo-audit/references/local-seo-profile-and-citations.md",
+          "bytes": 3971,
+          "sha256": "83b1b63eb6083e7aab1f56c4928335ea2a235e837861a9e9e8043b6af162a1f3"
+        },
+        {
+          "path": "references/local-seo.md",
+          "source": "skills/seo-audit/references/local-seo.md",
+          "bytes": 7249,
+          "sha256": "d2666d9c225bc36f9737ce612894abbe7e263b5974e2db7c1efc50f6010bb376"
+        },
+        {
+          "path": "references/rankings-push.md",
+          "source": "skills/seo-audit/references/rankings-push.md",
+          "bytes": 4466,
+          "sha256": "2a51fa3569e00c10353526bfa98ca1faccccf9c37be78f5f229c72116f5d2154"
+        },
+        {
+          "path": "references/title-tags.md",
+          "source": "skills/seo-audit/references/title-tags.md",
+          "bytes": 5533,
+          "sha256": "c40b3c6af3600ca15670db8eb81000c7ca6fa25265a6550ccc630f53db3fcf51"
+        },
+        {
+          "path": "LICENSE",
+          "source": "LICENSE",
+          "bytes": 1069,
+          "sha256": "b70d71e24e40fce5da8f4b6f9cd862096a048e433db7f3c8cac5e348e6d34591"
+        }
+      ]
+    },
+    {
+      "id": "systematic-debugging",
+      "name": "Диагностика ошибок",
+      "description": "Поиск причины ошибки перед внесением исправлений.",
+      "details": "Оригинальный навык Systematic Debugging: воспроизведение проблемы, сбор фактов, проверка гипотезы и подтверждение исправления.",
+      "capabilities": [
+        "Воспроизведение ошибки",
+        "Поиск первопричины",
+        "Проверка гипотез и исправлений"
+      ],
+      "author": "Jesse Vincent (obra)",
+      "license": "MIT",
+      "repository": "obra/superpowers",
+      "revision": "bb92a77741419a4ab5f06e711a283343f1ada0c3",
+      "folder": "skills/systematic-debugging",
+      "licenseSource": "LICENSE",
+      "keywords": "ошибка баг диагностика отладка debugging bug failure root cause",
+      "files": [
+        {
+          "path": "CREATION-LOG.md",
+          "source": "skills/systematic-debugging/CREATION-LOG.md",
+          "bytes": 4257,
+          "sha256": "c24733a5b1821bd6bed1fc950261f0b9f4e90097e0bbb96459d8179713730789"
+        },
+        {
+          "path": "SKILL.md",
+          "source": "skills/systematic-debugging/SKILL.md",
+          "bytes": 9530,
+          "sha256": "51c6435d98c83c42c96ba7c35725a0b2c376cd487fb1a4e6bd0ddbe7e33ef202"
+        },
+        {
+          "path": "condition-based-waiting-example.ts",
+          "source": "skills/systematic-debugging/condition-based-waiting-example.ts",
+          "bytes": 5054,
+          "sha256": "40ae5ebe497fdf310200e43fe986552546d0a22837c0d39e855db1cfd33eb88e"
+        },
+        {
+          "path": "condition-based-waiting.md",
+          "source": "skills/systematic-debugging/condition-based-waiting.md",
+          "bytes": 3516,
+          "sha256": "e89fec8400d6cd50f43407cec9fab50976ba4d55d0ec2eb51c0bd68036b54c26"
+        },
+        {
+          "path": "defense-in-depth.md",
+          "source": "skills/systematic-debugging/defense-in-depth.md",
+          "bytes": 3650,
+          "sha256": "1e175fb86fc357e58c6aebf5441e481e1b7868b4380c0456b63a17eefbd18ba7"
+        },
+        {
+          "path": "find-polluter.sh",
+          "source": "skills/systematic-debugging/find-polluter.sh",
+          "bytes": 1986,
+          "sha256": "dd7b8f13c4cc2a24b33ff87b18da9248f3e1c80a085c3316224f69ff0fa5c43c"
+        },
+        {
+          "path": "root-cause-tracing.md",
+          "source": "skills/systematic-debugging/root-cause-tracing.md",
+          "bytes": 5321,
+          "sha256": "75b933b6a8c40bdb2031b10f21654395b56ec6ab6bc7b018c18d3fe57aeb7fb8"
+        },
+        {
+          "path": "test-academic.md",
+          "source": "skills/systematic-debugging/test-academic.md",
+          "bytes": 653,
+          "sha256": "fe2ba480d78ac0d686dc025f41c2a32a43d642bf533f91b0c6053a04d35d6486"
+        },
+        {
+          "path": "test-pressure-1.md",
+          "source": "skills/systematic-debugging/test-pressure-1.md",
+          "bytes": 1900,
+          "sha256": "0b6a915db0054577819834c79be9eb614e97bddba10d73768e1fbe91cfed048a"
+        },
+        {
+          "path": "test-pressure-2.md",
+          "source": "skills/systematic-debugging/test-pressure-2.md",
+          "bytes": 2283,
+          "sha256": "b2030aeffba07050e8ad573ddf87486457c4a016a786bb326235bebd856f2016"
+        },
+        {
+          "path": "test-pressure-3.md",
+          "source": "skills/systematic-debugging/test-pressure-3.md",
+          "bytes": 2692,
+          "sha256": "96b50a52e2c7989c9cf20fb752c47c1e9a3a70dc362f8f7989f8f5b64dac7708"
+        },
+        {
+          "path": "LICENSE",
+          "source": "LICENSE",
+          "bytes": 1070,
+          "sha256": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400"
+        }
+      ]
+    },
+    {
+      "id": "writing-plans",
+      "name": "Планы реализации",
+      "description": "Пошаговый план работы по требованиям задачи.",
+      "details": "Оригинальный навык Writing Plans: планирование изменений с конкретными файлами, интерфейсами и проверяемыми результатами.",
+      "capabilities": [
+        "Разбиение работы на задачи",
+        "Описание файлов и интерфейсов",
+        "Шаги реализации и проверки"
+      ],
+      "author": "Jesse Vincent (obra)",
+      "license": "MIT",
+      "repository": "obra/superpowers",
+      "revision": "8ca22dba9a94f28898bbce59f2537ff4d87c747d",
+      "folder": "skills/writing-plans",
+      "licenseSource": "LICENSE",
+      "keywords": "план реализация задача шаги требования writing plans implementation specification",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "source": "skills/writing-plans/SKILL.md",
+          "bytes": 10335,
+          "sha256": "a6c67c1900064347c2a329990dd3c555657c51c3ec53b259a08aa01a2c26139a"
+        },
+        {
+          "path": "LICENSE",
+          "source": "LICENSE",
+          "bytes": 1070,
+          "sha256": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400"
+        }
+      ]
+    },
+    {
+      "id": "brainstorming",
+      "name": "Проработка идей",
+      "description": "Уточнение задачи и сравнение вариантов перед началом работы.",
+      "details": "Помогает обсудить идею, определить ожидания и ограничения и согласовать направление. Дополнительные файлы визуального обсуждения сохранены; их сервер не запускается при установке.",
+      "capabilities": [
+        "Уточнение целей и требований",
+        "Сравнение вариантов решения",
+        "Подготовка согласованного решения"
+      ],
+      "author": "Jesse Vincent (obra)",
+      "license": "MIT",
+      "repository": "obra/superpowers",
+      "revision": "bb92a77741419a4ab5f06e711a283343f1ada0c3",
+      "folder": "skills/brainstorming",
+      "licenseSource": "LICENSE",
+      "keywords": "идеи обсуждение требования планирование brainstorm design requirements",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "source": "skills/brainstorming/SKILL.md",
+          "bytes": 10073,
+          "sha256": "6ee10d1481b8a2580d5336ff66c5c08acc9d4b251b13bbc3bfd31be99c261d43"
+        },
+        {
+          "path": "builder-check-prompt.md",
+          "source": "skills/brainstorming/builder-check-prompt.md",
+          "bytes": 881,
+          "sha256": "36d51a4723d6f0a3ce5811a0ea3b3a8424f07533947e1355f5d8cb8cce40c55e"
+        },
+        {
+          "path": "scripts/frame-template.html",
+          "source": "skills/brainstorming/scripts/frame-template.html",
+          "bytes": 8094,
+          "sha256": "6a8a4e58bd6a44b904e2e3c57de774481d909204597e1498de53f1b2fecc4c4e"
+        },
+        {
+          "path": "scripts/helper.js",
+          "source": "skills/brainstorming/scripts/helper.js",
+          "bytes": 5615,
+          "sha256": "43c6d69954a46ec34a2a262bcc62a9a7e83e839c739f199cb72646d397c686e3"
+        },
+        {
+          "path": "scripts/server.cjs",
+          "source": "skills/brainstorming/scripts/server.cjs",
+          "bytes": 25699,
+          "sha256": "763abf96510e0b892a1141397b31aa82ef900cf87ed34dde94bc8782baf4a7ca"
+        },
+        {
+          "path": "scripts/start-server.sh",
+          "source": "skills/brainstorming/scripts/start-server.sh",
+          "bytes": 6908,
+          "sha256": "a4e5ae84275bcaacd2f84345afeabe59cf7b00ba080e123da7cc1fb226f12847"
+        },
+        {
+          "path": "scripts/stop-server.sh",
+          "source": "skills/brainstorming/scripts/stop-server.sh",
+          "bytes": 3263,
+          "sha256": "0b5ccbbd57f62d3ed88993f7940b5ee0e5c0fc9b21c550c623da4f6292e47daf"
+        },
+        {
+          "path": "visual-companion.md",
+          "source": "skills/brainstorming/visual-companion.md",
+          "bytes": 13413,
+          "sha256": "6ffcb038b53254bd31debaa15e12dcd4ff24bd63d690e0b644ac6396701cf2e2"
+        },
+        {
+          "path": "LICENSE",
+          "source": "LICENSE",
+          "bytes": 1070,
+          "sha256": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400"
+        }
+      ]
+    },
+    {
+      "id": "test-driven-development",
+      "name": "Разработка через тесты",
+      "description": "Цикл: падающий тест, реализация и рефакторинг.",
+      "details": "Оригинальное руководство по TDD: сначала воспроизвести требование тестом, затем написать код и проверить результат. Для запуска тестов нужен инструментарий вашего проекта.",
+      "capabilities": [
+        "Проверка нового поведения тестом",
+        "Минимальная реализация",
+        "Рефакторинг с повторной проверкой"
+      ],
+      "author": "Jesse Vincent (obra)",
+      "license": "MIT",
+      "repository": "obra/superpowers",
+      "revision": "5bf4e78011075bcfc0dc295f0724994cd123ee71",
+      "folder": "skills/test-driven-development",
+      "licenseSource": "LICENSE",
+      "keywords": "тесты разработка код tdd tests red green refactor",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "source": "skills/test-driven-development/SKILL.md",
+          "bytes": 9578,
+          "sha256": "64b03fce4aee5a97a93160cea8111f3ba13a17b7c001db4bd5836d67fd10705d"
+        },
+        {
+          "path": "writing-good-tests.md",
+          "source": "skills/test-driven-development/writing-good-tests.md",
+          "bytes": 8268,
+          "sha256": "51471c853306ff92ca8bb41dcaea05f31c0e46b03651f8f3c99754b7172f4ae1"
+        },
+        {
+          "path": "LICENSE",
+          "source": "LICENSE",
+          "bytes": 1070,
+          "sha256": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400"
+        }
+      ]
+    },
+    {
+      "id": "receiving-code-review",
+      "name": "Разбор замечаний к коду",
+      "description": "Проверка замечаний ревью перед изменением кода.",
+      "details": "Помогает понять замечания, проверить их применимость к проекту и последовательно внести обоснованные исправления.",
+      "capabilities": [
+        "Проверка замечаний по исходникам",
+        "Выявление неясных требований",
+        "Исправления с проверкой результата"
+      ],
+      "author": "Jesse Vincent (obra)",
+      "license": "MIT",
+      "repository": "obra/superpowers",
+      "revision": "3fb75974186ea7fada621d8ab77b3b02169baf57",
+      "folder": "skills/receiving-code-review",
+      "licenseSource": "LICENSE",
+      "keywords": "ревью замечания проверка код review feedback",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "source": "skills/receiving-code-review/SKILL.md",
+          "bytes": 6203,
+          "sha256": "091df1629510af1b92fc4abd6f96732ebedb4cb2c0f3457e8f2740b0504a2438"
+        },
+        {
+          "path": "LICENSE",
+          "source": "LICENSE",
+          "bytes": 1070,
+          "sha256": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400"
+        }
+      ]
+    },
+    {
+      "id": "finishing-a-development-branch",
+      "name": "Завершение ветки разработки",
+      "description": "Проверка работы и выбор дальнейших действий с Git-веткой.",
+      "details": "Помогает проверить тесты и выбрать слияние, pull request или сохранение ветки. Требуется Git-репозиторий; установка навыка не выполняет команды Git.",
+      "capabilities": [
+        "Проверка тестов перед завершением",
+        "Выбор способа интеграции изменений",
+        "Подготовка итогов работы с веткой"
+      ],
+      "author": "Jesse Vincent (obra)",
+      "license": "MIT",
+      "repository": "obra/superpowers",
+      "revision": "b36e0829c6d0140e93cfef2ca599b1b07d4a7797",
+      "folder": "skills/finishing-a-development-branch",
+      "licenseSource": "LICENSE",
+      "keywords": "git ветка завершение слияние merge branch pull request",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "source": "skills/finishing-a-development-branch/SKILL.md",
+          "bytes": 7781,
+          "sha256": "8db5a922b242dd4e1bf824cb91c13b3e8d8e8a86d6ceaf7f0774eb9cce909d65"
+        },
+        {
+          "path": "LICENSE",
+          "source": "LICENSE",
+          "bytes": 1070,
+          "sha256": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400"
+        }
+      ]
+    },
+    {
+      "id": "obsidian-bases",
+      "name": "Базы заметок Obsidian",
+      "description": "Таблицы, фильтры и формулы для заметок Obsidian.",
+      "details": "Создаёт и редактирует файлы .base с представлениями заметок, фильтрами и вычисляемыми свойствами. Для просмотра результата требуется Obsidian с поддержкой Bases.",
+      "capabilities": [
+        "Создание представлений .base",
+        "Фильтры и вычисляемые свойства",
+        "Проверка структуры YAML и формул"
+      ],
+      "author": "Steph Ango (kepano)",
+      "license": "MIT",
+      "repository": "kepano/obsidian-skills",
+      "revision": "9b736ba8da230341054cc668bedc0bcb041baa98",
+      "folder": "skills/obsidian-bases",
+      "licenseSource": "LICENSE",
+      "keywords": "obsidian bases заметки база таблица фильтры yaml formulas",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "source": "skills/obsidian-bases/SKILL.md",
+          "bytes": 13027,
+          "sha256": "c0037f20926c7d8591cdd040365e4c0e4c0c4146386a506f28f241faee9a27d9"
+        },
+        {
+          "path": "references/FUNCTIONS_REFERENCE.md",
+          "source": "skills/obsidian-bases/references/FUNCTIONS_REFERENCE.md",
+          "bytes": 7538,
+          "sha256": "208fd63aead9bca1975626fea52605e6ab9434dc0529d923feb36b18b8877d3b"
+        },
+        {
+          "path": "LICENSE",
+          "source": "LICENSE",
+          "bytes": 1077,
+          "sha256": "64c64d48361edfe8610016441bf593256ea9b67f133b00f47c55aa29ee878567"
+        }
+      ]
+    },
+    {
+      "id": "content-strategy",
+      "name": "Контент-стратегия",
+      "description": "Темы, форматы и план публикаций для продукта.",
+      "details": "Помогает определить аудиторию, подобрать темы и каналы распространения и составить план контента под цели продукта.",
+      "capabilities": [
+        "Выбор тем и тематических кластеров",
+        "Планирование публикаций",
+        "Выбор каналов распространения"
+      ],
+      "author": "Corey Haines",
+      "license": "MIT",
+      "repository": "coreyhaines31/marketingskills",
+      "revision": "4ca2d4c623e45f3aa7d0aaefcd33abc4331d77a2",
+      "folder": "skills/content-strategy",
+      "licenseSource": "LICENSE",
+      "keywords": "контент стратегия публикации темы блог content strategy editorial",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "source": "skills/content-strategy/SKILL.md",
+          "bytes": 19174,
+          "sha256": "dce9f4027ae129691e92623541a360bee9356137a7eecf68afa95674af118e68"
+        },
+        {
+          "path": "evals/evals.json",
+          "source": "skills/content-strategy/evals/evals.json",
+          "bytes": 10190,
+          "sha256": "10167e7125ee77cbabe4f03953750dd99ea147f7461027fdbb0cf8e089e5506d"
+        },
+        {
+          "path": "references/content-distribution.md",
+          "source": "skills/content-strategy/references/content-distribution.md",
+          "bytes": 5576,
+          "sha256": "1861a1aab0627ab29c279000879a9889242da1ba85e677acdc759c66a6241778"
+        },
+        {
+          "path": "references/headless-cms.md",
+          "source": "skills/content-strategy/references/headless-cms.md",
+          "bytes": 8583,
+          "sha256": "efc796ae9596d1efcb876683db2d9b7c10c83e76e1cb69e527097907d5b4fc3f"
+        },
+        {
+          "path": "LICENSE",
+          "source": "LICENSE",
+          "bytes": 1069,
+          "sha256": "b70d71e24e40fce5da8f4b6f9cd862096a048e433db7f3c8cac5e348e6d34591"
+        }
+      ]
+    },
+    {
+      "id": "marketing-psychology",
+      "name": "Психология маркетинга",
+      "description": "Поведенческие принципы для понятной подачи продукта.",
+      "details": "Справочник психологических принципов и ментальных моделей для анализа маркетинговых сообщений и решений покупателей.",
+      "capabilities": [
+        "Разбор мотивации покупателей",
+        "Анализ формулировок и подачи",
+        "Подбор поведенческих принципов"
+      ],
+      "author": "Corey Haines",
+      "license": "MIT",
+      "repository": "coreyhaines31/marketingskills",
+      "revision": "30f9b9a729bbbe3da562fc1108c31f3a35afcca1",
+      "folder": "skills/marketing-psychology",
+      "licenseSource": "LICENSE",
+      "keywords": "психология маркетинг мотивация поведение psychology marketing behavior",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "source": "skills/marketing-psychology/SKILL.md",
+          "bytes": 21884,
+          "sha256": "573bbe4f6e300e7fb75299e314f56e26382d284782caa2ae0e0f33eb2e646548"
+        },
+        {
+          "path": "evals/evals.json",
+          "source": "skills/marketing-psychology/evals/evals.json",
+          "bytes": 6036,
+          "sha256": "c3b7d15b3008eeb493796e21affd6a0c6e7ce312f9cfeffcdef467857903c733"
+        },
+        {
+          "path": "LICENSE",
+          "source": "LICENSE",
+          "bytes": 1069,
+          "sha256": "b70d71e24e40fce5da8f4b6f9cd862096a048e433db7f3c8cac5e348e6d34591"
+        }
+      ]
+    },
+    {
+      "id": "marketing-ideas",
+      "name": "Идеи продвижения",
+      "description": "Подбор способов продвижения продукта под задачу.",
+      "details": "Предлагает маркетинговые подходы из оригинальной подборки и помогает выбрать подходящие идеи с учётом аудитории и ресурсов.",
+      "capabilities": [
+        "Поиск идей продвижения",
+        "Выбор каналов роста",
+        "Сопоставление идей с ресурсами"
+      ],
+      "author": "Corey Haines",
+      "license": "MIT",
+      "repository": "coreyhaines31/marketingskills",
+      "revision": "cc1aca0b543fd5169976f08ea6e7147863343ff3",
+      "folder": "skills/marketing-ideas",
+      "licenseSource": "LICENSE",
+      "keywords": "маркетинг продвижение идеи рост marketing ideas growth",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "source": "skills/marketing-ideas/SKILL.md",
+          "bytes": 5789,
+          "sha256": "d5ea46d2d2eb2fb039494e8b545550a6bd5b5b9aedc5e65a228ac514deb018ff"
+        },
+        {
+          "path": "evals/evals.json",
+          "source": "skills/marketing-ideas/evals/evals.json",
+          "bytes": 7490,
+          "sha256": "f97f2bd1c755e6ca85ab75c500db681bd19559fb070ac249bba135ed7d8ecf60"
+        },
+        {
+          "path": "references/guerrilla-marketing.md",
+          "source": "skills/marketing-ideas/references/guerrilla-marketing.md",
+          "bytes": 5033,
+          "sha256": "07b0534b579ce1916a60e79ab426cd936e78b4b261802d6486ad145f7bf552ae"
+        },
+        {
+          "path": "references/ideas-by-category.md",
+          "source": "skills/marketing-ideas/references/ideas-by-category.md",
+          "bytes": 15400,
+          "sha256": "8b6aa55b3255616ea80c0ea45eca8f2bb70e528510ed76f6392e71475dd0c09b"
+        },
+        {
+          "path": "LICENSE",
+          "source": "LICENSE",
+          "bytes": 1069,
+          "sha256": "b70d71e24e40fce5da8f4b6f9cd862096a048e433db7f3c8cac5e348e6d34591"
+        }
+      ]
+    },
+    {
+      "id": "launch",
+      "name": "Запуск продукта",
+      "description": "Подготовка анонса и плана запуска продукта.",
+      "details": "Помогает спланировать запуск продукта или новой функции: аудиторию, каналы, этапы анонса и дальнейшую работу после релиза.",
+      "capabilities": [
+        "Планирование этапов запуска",
+        "Подготовка анонсов",
+        "Продвижение после релиза"
+      ],
+      "author": "Corey Haines",
+      "license": "MIT",
+      "repository": "coreyhaines31/marketingskills",
+      "revision": "b7fb899ff4aff55a61f3cbc692b3e2b50d3f013b",
+      "folder": "skills/launch",
+      "licenseSource": "LICENSE",
+      "keywords": "запуск продукт релиз анонс launch release announcement",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "source": "skills/launch/SKILL.md",
+          "bytes": 15727,
+          "sha256": "30537ad3f4b0429fcc4053cf6bf04bc0dee316b9e5f7e7ec2e74a9bc44a9ead7"
+        },
+        {
+          "path": "evals/evals.json",
+          "source": "skills/launch/evals/evals.json",
+          "bytes": 10567,
+          "sha256": "f2ceb01d664e24ea253789a9a686997f5cc33a0fc99f57bf215acdada787322c"
+        },
+        {
+          "path": "references/shipped-changes.md",
+          "source": "skills/launch/references/shipped-changes.md",
+          "bytes": 4703,
+          "sha256": "873c79d17d3f428147348a9cc2a5e3d6bb8282cf13fc8a143d539840e8abaa96"
+        },
+        {
+          "path": "references/site-launch-qa.md",
+          "source": "skills/launch/references/site-launch-qa.md",
+          "bytes": 3793,
+          "sha256": "aac0447d0d518468e86e971f4e781b61ee05e81dada402e2edcef709cc6418ab"
+        },
+        {
+          "path": "LICENSE",
+          "source": "LICENSE",
+          "bytes": 1069,
+          "sha256": "b70d71e24e40fce5da8f4b6f9cd862096a048e433db7f3c8cac5e348e6d34591"
+        }
+      ]
+    },
+    {
+      "id": "mcp-builder",
+      "name": "Разработка MCP-серверов",
+      "description": "Проектирование и проверка MCP-инструментов на Python и TypeScript.",
+      "details": "Оригинальное руководство Anthropic по созданию MCP-серверов с примерами и скриптами оценки. Для запуска примеров нужны Python или Node.js и зависимости проекта; при установке выполняется только загрузка файлов.",
+      "capabilities": [
+        "Проектирование MCP-инструментов",
+        "Справочники Python и TypeScript SDK",
+        "Подготовка сценариев оценки"
+      ],
+      "author": "Anthropic",
+      "license": "Apache-2.0",
+      "repository": "anthropics/skills",
+      "revision": "b9e19e6f44773509fbdd7001d77ff41a49a486c1",
+      "folder": "skills/mcp-builder",
+      "licenseSource": "skills/mcp-builder/LICENSE.txt",
+      "keywords": "mcp сервер разработка python typescript sdk tools integration",
+      "files": [
+        {
+          "path": "LICENSE.txt",
+          "source": "skills/mcp-builder/LICENSE.txt",
+          "bytes": 11345,
+          "sha256": "bc6b3af2f331cbc7fb0da1344efb2cbe5877a31498b4d70dbc7000f3405a1362"
+        },
+        {
+          "path": "SKILL.md",
+          "source": "skills/mcp-builder/SKILL.md",
+          "bytes": 9092,
+          "sha256": "0f4592dcb53cf2b5d6b7febee6b4152018b565551a1c29e3c612f57b218ab295"
+        },
+        {
+          "path": "reference/evaluation.md",
+          "source": "skills/mcp-builder/reference/evaluation.md",
+          "bytes": 21663,
+          "sha256": "8c99479f8a2d22a636c38e274537aac3610879e26f34e0709825077c4576f427"
+        },
+        {
+          "path": "reference/mcp_best_practices.md",
+          "source": "skills/mcp-builder/reference/mcp_best_practices.md",
+          "bytes": 7330,
+          "sha256": "80fb4369a349447cf18ecdd7494fe7938b6065377e9f08c077cec411093a3007"
+        },
+        {
+          "path": "reference/node_mcp_server.md",
+          "source": "skills/mcp-builder/reference/node_mcp_server.md",
+          "bytes": 28550,
+          "sha256": "c3ba35a4f599dd53be9c6555ae72c19a7bf412cd5426576c2c08d42755482c66"
+        },
+        {
+          "path": "reference/python_mcp_server.md",
+          "source": "skills/mcp-builder/reference/python_mcp_server.md",
+          "bytes": 25099,
+          "sha256": "2da52f77e675191014ca2e146a4b95aa04d0ca7dd7e2b100322df15ade685e80"
+        },
+        {
+          "path": "scripts/connections.py",
+          "source": "skills/mcp-builder/scripts/connections.py",
+          "bytes": 4875,
+          "sha256": "9403668a2041568772082a8b334122c1f88daf0541fb393af4522d0094a47a6e"
+        },
+        {
+          "path": "scripts/evaluation.py",
+          "source": "skills/mcp-builder/scripts/evaluation.py",
+          "bytes": 12579,
+          "sha256": "49ed1d17cdce5da101b210197740713f49b935c29d4f339542a14b132658e6f7"
+        },
+        {
+          "path": "scripts/example_evaluation.xml",
+          "source": "skills/mcp-builder/scripts/example_evaluation.xml",
+          "bytes": 1194,
+          "sha256": "9272b348ddcc4b06ba562367ccd0770e018158c0068ac5116d5e34aaeff8777a"
+        },
+        {
+          "path": "scripts/requirements.txt",
+          "source": "skills/mcp-builder/scripts/requirements.txt",
+          "bytes": 29,
+          "sha256": "d5d7558b2368ecea9dfeed7d1fbc71ee9e0750bebd1282faa527d528a344c3c7"
+        }
+      ]
+    }
+  ],
+  "mcps": [
+    {
+      "id": "playwright",
+      "name": "Playwright",
+      "repository": "microsoft/playwright-mcp",
+      "description": "Браузер для просмотра сайтов, форм и проверки интерфейсов.",
+      "requirements": "Использует установленный Chrome. Если Chrome отсутствует, загрузится Chromium для работы без окна.",
+      "kind": "npm",
+      "package": "@playwright/mcp",
+      "bin": "playwright-mcp",
+      "license": "Apache-2.0",
+      "version": "0.0.83",
+      "integrity": "sha512-oNcl+Ae2/IAjhfPeP46BfIkSakfmprY+aOtkv5MjrQ4lPav4/yNtPhL0iq8SlIM90oApWgBDUxaNKvktazUKOg==",
+      "latestVersion": "0.0.83",
+      "latestIntegrity": "sha512-oNcl+Ae2/IAjhfPeP46BfIkSakfmprY+aOtkv5MjrQ4lPav4/yNtPhL0iq8SlIM90oApWgBDUxaNKvktazUKOg=="
+    },
+    {
+      "id": "chrome-devtools",
+      "name": "Chrome DevTools",
+      "repository": "ChromeDevTools/chrome-devtools-mcp",
+      "description": "Консоль, сетевые запросы и производительность Chrome.",
+      "requirements": "Требуется установленный Google Chrome.",
+      "kind": "npm",
+      "package": "chrome-devtools-mcp",
+      "bin": "chrome-devtools-mcp",
+      "license": "Apache-2.0",
+      "version": "1.10.1",
+      "integrity": "sha512-Klw6HWDqHC/XS1JwZldd2r49aUhbUJN9m9Mvcx4SEueIPXtzuQX+QelxAViobv8YUkDZ7HWDrmViR6LeYK0wAw==",
+      "latestVersion": "1.11.0",
+      "latestIntegrity": "sha512-CytJ/5tnzrS+J/74be2P5aCOsS/mmGRHys/Si+IYC4ucrbnWAmES/dYdxGJjeUCECRcoFUilZAysdjlwqUjXIA=="
+    },
+    {
+      "id": "context7",
+      "name": "Context7",
+      "repository": "upstash/context7",
+      "description": "Документация библиотек и примеры для нужной версии.",
+      "requirements": "Нужен интернет. Личный API-ключ необязателен; действуют лимиты сервиса.",
+      "kind": "npm",
+      "package": "@upstash/context7-mcp",
+      "bin": "context7-mcp",
+      "license": "MIT",
+      "version": "4.4.1",
+      "integrity": "sha512-HtFuzT7c88ycSzNRrkBRQD4nIYQD6AgQETs2TeKrofFDv6R9RqAYFspopfDq6/OuAnfGZJj5rGrX4whnXbHYLQ==",
+      "latestVersion": "4.4.2",
+      "latestIntegrity": "sha512-cH6N/gyCqtrK9h+FnzyFdWeeufQzfoZ9xXYS3X7IbqktH+NkpFnRkr+VVTNTwdPFAATh4jycuv1QWOXRHN0drQ=="
+    },
+    {
+      "id": "github",
+      "name": "GitHub",
+      "repository": "github/github-mcp-server",
+      "description": "Репозитории, задачи, pull requests и GitHub Actions.",
+      "requirements": "Нужен личный GitHub-токен. Разрешения определяются вашим токеном.",
+      "kind": "github",
+      "package": "",
+      "bin": "",
+      "license": "MIT",
+      "version": "2.0.2",
+      "integrity": "",
+      "latestVersion": "2.0.2",
+      "latestIntegrity": "",
+      "latestArchive": {
+        "url": "https://github.com/github/github-mcp-server/releases/download/v2.0.2/github-mcp-server_Windows_x86_64.zip",
+        "sha256": "4ae64087501650752f21c9d5af5378107a5116d94ee1cf37786b22b8c4bd99df"
+      }
+    },
+    {
+      "id": "filesystem",
+      "name": "Filesystem",
+      "repository": "modelcontextprotocol/servers",
+      "description": "Чтение, поиск и изменение файлов в выбранных папках.",
+      "requirements": "Выберите папки, к которым разрешён доступ.",
+      "kind": "npm",
+      "package": "@modelcontextprotocol/server-filesystem",
+      "bin": "mcp-server-filesystem",
+      "license": "Apache-2.0 / MIT",
+      "version": "1.0.0",
+      "integrity": "sha512-2fN6qhpsiPSBAe0ev1qDPk4sCWdULCZQTuYc4ZY7+BDWQ1XCxLB+7dqStF2ZflgG4G/9vTwQsjxh7pjFqrrpcg==",
+      "latestVersion": "1.0.0",
+      "latestIntegrity": "sha512-2fN6qhpsiPSBAe0ev1qDPk4sCWdULCZQTuYc4ZY7+BDWQ1XCxLB+7dqStF2ZflgG4G/9vTwQsjxh7pjFqrrpcg=="
+    },
+    {
+      "id": "git",
+      "name": "Git",
+      "repository": "modelcontextprotocol/servers",
+      "description": "История и изменения локального Git-репозитория.",
+      "requirements": "Требуется установленный Git и папка репозитория.",
+      "kind": "python",
+      "package": "mcp-server-git",
+      "bin": "mcp-server-git",
+      "license": "Apache-2.0 / MIT",
+      "version": "2026.10.10",
+      "integrity": "",
+      "latestVersion": "2026.10.10",
+      "latestIntegrity": ""
+    },
+    {
+      "id": "fetch",
+      "name": "Fetch",
+      "repository": "modelcontextprotocol/servers",
+      "description": "Загрузка веб-страниц в текстовом формате.",
+      "requirements": "Нужен интернет для чтения страниц.",
+      "kind": "python",
+      "package": "mcp-server-fetch",
+      "bin": "mcp-server-fetch",
+      "license": "Apache-2.0 / MIT",
+      "version": "2026.10.10",
+      "integrity": "",
+      "latestVersion": "2026.10.10",
+      "latestIntegrity": ""
+    },
+    {
+      "id": "memory",
+      "name": "Memory",
+      "repository": "modelcontextprotocol/servers",
+      "description": "Локальная база знаний с сущностями и связями.",
+      "requirements": "База знаний хранится в папке данных CosmoCode.",
+      "kind": "npm",
+      "package": "@modelcontextprotocol/server-memory",
+      "bin": "mcp-server-memory",
+      "license": "Apache-2.0 / MIT",
+      "version": "1.0.0",
+      "integrity": "sha512-UDMtMrw2xeI16mcn7O4fesp9Pf3hYh91thuU5KSz0BxKqwnTwEytZKjHfkrqxxmKp0r4QHoiEkMV99UmadmODw==",
+      "latestVersion": "1.0.0",
+      "latestIntegrity": "sha512-UDMtMrw2xeI16mcn7O4fesp9Pf3hYh91thuU5KSz0BxKqwnTwEytZKjHfkrqxxmKp0r4QHoiEkMV99UmadmODw=="
+    },
+    {
+      "id": "markitdown",
+      "name": "MarkItDown",
+      "repository": "microsoft/markitdown",
+      "description": "Преобразование документов и веб-страниц в Markdown.",
+      "requirements": "Python и зависимости загрузятся автоматически. Дополнительные форматы могут требовать внешних программ.",
+      "kind": "python",
+      "package": "markitdown-mcp",
+      "bin": "markitdown-mcp",
+      "license": "MIT",
+      "version": "0.0.1a7",
+      "integrity": "",
+      "latestVersion": "0.0.1a7",
+      "latestIntegrity": ""
+    },
+    {
+      "id": "qdrant",
+      "name": "Qdrant",
+      "repository": "qdrant/mcp-server-qdrant",
+      "description": "Хранение знаний и поиск материалов по смыслу.",
+      "requirements": "Локальная база и модель эмбеддингов хранятся в данных CosmoCode; модель загрузится при первом подключении.",
+      "kind": "python",
+      "package": "mcp-server-qdrant",
+      "bin": "mcp-server-qdrant",
+      "license": "Apache-2.0",
+      "version": "0.8.1",
+      "integrity": "",
+      "latestVersion": "0.8.1",
+      "latestIntegrity": ""
+    }
+  ],
+  "checkedAt": 1792083316621,
+  "errors": []
+}

@@ -1,0 +1,2116 @@
+{
+  "schemaVersion": 1,
+  "package": "@napi-rs/canvas-win32-x64-msvc",
+  "version": "1.0.10",
+  "canvasCommit": "7d19abed029287e7c26b14eaa6e67d560a37d853",
+  "skiaCommit": "95ee33d7ec7791ab9c071675710a14fe6408ae4f",
+  "scope": "Conservative source-derived notices, including Cargo.lock packages; not an exact linker SBOM or a reproducible build attestation",
+  "artifacts": [
+    {
+      "file": "node_modules/@napi-rs/canvas-win32-x64-msvc/icudtl.dat",
+      "sha256": "9f48c7f9c7c94d516a14870707e910ab94d75ae640ff6842c4af53276cd26ebe"
+    },
+    {
+      "file": "node_modules/@napi-rs/canvas-win32-x64-msvc/skia.win32-x64-msvc.node",
+      "sha256": "c067e5d5df2abd36789c4d371efc60ce0a29d204575f316345b57dcd2f4b74e7"
+    }
+  ],
+  "sourceEvidence": [
+    {
+      "file": "canvas/evidence/canvas/Cargo.toml",
+      "sha256": "bf0cc0fc2e03062e4b8357751cd99c834a4a0094df1bee0c95e19e2b9a77b0b2",
+      "url": "https://raw.githubusercontent.com/Brooooooklyn/canvas/7d19abed029287e7c26b14eaa6e67d560a37d853/Cargo.toml"
+    },
+    {
+      "file": "canvas/evidence/canvas/Cargo.lock",
+      "sha256": "a4cb753b26f4b1b173d6b9f3e41771075d54e5986c5110f69ca83d07d05df80a",
+      "url": "https://raw.githubusercontent.com/Brooooooklyn/canvas/7d19abed029287e7c26b14eaa6e67d560a37d853/Cargo.lock"
+    },
+    {
+      "file": "canvas/evidence/canvas/LICENSE",
+      "sha256": "8802fecf9da4367bc23bcf20b21cc143785fc6c92b152f3fa7fbe6ce08d344d6",
+      "url": "https://raw.githubusercontent.com/Brooooooklyn/canvas/7d19abed029287e7c26b14eaa6e67d560a37d853/LICENSE"
+    },
+    {
+      "file": "canvas/evidence/canvas/scripts_build-skia.js",
+      "sha256": "b57ac406de01ec885c10cfb63e55ea3eb55d30f01a8a7ec17306f0949ea0b6f0",
+      "url": "https://raw.githubusercontent.com/Brooooooklyn/canvas/7d19abed029287e7c26b14eaa6e67d560a37d853/scripts/build-skia.js"
+    },
+    {
+      "file": "canvas/evidence/canvas/scripts_release-skia-binary.mjs",
+      "sha256": "e6ae2fab88c575efc7fe164788d172f58a89adc5595c2cc9cd8bcb754ced9ca6",
+      "url": "https://raw.githubusercontent.com/Brooooooklyn/canvas/7d19abed029287e7c26b14eaa6e67d560a37d853/scripts/release-skia-binary.mjs"
+    },
+    {
+      "file": "canvas/evidence/canvas/.github_workflows_CI.yaml",
+      "sha256": "327c3ad587e968ff69d5fba4d91390069560c9d75998a24c3d79742541c2b5ca",
+      "url": "https://raw.githubusercontent.com/Brooooooklyn/canvas/7d19abed029287e7c26b14eaa6e67d560a37d853/.github/workflows/CI.yaml"
+    },
+    {
+      "file": "canvas/evidence/npm-attestation.json",
+      "sha256": "4f18c919bb992c4192b968871e20d9b9c8f7df0a389a2a2d2ed588f18af8cadc",
+      "url": "https://registry.npmjs.org/-/npm/v1/attestations/@napi-rs%2fcanvas-win32-x64-msvc@1.0.10",
+      "note": "Registry-published attestation retained; its signatures have not been independently verified here."
+    },
+    {
+      "file": "canvas/evidence/skia-DEPS",
+      "sha256": "a7ca94644758bb8d32e269d99a0432bd5e332bb2acbfc1ffdde3811e5ef631d9",
+      "url": "https://raw.githubusercontent.com/google/skia/95ee33d7ec7791ab9c071675710a14fe6408ae4f/DEPS"
+    }
+  ],
+  "components": [
+    {
+      "name": "brotli",
+      "revision": "6d03dfbedda1615c4cba1211f8d81735575209c8",
+      "notices": [
+        {
+          "file": "canvas/notices/brotli/LICENSE",
+          "sha256": "3d180008e36922a4e8daec11c34c7af264fed5962d07924aea928c38e8663c94",
+          "url": "https://skia.googlesource.com/external/github.com/google/brotli.git/+/6d03dfbedda1615c4cba1211f8d81735575209c8/LICENSE?format=TEXT"
+        }
+      ]
+    },
+    {
+      "name": "expat",
+      "revision": "6154446fccefbf3ca644894f598969113b0c7bcd",
+      "notices": [
+        {
+          "file": "canvas/notices/expat/COPYING",
+          "sha256": "31b15de82aa19a845156169a17a5488bf597e561b2c318d159ed583139b25e87",
+          "url": "https://chromium.googlesource.com/external/github.com/libexpat/libexpat.git/+/6154446fccefbf3ca644894f598969113b0c7bcd/COPYING?format=TEXT"
+        }
+      ]
+    },
+    {
+      "name": "freetype",
+      "revision": "264b5fbf5b912b39f98d038bf75d39be0a73f21b",
+      "notices": [
+        {
+          "file": "canvas/notices/freetype/LICENSE.TXT",
+          "sha256": "bd36c8b474855fa294c2ec5c184544478ef3720aad37d65a6296a4f264fd2d3b",
+          "url": "https://chromium.googlesource.com/chromium/src/third_party/freetype2.git/+/264b5fbf5b912b39f98d038bf75d39be0a73f21b/LICENSE.TXT?format=TEXT"
+        },
+        {
+          "file": "canvas/notices/freetype/docs_FTL.TXT",
+          "sha256": "5a5ee54c5001bbad1cdc1a57cc3dd4c42199b2da09d39c7ee41fab002d02967f",
+          "url": "https://chromium.googlesource.com/chromium/src/third_party/freetype2.git/+/264b5fbf5b912b39f98d038bf75d39be0a73f21b/docs/FTL.TXT?format=TEXT"
+        },
+        {
+          "file": "canvas/notices/freetype/src_bdf_README",
+          "sha256": "7984455e7e5a9faba3797c8bf095fbe10cc846316b7320aff8c58402e22b82fe",
+          "url": "https://chromium.googlesource.com/chromium/src/third_party/freetype2.git/+/264b5fbf5b912b39f98d038bf75d39be0a73f21b/src/bdf/README?format=TEXT"
+        },
+        {
+          "file": "canvas/notices/freetype/src_pcf_README",
+          "sha256": "18d9782898d9eac04476e2f744678137b2a889689ed3e923e052fc396a86f86b",
+          "url": "https://chromium.googlesource.com/chromium/src/third_party/freetype2.git/+/264b5fbf5b912b39f98d038bf75d39be0a73f21b/src/pcf/README?format=TEXT"
+        },
+        {
+          "file": "canvas/notices/freetype/src_base_fthash.c",
+          "sha256": "693e5a54b3ce30140975a94a3369dbe706eb1f280c69e80da426d39cc45b94ef",
+          "url": "https://chromium.googlesource.com/chromium/src/third_party/freetype2.git/+/264b5fbf5b912b39f98d038bf75d39be0a73f21b/src/base/fthash.c?format=TEXT"
+        },
+        {
+          "file": "canvas/notices/freetype/include_freetype_internal_fthash.h",
+          "sha256": "023d88d49d29ecf3833db7717a3f7ae223c17ec2012bdb5bf33bb67abaf616c4",
+          "url": "https://chromium.googlesource.com/chromium/src/third_party/freetype2.git/+/264b5fbf5b912b39f98d038bf75d39be0a73f21b/include/freetype/internal/fthash.h?format=TEXT"
+        },
+        {
+          "file": "canvas/notices/freetype/src_gzip_zlib.h",
+          "sha256": "c86a25c27f74cb97b8fa07b175f479f063d5064ace9995b4684063643c81cf1b",
+          "url": "https://chromium.googlesource.com/chromium/src/third_party/freetype2.git/+/264b5fbf5b912b39f98d038bf75d39be0a73f21b/src/gzip/zlib.h?format=TEXT"
+        },
+        {
+          "file": "canvas/notices/freetype/src_autofit_ft-hb-ft.c",
+          "sha256": "84dd5ddff1cec222e1755b4962faf45836238dfa3a46854dabd969eb4e50f8be",
+          "url": "https://chromium.googlesource.com/chromium/src/third_party/freetype2.git/+/264b5fbf5b912b39f98d038bf75d39be0a73f21b/src/autofit/ft-hb-ft.c?format=TEXT"
+        },
+        {
+          "file": "canvas/notices/freetype/src_autofit_ft-hb-decls.h",
+          "sha256": "ed05eec3b5657f98a0c106fa4aa2e5a4bc7f0864e5d34bd5989eee6d8b718bcf",
+          "url": "https://chromium.googlesource.com/chromium/src/third_party/freetype2.git/+/264b5fbf5b912b39f98d038bf75d39be0a73f21b/src/autofit/ft-hb-decls.h?format=TEXT"
+        },
+        {
+          "file": "canvas/notices/freetype/src_autofit_ft-hb-types.h",
+          "sha256": "f106bf7cc41f52cd70907266a74a293c57bc5f71285b01c36bf198ad8b1c6234",
+          "url": "https://chromium.googlesource.com/chromium/src/third_party/freetype2.git/+/264b5fbf5b912b39f98d038bf75d39be0a73f21b/src/autofit/ft-hb-types.h?format=TEXT"
+        },
+        {
+          "file": "canvas/notices/freetype/src_autofit_hb-script-list.h",
+          "sha256": "0627d9f6a59a8b09e562e8aeaf414300899308725350beeb50b62b8657399576",
+          "url": "https://chromium.googlesource.com/chromium/src/third_party/freetype2.git/+/264b5fbf5b912b39f98d038bf75d39be0a73f21b/src/autofit/hb-script-list.h?format=TEXT"
+        }
+      ],
+      "selection": "FTL (permissive option), see NOTICE"
+    },
+    {
+      "name": "harfbuzz",
+      "revision": "9cb1fee51069b206effb4736e443b038d230789d",
+      "notices": [
+        {
+          "file": "canvas/notices/harfbuzz/AUTHORS",
+          "sha256": "19bfe8f5ed100636cd24ab0c90a3f71c21d8b02d9ba00719447a0faab364d49f",
+          "url": "https://chromium.googlesource.com/external/github.com/harfbuzz/harfbuzz.git/+/9cb1fee51069b206effb4736e443b038d230789d/AUTHORS?format=TEXT"
+        },
+        {
+          "file": "canvas/notices/harfbuzz/COPYING",
+          "sha256": "ba8f810f2455c2f08e2d56bb49b72f37fcf68f1f4fade38977cfd7372050ad64",
+          "url": "https://chromium.googlesource.com/external/github.com/harfbuzz/harfbuzz.git/+/9cb1fee51069b206effb4736e443b038d230789d/COPYING?format=TEXT"
+        }
+      ]
+    },
+    {
+      "name": "highway",
+      "revision": "457c891775a7397bdb0376bb1031e6e027af1c48",
+      "notices": [
+        {
+          "file": "canvas/notices/highway/LICENSE",
+          "sha256": "43070e2d4e532684de521b885f385d0841030efa2b1a20bafb76133a5e1379c1",
+          "url": "https://chromium.googlesource.com/external/github.com/google/highway.git/+/457c891775a7397bdb0376bb1031e6e027af1c48/LICENSE?format=TEXT"
+        },
+        {
+          "file": "canvas/notices/highway/LICENSE-BSD3",
+          "sha256": "d25e82e26acd42ca3ccc9993622631163425b869b9e16284226d534cff6470f2",
+          "url": "https://chromium.googlesource.com/external/github.com/google/highway.git/+/457c891775a7397bdb0376bb1031e6e027af1c48/LICENSE-BSD3?format=TEXT"
+        }
+      ]
+    },
+    {
+      "name": "icu",
+      "revision": "d578f2e8b7bd5938e21cfb6bf15c079e0aa5b738",
+      "notices": [
+        {
+          "file": "canvas/notices/icu/LICENSE",
+          "sha256": "e55522d81edc687a341a4411e0776e54ca654e90147f354a90458aaced4116af",
+          "url": "https://chromium.googlesource.com/chromium/deps/icu.git/+/d578f2e8b7bd5938e21cfb6bf15c079e0aa5b738/LICENSE?format=TEXT"
+        },
+        {
+          "file": "canvas/notices/icu/license.html",
+          "sha256": "c62d7697c03979f5056d28b338fafc7a1152820f7b379adf4a9d88cd37160f96",
+          "url": "https://chromium.googlesource.com/chromium/deps/icu.git/+/d578f2e8b7bd5938e21cfb6bf15c079e0aa5b738/license.html?format=TEXT"
+        }
+      ]
+    },
+    {
+      "name": "libjpeg-turbo",
+      "revision": "e14cbfaa85529d47f9f55b0f104a579c1061f9ad",
+      "notices": [
+        {
+          "file": "canvas/notices/libjpeg-turbo/LICENSE.md",
+          "sha256": "96f5b328adbb78eeaaec6980d73fd558cb1e4d62560ed615646bc3cf5e532430",
+          "url": "https://chromium.googlesource.com/chromium/deps/libjpeg_turbo.git/+/e14cbfaa85529d47f9f55b0f104a579c1061f9ad/LICENSE.md?format=TEXT"
+        },
+        {
+          "file": "canvas/notices/libjpeg-turbo/README.ijg",
+          "sha256": "75815e3bf6484201a3c3d17a1bbf10f2e8e3237f84df10a2357ea896db2a81d6",
+          "url": "https://chromium.googlesource.com/chromium/deps/libjpeg_turbo.git/+/e14cbfaa85529d47f9f55b0f104a579c1061f9ad/README.ijg?format=TEXT"
+        }
+      ]
+    },
+    {
+      "name": "libjxl",
+      "revision": "332feb17d17311c748445f7ee75c4fb55cc38530",
+      "notices": [
+        {
+          "file": "canvas/notices/libjxl/AUTHORS",
+          "sha256": "00be88a8e3275f8f52a147ecede84c11900fd3180f88478d7cc9f55acabf3a35",
+          "url": "https://chromium.googlesource.com/external/gitlab.com/wg1/jpeg-xl.git/+/332feb17d17311c748445f7ee75c4fb55cc38530/AUTHORS?format=TEXT"
+        },
+        {
+          "file": "canvas/notices/libjxl/LICENSE",
+          "sha256": "8405932022a556380c2d8c272eff154a923feb197233f348ce5f7334fb0a5ede",
+          "url": "https://chromium.googlesource.com/external/gitlab.com/wg1/jpeg-xl.git/+/332feb17d17311c748445f7ee75c4fb55cc38530/LICENSE?format=TEXT"
+        },
+        {
+          "file": "canvas/notices/libjxl/PATENTS",
+          "sha256": "91915f8ae056a68a3c5bdf05d9f6f78bb6903e27a8ca3a8434c9e4ac87300575",
+          "url": "https://chromium.googlesource.com/external/gitlab.com/wg1/jpeg-xl.git/+/332feb17d17311c748445f7ee75c4fb55cc38530/PATENTS?format=TEXT"
+        }
+      ]
+    },
+    {
+      "name": "libpng",
+      "revision": "d5515b5b8be3901aac04e5bd8bd5c89f287bcd33",
+      "notices": [
+        {
+          "file": "canvas/notices/libpng/AUTHORS",
+          "sha256": "0de66f4a30324ff320b82bc0a19364c90063ed8849c8ab7aac06095870591893",
+          "url": "https://skia.googlesource.com/third_party/libpng.git/+/d5515b5b8be3901aac04e5bd8bd5c89f287bcd33/AUTHORS?format=TEXT"
+        },
+        {
+          "file": "canvas/notices/libpng/LICENSE",
+          "sha256": "bdb0a645ea18c60507d0368379b1ac5474b92255fcc2d115e07486a7672ba526",
+          "url": "https://skia.googlesource.com/third_party/libpng.git/+/d5515b5b8be3901aac04e5bd8bd5c89f287bcd33/LICENSE?format=TEXT"
+        }
+      ]
+    },
+    {
+      "name": "libwebp",
+      "revision": "845d5476a866141ba35ac133f856fa62f0b7445f",
+      "notices": [
+        {
+          "file": "canvas/notices/libwebp/AUTHORS",
+          "sha256": "f9681940f35ab74858ac2717a511fa6237b67f65e99f457c21223e60a851c85a",
+          "url": "https://chromium.googlesource.com/webm/libwebp.git/+/845d5476a866141ba35ac133f856fa62f0b7445f/AUTHORS?format=TEXT"
+        },
+        {
+          "file": "canvas/notices/libwebp/COPYING",
+          "sha256": "5aec868f669e384a22372a4e8a1a6cd7d44c64cd451f960ca69cc170d1e13acf",
+          "url": "https://chromium.googlesource.com/webm/libwebp.git/+/845d5476a866141ba35ac133f856fa62f0b7445f/COPYING?format=TEXT"
+        },
+        {
+          "file": "canvas/notices/libwebp/PATENTS",
+          "sha256": "cc3273e0694ea5896145e0677699b53471b03ea43021ddc50e7923fbb9f5023c",
+          "url": "https://chromium.googlesource.com/webm/libwebp.git/+/845d5476a866141ba35ac133f856fa62f0b7445f/PATENTS?format=TEXT"
+        }
+      ]
+    },
+    {
+      "name": "rust:aho-corasick",
+      "version": "1.1.4",
+      "license": "Unlicense OR MIT",
+      "crateSha256": "ddd31a130427c27518df266943a5308ed92d4b226cc639f5a8f1002816174301",
+      "source": "https://static.crates.io/crates/aho-corasick/aho-corasick-1.1.4.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/aho-corasick-1.1.4/COPYING",
+          "sha256": "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f",
+          "url": "https://static.crates.io/crates/aho-corasick/aho-corasick-1.1.4.crate#aho-corasick-1.1.4/COPYING"
+        },
+        {
+          "file": "canvas/notices/rust/aho-corasick-1.1.4/LICENSE-MIT",
+          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f",
+          "url": "https://static.crates.io/crates/aho-corasick/aho-corasick-1.1.4.crate#aho-corasick-1.1.4/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:anyhow",
+      "version": "1.0.104",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470",
+      "source": "https://static.crates.io/crates/anyhow/anyhow-1.0.104.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/anyhow-1.0.104/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+          "url": "https://static.crates.io/crates/anyhow/anyhow-1.0.104.crate#anyhow-1.0.104/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/anyhow-1.0.104/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "url": "https://static.crates.io/crates/anyhow/anyhow-1.0.104.crate#anyhow-1.0.104/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:base64-simd",
+      "version": "0.8.0",
+      "license": "MIT",
+      "crateSha256": "339abbe78e73178762e23bea9dfd08e697eb3f3301cd4be981c0f78ba5859195",
+      "source": "https://static.crates.io/crates/base64-simd/base64-simd-0.8.0.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/base64-simd-0.8.0/UPSTREAM-LICENSE",
+          "sha256": "71674605ec4c087fe9eb534e3e4f9e26eb2e4aabcd76a29fd156c6a844d44b3d",
+          "url": "https://raw.githubusercontent.com/Nugine/simd/d74c030d9dc4f3cae02146d1f497ff62726ef09a/LICENSE",
+          "revision": "d74c030d9dc4f3cae02146d1f497ff62726ef09a",
+          "crateSourcePath": "crates/base64-simd"
+        }
+      ]
+    },
+    {
+      "name": "rust:bitflags",
+      "version": "2.13.1",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "b588b76d00fde79687d7646a9b5bdf3cc0f655e0bbd080335a95d7e96f3587da",
+      "source": "https://static.crates.io/crates/bitflags/bitflags-2.13.1.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/bitflags-2.13.1/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+          "url": "https://static.crates.io/crates/bitflags/bitflags-2.13.1.crate#bitflags-2.13.1/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/bitflags-2.13.1/LICENSE-MIT",
+          "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb",
+          "url": "https://static.crates.io/crates/bitflags/bitflags-2.13.1.crate#bitflags-2.13.1/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:bumpalo",
+      "version": "3.20.3",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "72f5acc6cb2ba439de613abc23857ec3d78374d8ed5ac84e9d11336e87da8649",
+      "source": "https://static.crates.io/crates/bumpalo/bumpalo-3.20.3.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/bumpalo-3.20.3/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+          "url": "https://static.crates.io/crates/bumpalo/bumpalo-3.20.3.crate#bumpalo-3.20.3/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/bumpalo-3.20.3/LICENSE-MIT",
+          "sha256": "65f94e99ddaf4f5d1782a6dae23f35d4293a9a01444a13135a6887017d353cee",
+          "url": "https://static.crates.io/crates/bumpalo/bumpalo-3.20.3.crate#bumpalo-3.20.3/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:bytemuck",
+      "version": "1.25.2",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "crateSha256": "95832e849adfb21180ccb6826a99da14e5d266ae5c2e668e1602cf234f153797",
+      "source": "https://static.crates.io/crates/bytemuck/bytemuck-1.25.2.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/bytemuck-1.25.2/LICENSE-APACHE",
+          "sha256": "e3ba223bb1423f0aad8c3dfce0fe3148db48926d41e6fbc3afbbf5ff9e1c89cb",
+          "url": "https://static.crates.io/crates/bytemuck/bytemuck-1.25.2.crate#bytemuck-1.25.2/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/bytemuck-1.25.2/LICENSE-MIT",
+          "sha256": "9df9ba60a11af705f2e451b53762686e615d86f76b169cf075c3237730dbd7e2",
+          "url": "https://static.crates.io/crates/bytemuck/bytemuck-1.25.2.crate#bytemuck-1.25.2/LICENSE-MIT"
+        },
+        {
+          "file": "canvas/notices/rust/bytemuck-1.25.2/LICENSE-ZLIB",
+          "sha256": "84b34dd7608f7fb9b17bd588a6bf392bf7de504e2716f024a77d89f1b145a151",
+          "url": "https://static.crates.io/crates/bytemuck/bytemuck-1.25.2.crate#bytemuck-1.25.2/LICENSE-ZLIB"
+        }
+      ]
+    },
+    {
+      "name": "rust:cc",
+      "version": "1.4.0",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "5add81bb678e6cb321aff7fa0dc7689ad82b112dbc032cea19f91d6b8e3582b9",
+      "source": "https://static.crates.io/crates/cc/cc-1.4.0.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/cc-1.4.0/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+          "url": "https://static.crates.io/crates/cc/cc-1.4.0.crate#cc-1.4.0/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/cc-1.4.0/LICENSE-MIT",
+          "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397",
+          "url": "https://static.crates.io/crates/cc/cc-1.4.0.crate#cc-1.4.0/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:cfb",
+      "version": "0.14.0",
+      "license": "MIT",
+      "crateSha256": "a347dcabdae9c31b0825fd6a8bed285ec9c2acb89c47827126d52fa4f59cece3",
+      "source": "https://static.crates.io/crates/cfb/cfb-0.14.0.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/cfb-0.14.0/LICENSE",
+          "sha256": "ebaac853b53fec0ed475796f533ce676912a4df9ad9d8a621fa76d5060591e10",
+          "url": "https://static.crates.io/crates/cfb/cfb-0.14.0.crate#cfb-0.14.0/LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "rust:cfg-if",
+      "version": "1.0.4",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "9330f8b2ff13f34540b44e946ef35111825727b38d33286ef986142615121801",
+      "source": "https://static.crates.io/crates/cfg-if/cfg-if-1.0.4.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/cfg-if-1.0.4/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+          "url": "https://static.crates.io/crates/cfg-if/cfg-if-1.0.4.crate#cfg-if-1.0.4/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/cfg-if-1.0.4/LICENSE-MIT",
+          "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397",
+          "url": "https://static.crates.io/crates/cfg-if/cfg-if-1.0.4.crate#cfg-if-1.0.4/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:cmake",
+      "version": "0.1.58",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "c0f78a02292a74a88ac736019ab962ece0bc380e3f977bf72e376c5d78ff0678",
+      "source": "https://static.crates.io/crates/cmake/cmake-0.1.58.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/cmake-0.1.58/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+          "url": "https://static.crates.io/crates/cmake/cmake-0.1.58.crate#cmake-0.1.58/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/cmake-0.1.58/LICENSE-MIT",
+          "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397",
+          "url": "https://static.crates.io/crates/cmake/cmake-0.1.58.crate#cmake-0.1.58/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:color_quant",
+      "version": "1.1.0",
+      "license": "MIT",
+      "crateSha256": "3d7b894f5411737b7867f4827955924d7c254fc9f4d91a6aad6b097804b1018b",
+      "source": "https://static.crates.io/crates/color_quant/color_quant-1.1.0.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/color_quant-1.1.0/LICENSE",
+          "sha256": "592dc80f1a865d20d61a2006a2d29ce34a2bc28cd7e868ab300fdeed6da154ca",
+          "url": "https://static.crates.io/crates/color_quant/color_quant-1.1.0.crate#color_quant-1.1.0/LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "rust:convert_case",
+      "version": "0.11.0",
+      "license": "MIT",
+      "crateSha256": "affbf0190ed2caf063e3def54ff444b449371d55c58e513a95ab98eca50adb49",
+      "source": "https://static.crates.io/crates/convert_case/convert_case-0.11.0.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/convert_case-0.11.0/LICENSE",
+          "sha256": "aed7b1758e35afa0cd0fde059d61950747ca11cd0e5e169cb21c11608daed772",
+          "url": "https://static.crates.io/crates/convert_case/convert_case-0.11.0.crate#convert_case-0.11.0/LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "rust:cssparser",
+      "version": "0.38.0",
+      "license": "MPL-2.0",
+      "crateSha256": "11119743ad110e8c1bdccd930d7f5c30c99e5fc76a7b63ec9807e84eef0c5f59",
+      "source": "https://static.crates.io/crates/cssparser/cssparser-0.38.0.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/cssparser-0.38.0/LICENSE",
+          "sha256": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85",
+          "url": "https://static.crates.io/crates/cssparser/cssparser-0.38.0.crate#cssparser-0.38.0/LICENSE"
+        }
+      ],
+      "sourceBundle": {
+        "file": "canvas/sources/cssparser-0.38.0.crate",
+        "sha256": "11119743ad110e8c1bdccd930d7f5c30c99e5fc76a7b63ec9807e84eef0c5f59",
+        "url": "https://static.crates.io/crates/cssparser/cssparser-0.38.0.crate",
+        "modifications": "Unmodified upstream source archive; no application patches applied"
+      }
+    },
+    {
+      "name": "rust:cssparser-color",
+      "version": "0.6.0",
+      "license": "MPL-2.0",
+      "crateSha256": "cc0e59e8bcc238f0f9b9f29f4d649e5c192dbf277999d0c23d1a312af3fb7a3e",
+      "source": "https://static.crates.io/crates/cssparser-color/cssparser-color-0.6.0.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/cssparser-color-0.6.0/LICENSE",
+          "sha256": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85",
+          "url": "https://static.crates.io/crates/cssparser-color/cssparser-color-0.6.0.crate#cssparser-color-0.6.0/LICENSE"
+        }
+      ],
+      "sourceBundle": {
+        "file": "canvas/sources/cssparser-color-0.6.0.crate",
+        "sha256": "cc0e59e8bcc238f0f9b9f29f4d649e5c192dbf277999d0c23d1a312af3fb7a3e",
+        "url": "https://static.crates.io/crates/cssparser-color/cssparser-color-0.6.0.crate",
+        "modifications": "Unmodified upstream source archive; no application patches applied"
+      }
+    },
+    {
+      "name": "rust:cssparser-macros",
+      "version": "0.7.0",
+      "license": "MPL-2.0",
+      "crateSha256": "10a2a99df6e410a8ff4245aa2006499ea662245f967cc7c0a38c83ef8eb44dbf",
+      "source": "https://static.crates.io/crates/cssparser-macros/cssparser-macros-0.7.0.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/cssparser-macros-0.7.0/LICENSE",
+          "sha256": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85",
+          "url": "https://static.crates.io/crates/cssparser-macros/cssparser-macros-0.7.0.crate#cssparser-macros-0.7.0/LICENSE"
+        }
+      ],
+      "sourceBundle": {
+        "file": "canvas/sources/cssparser-macros-0.7.0.crate",
+        "sha256": "10a2a99df6e410a8ff4245aa2006499ea662245f967cc7c0a38c83ef8eb44dbf",
+        "url": "https://static.crates.io/crates/cssparser-macros/cssparser-macros-0.7.0.crate",
+        "modifications": "Unmodified upstream source archive; no application patches applied"
+      }
+    },
+    {
+      "name": "rust:ctor",
+      "version": "1.0.11",
+      "license": "Apache-2.0 OR MIT",
+      "crateSha256": "e9bb72bb94fdc1bd619f4c18cc91ecf6302aeb333d31b3c6ec0bb841cd920209",
+      "source": "https://static.crates.io/crates/ctor/ctor-1.0.11.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/ctor-1.0.11/LICENSE-APACHE",
+          "sha256": "a8ad31b1c3f40dca5a84119351b8fa8ddc868edd77fad8a8ebf6d8f2d16fa4ae",
+          "url": "https://static.crates.io/crates/ctor/ctor-1.0.11.crate#ctor-1.0.11/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/ctor-1.0.11/LICENSE-MIT",
+          "sha256": "bccaa8b6c09f94e81f06696e179dbe058464bbdfbc823b6d49cada1d71e84ac3",
+          "url": "https://static.crates.io/crates/ctor/ctor-1.0.11.crate#ctor-1.0.11/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:dtoa",
+      "version": "1.0.11",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "4c3cf4824e2d5f025c7b531afcb2325364084a16806f6d47fbc1f5fbd9960590",
+      "source": "https://static.crates.io/crates/dtoa/dtoa-1.0.11.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/dtoa-1.0.11/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+          "url": "https://static.crates.io/crates/dtoa/dtoa-1.0.11.crate#dtoa-1.0.11/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/dtoa-1.0.11/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "url": "https://static.crates.io/crates/dtoa/dtoa-1.0.11.crate#dtoa-1.0.11/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:dtoa-short",
+      "version": "0.3.5",
+      "license": "MPL-2.0",
+      "crateSha256": "cd1511a7b6a56299bd043a9c167a6d2bfb37bf84a6dfceaba651168adfb43c87",
+      "source": "https://static.crates.io/crates/dtoa-short/dtoa-short-0.3.5.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/dtoa-short-0.3.5/LICENSE",
+          "sha256": "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5",
+          "url": "https://static.crates.io/crates/dtoa-short/dtoa-short-0.3.5.crate#dtoa-short-0.3.5/LICENSE"
+        }
+      ],
+      "sourceBundle": {
+        "file": "canvas/sources/dtoa-short-0.3.5.crate",
+        "sha256": "cd1511a7b6a56299bd043a9c167a6d2bfb37bf84a6dfceaba651168adfb43c87",
+        "url": "https://static.crates.io/crates/dtoa-short/dtoa-short-0.3.5.crate",
+        "modifications": "Unmodified upstream source archive; no application patches applied"
+      }
+    },
+    {
+      "name": "rust:fastrand",
+      "version": "2.5.0",
+      "license": "Apache-2.0 OR MIT",
+      "crateSha256": "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223",
+      "source": "https://static.crates.io/crates/fastrand/fastrand-2.5.0.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/fastrand-2.5.0/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+          "url": "https://static.crates.io/crates/fastrand/fastrand-2.5.0.crate#fastrand-2.5.0/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/fastrand-2.5.0/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "url": "https://static.crates.io/crates/fastrand/fastrand-2.5.0.crate#fastrand-2.5.0/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:find-msvc-tools",
+      "version": "0.1.9",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "5baebc0774151f905a1a2cc41989300b1e6fbb29aff0ceffa1064fdd3088d582",
+      "source": "https://static.crates.io/crates/find-msvc-tools/find-msvc-tools-0.1.9.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/find-msvc-tools-0.1.9/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+          "url": "https://static.crates.io/crates/find-msvc-tools/find-msvc-tools-0.1.9.crate#find-msvc-tools-0.1.9/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/find-msvc-tools-0.1.9/LICENSE-MIT",
+          "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397",
+          "url": "https://static.crates.io/crates/find-msvc-tools/find-msvc-tools-0.1.9.crate#find-msvc-tools-0.1.9/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:fnv",
+      "version": "1.0.7",
+      "license": "Apache-2.0 / MIT",
+      "crateSha256": "3f9eec918d3f24069decb9af1554cad7c880e2da24a9afd88aca000531ab82c1",
+      "source": "https://static.crates.io/crates/fnv/fnv-1.0.7.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/fnv-1.0.7/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+          "url": "https://static.crates.io/crates/fnv/fnv-1.0.7.crate#fnv-1.0.7/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/fnv-1.0.7/LICENSE-MIT",
+          "sha256": "65fdb6c76cd61612070c066eec9ecdb30ee74fb27859d0d9af58b9f499fd0c3e",
+          "url": "https://static.crates.io/crates/fnv/fnv-1.0.7.crate#fnv-1.0.7/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:futures",
+      "version": "0.3.33",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "a88cf1f829d945f548cf8fec32c61b1f202b6d93b45848602fc02af4b12ad218",
+      "source": "https://static.crates.io/crates/futures/futures-0.3.33.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/futures-0.3.33/LICENSE-APACHE",
+          "sha256": "275c491d6d1160553c32fd6127061d7f9606c3ea25abfad6ca3f6ed088785427",
+          "url": "https://static.crates.io/crates/futures/futures-0.3.33.crate#futures-0.3.33/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/futures-0.3.33/LICENSE-MIT",
+          "sha256": "6652c868f35dfe5e8ef636810a4e576b9d663f3a17fb0f5613ad73583e1b88fd",
+          "url": "https://static.crates.io/crates/futures/futures-0.3.33.crate#futures-0.3.33/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:futures-channel",
+      "version": "0.3.33",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "262590f4fe6afeb0bc83be1daa64e52657fe185690a958af7f3ad0e92085c5ae",
+      "source": "https://static.crates.io/crates/futures-channel/futures-channel-0.3.33.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/futures-channel-0.3.33/LICENSE-APACHE",
+          "sha256": "275c491d6d1160553c32fd6127061d7f9606c3ea25abfad6ca3f6ed088785427",
+          "url": "https://static.crates.io/crates/futures-channel/futures-channel-0.3.33.crate#futures-channel-0.3.33/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/futures-channel-0.3.33/LICENSE-MIT",
+          "sha256": "6652c868f35dfe5e8ef636810a4e576b9d663f3a17fb0f5613ad73583e1b88fd",
+          "url": "https://static.crates.io/crates/futures-channel/futures-channel-0.3.33.crate#futures-channel-0.3.33/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:futures-core",
+      "version": "0.3.33",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "2cd50c473c80f6d7c3670a752354b8e569b1a7cbfdc0419ec88e5edad85e0dc7",
+      "source": "https://static.crates.io/crates/futures-core/futures-core-0.3.33.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/futures-core-0.3.33/LICENSE-APACHE",
+          "sha256": "275c491d6d1160553c32fd6127061d7f9606c3ea25abfad6ca3f6ed088785427",
+          "url": "https://static.crates.io/crates/futures-core/futures-core-0.3.33.crate#futures-core-0.3.33/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/futures-core-0.3.33/LICENSE-MIT",
+          "sha256": "6652c868f35dfe5e8ef636810a4e576b9d663f3a17fb0f5613ad73583e1b88fd",
+          "url": "https://static.crates.io/crates/futures-core/futures-core-0.3.33.crate#futures-core-0.3.33/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:futures-executor",
+      "version": "0.3.33",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "6754879cc9f2c66f88c6e5c35344bb0bdb0708b0352b1201815667c7eabc7458",
+      "source": "https://static.crates.io/crates/futures-executor/futures-executor-0.3.33.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/futures-executor-0.3.33/LICENSE-APACHE",
+          "sha256": "275c491d6d1160553c32fd6127061d7f9606c3ea25abfad6ca3f6ed088785427",
+          "url": "https://static.crates.io/crates/futures-executor/futures-executor-0.3.33.crate#futures-executor-0.3.33/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/futures-executor-0.3.33/LICENSE-MIT",
+          "sha256": "6652c868f35dfe5e8ef636810a4e576b9d663f3a17fb0f5613ad73583e1b88fd",
+          "url": "https://static.crates.io/crates/futures-executor/futures-executor-0.3.33.crate#futures-executor-0.3.33/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:futures-io",
+      "version": "0.3.33",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "4577ecaa3c4f96589d473f679a71b596316f6641bc350038b962a5daf0085d7a",
+      "source": "https://static.crates.io/crates/futures-io/futures-io-0.3.33.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/futures-io-0.3.33/LICENSE-APACHE",
+          "sha256": "275c491d6d1160553c32fd6127061d7f9606c3ea25abfad6ca3f6ed088785427",
+          "url": "https://static.crates.io/crates/futures-io/futures-io-0.3.33.crate#futures-io-0.3.33/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/futures-io-0.3.33/LICENSE-MIT",
+          "sha256": "6652c868f35dfe5e8ef636810a4e576b9d663f3a17fb0f5613ad73583e1b88fd",
+          "url": "https://static.crates.io/crates/futures-io/futures-io-0.3.33.crate#futures-io-0.3.33/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:futures-macro",
+      "version": "0.3.33",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "2d6d3cde68c518367be28956066ddfef33813991b77a55005a69dae04bf3b10b",
+      "source": "https://static.crates.io/crates/futures-macro/futures-macro-0.3.33.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/futures-macro-0.3.33/LICENSE-APACHE",
+          "sha256": "275c491d6d1160553c32fd6127061d7f9606c3ea25abfad6ca3f6ed088785427",
+          "url": "https://static.crates.io/crates/futures-macro/futures-macro-0.3.33.crate#futures-macro-0.3.33/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/futures-macro-0.3.33/LICENSE-MIT",
+          "sha256": "6652c868f35dfe5e8ef636810a4e576b9d663f3a17fb0f5613ad73583e1b88fd",
+          "url": "https://static.crates.io/crates/futures-macro/futures-macro-0.3.33.crate#futures-macro-0.3.33/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:futures-sink",
+      "version": "0.3.33",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "e34418ac499d6305c2fb5ad0ed2f6ac998c5f8ca209b4510f7f94242c647e307",
+      "source": "https://static.crates.io/crates/futures-sink/futures-sink-0.3.33.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/futures-sink-0.3.33/LICENSE-APACHE",
+          "sha256": "275c491d6d1160553c32fd6127061d7f9606c3ea25abfad6ca3f6ed088785427",
+          "url": "https://static.crates.io/crates/futures-sink/futures-sink-0.3.33.crate#futures-sink-0.3.33/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/futures-sink-0.3.33/LICENSE-MIT",
+          "sha256": "6652c868f35dfe5e8ef636810a4e576b9d663f3a17fb0f5613ad73583e1b88fd",
+          "url": "https://static.crates.io/crates/futures-sink/futures-sink-0.3.33.crate#futures-sink-0.3.33/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:futures-task",
+      "version": "0.3.33",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "b231ed28831efb4a61a08580c4bc233ec56bc009f4cd8f52da2c3cb97df0c109",
+      "source": "https://static.crates.io/crates/futures-task/futures-task-0.3.33.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/futures-task-0.3.33/LICENSE-APACHE",
+          "sha256": "275c491d6d1160553c32fd6127061d7f9606c3ea25abfad6ca3f6ed088785427",
+          "url": "https://static.crates.io/crates/futures-task/futures-task-0.3.33.crate#futures-task-0.3.33/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/futures-task-0.3.33/LICENSE-MIT",
+          "sha256": "6652c868f35dfe5e8ef636810a4e576b9d663f3a17fb0f5613ad73583e1b88fd",
+          "url": "https://static.crates.io/crates/futures-task/futures-task-0.3.33.crate#futures-task-0.3.33/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:futures-util",
+      "version": "0.3.33",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "a77a90a256fce34da66415271e30f94ee91c57b04b8a2c042d9cf3220179deaa",
+      "source": "https://static.crates.io/crates/futures-util/futures-util-0.3.33.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/futures-util-0.3.33/LICENSE-APACHE",
+          "sha256": "275c491d6d1160553c32fd6127061d7f9606c3ea25abfad6ca3f6ed088785427",
+          "url": "https://static.crates.io/crates/futures-util/futures-util-0.3.33.crate#futures-util-0.3.33/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/futures-util-0.3.33/LICENSE-MIT",
+          "sha256": "6652c868f35dfe5e8ef636810a4e576b9d663f3a17fb0f5613ad73583e1b88fd",
+          "url": "https://static.crates.io/crates/futures-util/futures-util-0.3.33.crate#futures-util-0.3.33/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:gif",
+      "version": "0.14.2",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "ee8cfcc411d9adbbaba82fb72661cc1bcca13e8bba98b364e62b2dba8f960159",
+      "source": "https://static.crates.io/crates/gif/gif-0.14.2.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/gif-0.14.2/LICENSE-APACHE",
+          "sha256": "769f80b5bcb42ed0af4e4d2fd74e1ac9bf843cb80c5a29219d1ef3544428a6bb",
+          "url": "https://static.crates.io/crates/gif/gif-0.14.2.crate#gif-0.14.2/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/gif-0.14.2/LICENSE-MIT",
+          "sha256": "77257f3d2181236b1aee78920238062ae64efe13c5d858b2db126e79c9e1b14f",
+          "url": "https://static.crates.io/crates/gif/gif-0.14.2.crate#gif-0.14.2/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:hermit-abi",
+      "version": "0.5.2",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "fc0fef456e4baa96da950455cd02c081ca953b141298e41db3fc7e36b1da849c",
+      "source": "https://static.crates.io/crates/hermit-abi/hermit-abi-0.5.2.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/hermit-abi-0.5.2/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+          "url": "https://static.crates.io/crates/hermit-abi/hermit-abi-0.5.2.crate#hermit-abi-0.5.2/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/hermit-abi-0.5.2/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "url": "https://static.crates.io/crates/hermit-abi/hermit-abi-0.5.2.crate#hermit-abi-0.5.2/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:imagesize",
+      "version": "0.15.0",
+      "license": "MIT",
+      "crateSha256": "65b27460c2c92b037f3f94c538ed9a3342f3fdf923606781629ccb35f82d042a",
+      "source": "https://static.crates.io/crates/imagesize/imagesize-0.15.0.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/imagesize-0.15.0/LICENSE",
+          "sha256": "fa0d694967d5c279e70a5c7b7e4b9929e4c1c8c1b8506998e66fc2f1547b200a",
+          "url": "https://static.crates.io/crates/imagesize/imagesize-0.15.0.crate#imagesize-0.15.0/LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "rust:infer",
+      "version": "0.22.0",
+      "license": "MIT",
+      "crateSha256": "f4200d433cbd5178df7797c9c2e75b348b728e39631cf14520d1e2fc424201f4",
+      "source": "https://static.crates.io/crates/infer/infer-0.22.0.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/infer-0.22.0/LICENSE",
+          "sha256": "270b0d81891aa44c7e8726cf9432dade9556a01c848bacd2f3ef839c9c1a1859",
+          "url": "https://static.crates.io/crates/infer/infer-0.22.0.crate#infer-0.22.0/LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "rust:itoa",
+      "version": "1.0.18",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682",
+      "source": "https://static.crates.io/crates/itoa/itoa-1.0.18.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/itoa-1.0.18/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+          "url": "https://static.crates.io/crates/itoa/itoa-1.0.18.crate#itoa-1.0.18/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/itoa-1.0.18/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "url": "https://static.crates.io/crates/itoa/itoa-1.0.18.crate#itoa-1.0.18/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:js-sys",
+      "version": "0.3.103",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "53b44bfcdb3f8d5837a46dae1ca9660a837176eee74a28b229bc626816589102",
+      "source": "https://static.crates.io/crates/js-sys/js-sys-0.3.103.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/js-sys-0.3.103/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+          "url": "https://static.crates.io/crates/js-sys/js-sys-0.3.103.crate#js-sys-0.3.103/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/js-sys-0.3.103/LICENSE-MIT",
+          "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397",
+          "url": "https://static.crates.io/crates/js-sys/js-sys-0.3.103.crate#js-sys-0.3.103/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:libaom-sys",
+      "version": "0.17.2+libaom.3.11.0",
+      "license": "BSD-2-Clause",
+      "crateSha256": "7c4fce8aaf0c2d8534529b0698ed98ec1da8d35319588d20b0d79ce6446e4194",
+      "source": "https://static.crates.io/crates/libaom-sys/libaom-sys-0.17.2+libaom.3.11.0.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/libaom-sys-0.17.2+libaom.3.11.0/vendor/AUTHORS",
+          "sha256": "d6e0a5250dd67ab8106d32809dd71f2629f1205b570f7807487b5ea7b7964322",
+          "url": "https://static.crates.io/crates/libaom-sys/libaom-sys-0.17.2+libaom.3.11.0.crate#libaom-sys-0.17.2+libaom.3.11.0/vendor/AUTHORS"
+        },
+        {
+          "file": "canvas/notices/rust/libaom-sys-0.17.2+libaom.3.11.0/vendor/LICENSE",
+          "sha256": "4764a286d8b2faeaf42f4418e7d7a28d58fc8fd4d00a3d0a7f44b0a4099de7f2",
+          "url": "https://static.crates.io/crates/libaom-sys/libaom-sys-0.17.2+libaom.3.11.0.crate#libaom-sys-0.17.2+libaom.3.11.0/vendor/LICENSE"
+        },
+        {
+          "file": "canvas/notices/rust/libaom-sys-0.17.2+libaom.3.11.0/vendor/PATENTS",
+          "sha256": "661fb8e504744e95587b556b94a58343448300606a41bea8c7a9b97125696e61",
+          "url": "https://static.crates.io/crates/libaom-sys/libaom-sys-0.17.2+libaom.3.11.0.crate#libaom-sys-0.17.2+libaom.3.11.0/vendor/PATENTS"
+        },
+        {
+          "file": "canvas/notices/rust/libaom-sys-0.17.2+libaom.3.11.0/vendor/third_party/SVT-AV1/LICENSE.md",
+          "sha256": "0acc2fcb27472bdc9aaf8b71f37055bbdac4f54671b7d922f241bd7fcd0dd3e6",
+          "url": "https://static.crates.io/crates/libaom-sys/libaom-sys-0.17.2+libaom.3.11.0.crate#libaom-sys-0.17.2+libaom.3.11.0/vendor/third_party/SVT-AV1/LICENSE.md"
+        },
+        {
+          "file": "canvas/notices/rust/libaom-sys-0.17.2+libaom.3.11.0/vendor/third_party/SVT-AV1/PATENTS.md",
+          "sha256": "20678ab10402659106dc4c147c97b2a6e94b5c0695415e15a8f195ebc3547922",
+          "url": "https://static.crates.io/crates/libaom-sys/libaom-sys-0.17.2+libaom.3.11.0.crate#libaom-sys-0.17.2+libaom.3.11.0/vendor/third_party/SVT-AV1/PATENTS.md"
+        },
+        {
+          "file": "canvas/notices/rust/libaom-sys-0.17.2+libaom.3.11.0/vendor/third_party/fastfeat/LICENSE",
+          "sha256": "043dcfd059386f9facd376351b2bd79325778744aa442177390cdfcca54babed",
+          "url": "https://static.crates.io/crates/libaom-sys/libaom-sys-0.17.2+libaom.3.11.0.crate#libaom-sys-0.17.2+libaom.3.11.0/vendor/third_party/fastfeat/LICENSE"
+        },
+        {
+          "file": "canvas/notices/rust/libaom-sys-0.17.2+libaom.3.11.0/vendor/third_party/libwebm/AUTHORS.TXT",
+          "sha256": "3edb5f5496bfff3d6d4a62fa75fe996b814920d0d6e348c2e65c589e7ac5d177",
+          "url": "https://static.crates.io/crates/libaom-sys/libaom-sys-0.17.2+libaom.3.11.0.crate#libaom-sys-0.17.2+libaom.3.11.0/vendor/third_party/libwebm/AUTHORS.TXT"
+        },
+        {
+          "file": "canvas/notices/rust/libaom-sys-0.17.2+libaom.3.11.0/vendor/third_party/libwebm/LICENSE.TXT",
+          "sha256": "5aec868f669e384a22372a4e8a1a6cd7d44c64cd451f960ca69cc170d1e13acf",
+          "url": "https://static.crates.io/crates/libaom-sys/libaom-sys-0.17.2+libaom.3.11.0.crate#libaom-sys-0.17.2+libaom.3.11.0/vendor/third_party/libwebm/LICENSE.TXT"
+        },
+        {
+          "file": "canvas/notices/rust/libaom-sys-0.17.2+libaom.3.11.0/vendor/third_party/libwebm/PATENTS.TXT",
+          "sha256": "cc3273e0694ea5896145e0677699b53471b03ea43021ddc50e7923fbb9f5023c",
+          "url": "https://static.crates.io/crates/libaom-sys/libaom-sys-0.17.2+libaom.3.11.0.crate#libaom-sys-0.17.2+libaom.3.11.0/vendor/third_party/libwebm/PATENTS.TXT"
+        },
+        {
+          "file": "canvas/notices/rust/libaom-sys-0.17.2+libaom.3.11.0/vendor/third_party/libyuv/LICENSE",
+          "sha256": "2b2cc1180c7e6988328ad2033b04b80117419db9c4c584918bbb3cfec7e9364f",
+          "url": "https://static.crates.io/crates/libaom-sys/libaom-sys-0.17.2+libaom.3.11.0.crate#libaom-sys-0.17.2+libaom.3.11.0/vendor/third_party/libyuv/LICENSE"
+        },
+        {
+          "file": "canvas/notices/rust/libaom-sys-0.17.2+libaom.3.11.0/vendor/third_party/vector/LICENSE",
+          "sha256": "ff6c857ce2708e87701323078aef115c1872a1f80a9649f86dc899b48083bc60",
+          "url": "https://static.crates.io/crates/libaom-sys/libaom-sys-0.17.2+libaom.3.11.0.crate#libaom-sys-0.17.2+libaom.3.11.0/vendor/third_party/vector/LICENSE"
+        },
+        {
+          "file": "canvas/notices/rust/libaom-sys-0.17.2+libaom.3.11.0/vendor/third_party/x86inc/LICENSE",
+          "sha256": "719d8fa235f2068e0ae6d6a7dceb0a7720d7840f0f0ebed29957989e6ded3cd8",
+          "url": "https://static.crates.io/crates/libaom-sys/libaom-sys-0.17.2+libaom.3.11.0.crate#libaom-sys-0.17.2+libaom.3.11.0/vendor/third_party/x86inc/LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "rust:libavif",
+      "version": "0.14.0",
+      "license": "BSD-2-Clause",
+      "crateSha256": "0b710faf0de92da0e32a9a9c89bbf849e37277fd447b4f17b0f0f798796ae1f2",
+      "source": "https://static.crates.io/crates/libavif/libavif-0.14.0.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/libavif-0.14.0/LICENSE",
+          "sha256": "fe490679de7d4c113698ef4a4f130b10c2b561f6b847db87efbaefa64b9ac057",
+          "url": "https://static.crates.io/crates/libavif/libavif-0.14.0.crate#libavif-0.14.0/LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "rust:libavif-sys",
+      "version": "0.17.0+libavif.1.0.4",
+      "license": "BSD-2-Clause",
+      "crateSha256": "490ca74b61e773140bebb086c81facb23273a99364a9ab0c92ab1532b90ade35",
+      "source": "https://static.crates.io/crates/libavif-sys/libavif-sys-0.17.0+libavif.1.0.4.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/libavif-sys-0.17.0+libavif.1.0.4/libavif/LICENSE",
+          "sha256": "10952217a6d404de8bf8a997fbea9b88f682df1fe98cb9b9f467ade641525639",
+          "url": "https://static.crates.io/crates/libavif-sys/libavif-sys-0.17.0+libavif.1.0.4.crate#libavif-sys-0.17.0+libavif.1.0.4/libavif/LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "rust:libc",
+      "version": "0.2.189",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "3eaf3ede3fee6db1a4c2ee091bf8a8b4dccdc6d17f656fb07896ee72867612f2",
+      "source": "https://static.crates.io/crates/libc/libc-0.2.189.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/libc-0.2.189/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+          "url": "https://static.crates.io/crates/libc/libc-0.2.189.crate#libc-0.2.189/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/libc-0.2.189/LICENSE-MIT",
+          "sha256": "123a331b5dbf04c30097fa43b8f858bc85df671fe776de498d01f3d6b7c1f69e",
+          "url": "https://static.crates.io/crates/libc/libc-0.2.189.crate#libc-0.2.189/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:libloading",
+      "version": "0.9.0",
+      "license": "ISC",
+      "crateSha256": "754ca22de805bb5744484a5b151a9e1a8e837d5dc232c2d7d8c2e3492edc8b60",
+      "source": "https://static.crates.io/crates/libloading/libloading-0.9.0.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/libloading-0.9.0/LICENSE",
+          "sha256": "b29f8b01452350c20dd1af16ef83b598fea3053578ccc1c7a0ef40e57be2620f",
+          "url": "https://static.crates.io/crates/libloading/libloading-0.9.0.crate#libloading-0.9.0/LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "rust:libmimalloc-sys2",
+      "version": "0.1.60",
+      "license": "MIT",
+      "crateSha256": "921641155d9dc4f434332abd912518e33c70e37c557434818b6cfd1fbbb6138d",
+      "source": "https://static.crates.io/crates/libmimalloc-sys2/libmimalloc-sys2-0.1.60.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/libmimalloc-sys2-0.1.60/LICENSE.txt",
+          "sha256": "a08554fab028af3af047e8588d32d019662c1b1bf07959a195a2f75fe340726b",
+          "url": "https://static.crates.io/crates/libmimalloc-sys2/libmimalloc-sys2-0.1.60.crate#libmimalloc-sys2-0.1.60/LICENSE.txt"
+        },
+        {
+          "file": "canvas/notices/rust/libmimalloc-sys2-0.1.60/c_src/mimalloc/LICENSE",
+          "sha256": "82ade5d7d9b029044b5fbbc326207fc47c2d44ee4dd71e8a559c36d728217de9",
+          "url": "https://static.crates.io/crates/libmimalloc-sys2/libmimalloc-sys2-0.1.60.crate#libmimalloc-sys2-0.1.60/c_src/mimalloc/LICENSE"
+        },
+        {
+          "file": "canvas/notices/rust/libmimalloc-sys2-0.1.60/c_src/mimalloc3/LICENSE",
+          "sha256": "82ade5d7d9b029044b5fbbc326207fc47c2d44ee4dd71e8a559c36d728217de9",
+          "url": "https://static.crates.io/crates/libmimalloc-sys2/libmimalloc-sys2-0.1.60.crate#libmimalloc-sys2-0.1.60/c_src/mimalloc3/LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "rust:memchr",
+      "version": "2.8.3",
+      "license": "Unlicense OR MIT",
+      "crateSha256": "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98",
+      "source": "https://static.crates.io/crates/memchr/memchr-2.8.3.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/memchr-2.8.3/COPYING",
+          "sha256": "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f",
+          "url": "https://static.crates.io/crates/memchr/memchr-2.8.3.crate#memchr-2.8.3/COPYING"
+        },
+        {
+          "file": "canvas/notices/rust/memchr-2.8.3/LICENSE-MIT",
+          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f",
+          "url": "https://static.crates.io/crates/memchr/memchr-2.8.3.crate#memchr-2.8.3/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:mimalloc-safe",
+      "version": "0.1.64",
+      "license": "MIT",
+      "crateSha256": "afd082b59cfceeb3bf31dbff65e7b96e1f94fa9b918e131d02353e6867a12824",
+      "source": "https://static.crates.io/crates/mimalloc-safe/mimalloc-safe-0.1.64.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/mimalloc-safe-0.1.64/LICENSE.txt",
+          "sha256": "a08554fab028af3af047e8588d32d019662c1b1bf07959a195a2f75fe340726b",
+          "url": "https://static.crates.io/crates/mimalloc-safe/mimalloc-safe-0.1.64.crate#mimalloc-safe-0.1.64/LICENSE.txt"
+        }
+      ]
+    },
+    {
+      "name": "rust:napi",
+      "version": "3.12.1",
+      "license": "MIT",
+      "crateSha256": "459197f1592f4c3dbbf9c1b13f5a4599a343e4ef66b96bc340e2a518b36a6662",
+      "source": "https://static.crates.io/crates/napi/napi-3.12.1.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/napi-3.12.1/UPSTREAM-LICENSE",
+          "sha256": "3f1ce66533302df3a32edbfdfc0b78f0dd34659e4c1f5817162e5ea3c2297215",
+          "url": "https://raw.githubusercontent.com/napi-rs/napi-rs/956e4525fea6a676ea3680b711382f167b899af9/LICENSE",
+          "revision": "956e4525fea6a676ea3680b711382f167b899af9",
+          "crateSourcePath": "crates/napi"
+        }
+      ]
+    },
+    {
+      "name": "rust:napi-build",
+      "version": "2.4.1",
+      "license": "MIT",
+      "crateSha256": "60fdf9b392c50e7c4170fa633bd909490ed7835cea4c046776d1a4dd8d2ae0ab",
+      "source": "https://static.crates.io/crates/napi-build/napi-build-2.4.1.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/napi-build-2.4.1/UPSTREAM-LICENSE",
+          "sha256": "3f1ce66533302df3a32edbfdfc0b78f0dd34659e4c1f5817162e5ea3c2297215",
+          "url": "https://raw.githubusercontent.com/napi-rs/napi-rs/956e4525fea6a676ea3680b711382f167b899af9/LICENSE",
+          "revision": "956e4525fea6a676ea3680b711382f167b899af9",
+          "crateSourcePath": "crates/build"
+        }
+      ]
+    },
+    {
+      "name": "rust:napi-derive",
+      "version": "3.6.3",
+      "license": "MIT",
+      "crateSha256": "0fa55ea69990c90b888e9e77044410e304ce7f35de599dc6d0b5c1923d2e59af",
+      "source": "https://static.crates.io/crates/napi-derive/napi-derive-3.6.3.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/napi-derive-3.6.3/UPSTREAM-LICENSE",
+          "sha256": "3f1ce66533302df3a32edbfdfc0b78f0dd34659e4c1f5817162e5ea3c2297215",
+          "url": "https://raw.githubusercontent.com/napi-rs/napi-rs/956e4525fea6a676ea3680b711382f167b899af9/LICENSE",
+          "revision": "956e4525fea6a676ea3680b711382f167b899af9",
+          "crateSourcePath": "crates/macro"
+        }
+      ]
+    },
+    {
+      "name": "rust:napi-derive-backend",
+      "version": "6.1.2",
+      "license": "MIT",
+      "crateSha256": "df4056ac7c18e4438ccf0edaed4340ca0d269278c8ec19284f7b23cb039fd0ae",
+      "source": "https://static.crates.io/crates/napi-derive-backend/napi-derive-backend-6.1.2.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/napi-derive-backend-6.1.2/UPSTREAM-LICENSE",
+          "sha256": "3f1ce66533302df3a32edbfdfc0b78f0dd34659e4c1f5817162e5ea3c2297215",
+          "url": "https://raw.githubusercontent.com/napi-rs/napi-rs/956e4525fea6a676ea3680b711382f167b899af9/LICENSE",
+          "revision": "956e4525fea6a676ea3680b711382f167b899af9",
+          "crateSourcePath": "crates/backend"
+        }
+      ]
+    },
+    {
+      "name": "rust:napi-sys",
+      "version": "3.3.0",
+      "license": "MIT",
+      "crateSha256": "85fbf1fa9f1babfe396d74bbbf52b3643770243e8f5b0b46715d4caf7f0dfc9a",
+      "source": "https://static.crates.io/crates/napi-sys/napi-sys-3.3.0.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/napi-sys-3.3.0/UPSTREAM-LICENSE",
+          "sha256": "3f1ce66533302df3a32edbfdfc0b78f0dd34659e4c1f5817162e5ea3c2297215",
+          "url": "https://raw.githubusercontent.com/napi-rs/napi-rs/679eb79f5cf3c7c6b2850f4ab46092126f23dc5c/LICENSE",
+          "revision": "679eb79f5cf3c7c6b2850f4ab46092126f23dc5c",
+          "crateSourcePath": "crates/sys"
+        }
+      ]
+    },
+    {
+      "name": "rust:nohash-hasher",
+      "version": "0.2.0",
+      "license": "Apache-2.0 OR MIT",
+      "crateSha256": "2bf50223579dc7cdcfb3bfcacf7069ff68243f8c363f62ffa99cf000a6b9c451",
+      "source": "https://static.crates.io/crates/nohash-hasher/nohash-hasher-0.2.0.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/nohash-hasher-0.2.0/LICENSE-APACHE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://static.crates.io/crates/nohash-hasher/nohash-hasher-0.2.0.crate#nohash-hasher-0.2.0/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/nohash-hasher-0.2.0/LICENSE-MIT",
+          "sha256": "ec353d4fecf7963b4c054384557e5dbc3c7a717997eb4a3815b315721a6aa75a",
+          "url": "https://static.crates.io/crates/nohash-hasher/nohash-hasher-0.2.0.crate#nohash-hasher-0.2.0/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:nom",
+      "version": "8.0.0",
+      "license": "MIT",
+      "crateSha256": "df9761775871bdef83bee530e60050f7e54b1105350d6884eb0fb4f46c2f9405",
+      "source": "https://static.crates.io/crates/nom/nom-8.0.0.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/nom-8.0.0/LICENSE",
+          "sha256": "4dbda04344456f09a7a588140455413a9ac59b6b26a1ef7cdf9c800c012d87f0",
+          "url": "https://static.crates.io/crates/nom/nom-8.0.0.crate#nom-8.0.0/LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "rust:num_cpus",
+      "version": "1.17.0",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "91df4bbde75afed763b708b7eee1e8e7651e02d97f6d5dd763e89367e957b23b",
+      "source": "https://static.crates.io/crates/num_cpus/num_cpus-1.17.0.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/num_cpus-1.17.0/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+          "url": "https://static.crates.io/crates/num_cpus/num_cpus-1.17.0.crate#num_cpus-1.17.0/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/num_cpus-1.17.0/LICENSE-MIT",
+          "sha256": "391a5396cec6230bfabd4ef4eb2350eb895bc5efce377a2218f5702ed020d3e3",
+          "url": "https://static.crates.io/crates/num_cpus/num_cpus-1.17.0.crate#num_cpus-1.17.0/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:once_cell",
+      "version": "1.21.4",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50",
+      "source": "https://static.crates.io/crates/once_cell/once_cell-1.21.4.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/once_cell-1.21.4/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+          "url": "https://static.crates.io/crates/once_cell/once_cell-1.21.4.crate#once_cell-1.21.4/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/once_cell-1.21.4/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "url": "https://static.crates.io/crates/once_cell/once_cell-1.21.4.crate#once_cell-1.21.4/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:outref",
+      "version": "0.5.2",
+      "license": "MIT",
+      "crateSha256": "1a80800c0488c3a21695ea981a54918fbb37abf04f4d0720c453632255e2ff0e",
+      "source": "https://static.crates.io/crates/outref/outref-0.5.2.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/outref-0.5.2/LICENSE",
+          "sha256": "a00511478c83ebb464ef19d840f061c7444adc4636bb561900e75c5808cfc6cc",
+          "url": "https://static.crates.io/crates/outref/outref-0.5.2.crate#outref-0.5.2/LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "rust:phf",
+      "version": "0.14.0",
+      "license": "MIT",
+      "crateSha256": "010378780309880b08997fae13be7834dba947d36393bd372f2b1556deb2a2f6",
+      "source": "https://static.crates.io/crates/phf/phf-0.14.0.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/phf-0.14.0/LICENSE",
+          "sha256": "0ab4d106b6faac07fb6a051815fd1b4d862d730895e2d7d7358c2f13565e7a38",
+          "url": "https://static.crates.io/crates/phf/phf-0.14.0.crate#phf-0.14.0/LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "rust:phf_generator",
+      "version": "0.14.0",
+      "license": "MIT",
+      "crateSha256": "aeb62e0959d5a1bebc965f4d15d9e2b7cea002b6b0f5ba8cde6cc26738467100",
+      "source": "https://static.crates.io/crates/phf_generator/phf_generator-0.14.0.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/phf_generator-0.14.0/LICENSE",
+          "sha256": "0ab4d106b6faac07fb6a051815fd1b4d862d730895e2d7d7358c2f13565e7a38",
+          "url": "https://static.crates.io/crates/phf_generator/phf_generator-0.14.0.crate#phf_generator-0.14.0/LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "rust:phf_macros",
+      "version": "0.14.0",
+      "license": "MIT",
+      "crateSha256": "5fa8d0ca26d424d27630da600c6624696e7dec8bf7b3b492b383c5dc49e5e085",
+      "source": "https://static.crates.io/crates/phf_macros/phf_macros-0.14.0.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/phf_macros-0.14.0/LICENSE",
+          "sha256": "0ab4d106b6faac07fb6a051815fd1b4d862d730895e2d7d7358c2f13565e7a38",
+          "url": "https://static.crates.io/crates/phf_macros/phf_macros-0.14.0.crate#phf_macros-0.14.0/LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "rust:phf_shared",
+      "version": "0.14.0",
+      "license": "MIT",
+      "crateSha256": "c6fd9027e2d9319be6349febd1db4e8d02aa544921200c9b777720ac34a3aa89",
+      "source": "https://static.crates.io/crates/phf_shared/phf_shared-0.14.0.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/phf_shared-0.14.0/LICENSE",
+          "sha256": "0ab4d106b6faac07fb6a051815fd1b4d862d730895e2d7d7358c2f13565e7a38",
+          "url": "https://static.crates.io/crates/phf_shared/phf_shared-0.14.0.crate#phf_shared-0.14.0/LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "rust:pin-project-lite",
+      "version": "0.2.17",
+      "license": "Apache-2.0 OR MIT",
+      "crateSha256": "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd",
+      "source": "https://static.crates.io/crates/pin-project-lite/pin-project-lite-0.2.17.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/pin-project-lite-0.2.17/LICENSE-APACHE",
+          "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+          "url": "https://static.crates.io/crates/pin-project-lite/pin-project-lite-0.2.17.crate#pin-project-lite-0.2.17/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/pin-project-lite-0.2.17/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "url": "https://static.crates.io/crates/pin-project-lite/pin-project-lite-0.2.17.crate#pin-project-lite-0.2.17/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:proc-macro2",
+      "version": "1.0.107",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9",
+      "source": "https://static.crates.io/crates/proc-macro2/proc-macro2-1.0.107.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/proc-macro2-1.0.107/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+          "url": "https://static.crates.io/crates/proc-macro2/proc-macro2-1.0.107.crate#proc-macro2-1.0.107/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/proc-macro2-1.0.107/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "url": "https://static.crates.io/crates/proc-macro2/proc-macro2-1.0.107.crate#proc-macro2-1.0.107/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:quote",
+      "version": "1.0.47",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "1fbf4db142a473a8d80c26bbf18454ed458bf8d26c8219c331daecfdbd079001",
+      "source": "https://static.crates.io/crates/quote/quote-1.0.47.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/quote-1.0.47/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+          "url": "https://static.crates.io/crates/quote/quote-1.0.47.crate#quote-1.0.47/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/quote-1.0.47/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "url": "https://static.crates.io/crates/quote/quote-1.0.47.crate#quote-1.0.47/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:regex",
+      "version": "1.13.1",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "f020237b6c8eed93db2e2cb53c00c60a8e1bc73da7d073199a1180401450218d",
+      "source": "https://static.crates.io/crates/regex/regex-1.13.1.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/regex-1.13.1/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+          "url": "https://static.crates.io/crates/regex/regex-1.13.1.crate#regex-1.13.1/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/regex-1.13.1/LICENSE-MIT",
+          "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb",
+          "url": "https://static.crates.io/crates/regex/regex-1.13.1.crate#regex-1.13.1/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:regex-automata",
+      "version": "0.4.16",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "8fcfdb36bda0c880c5931cdc7a2bcdc8ba4556847b9d912bca70bc94708711ad",
+      "source": "https://static.crates.io/crates/regex-automata/regex-automata-0.4.16.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/regex-automata-0.4.16/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+          "url": "https://static.crates.io/crates/regex-automata/regex-automata-0.4.16.crate#regex-automata-0.4.16/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/regex-automata-0.4.16/LICENSE-MIT",
+          "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb",
+          "url": "https://static.crates.io/crates/regex-automata/regex-automata-0.4.16.crate#regex-automata-0.4.16/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:regex-syntax",
+      "version": "0.8.11",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4",
+      "source": "https://static.crates.io/crates/regex-syntax/regex-syntax-0.8.11.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/regex-syntax-0.8.11/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+          "url": "https://static.crates.io/crates/regex-syntax/regex-syntax-0.8.11.crate#regex-syntax-0.8.11/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/regex-syntax-0.8.11/LICENSE-MIT",
+          "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb",
+          "url": "https://static.crates.io/crates/regex-syntax/regex-syntax-0.8.11.crate#regex-syntax-0.8.11/LICENSE-MIT"
+        },
+        {
+          "file": "canvas/notices/rust/regex-syntax-0.8.11/src/unicode_tables/LICENSE-UNICODE",
+          "sha256": "74db5baf44a41b1000312c673544b3374e4198af5605c7f9080a402cec42cfa3",
+          "url": "https://static.crates.io/crates/regex-syntax/regex-syntax-0.8.11.crate#regex-syntax-0.8.11/src/unicode_tables/LICENSE-UNICODE"
+        }
+      ]
+    },
+    {
+      "name": "rust:rgb",
+      "version": "0.8.53",
+      "license": "MIT",
+      "crateSha256": "47b34b781b31e5d73e9fbc8689c70551fd1ade9a19e3e28cfec8580a79290cc4",
+      "source": "https://static.crates.io/crates/rgb/rgb-0.8.53.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/rgb-0.8.53/LICENSE",
+          "sha256": "457b464bc0fba8a3d67d2458569104f5611869f0c1563a1a12d9c51a0bca9261",
+          "url": "https://static.crates.io/crates/rgb/rgb-0.8.53.crate#rgb-0.8.53/LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "rust:rustc-hash",
+      "version": "2.1.3",
+      "license": "Apache-2.0 OR MIT",
+      "crateSha256": "6b1e7f9a428571be2dc5bc0505c13fb6bf936822b894ec87abf8a08a4e51742d",
+      "source": "https://static.crates.io/crates/rustc-hash/rustc-hash-2.1.3.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/rustc-hash-2.1.3/LICENSE-APACHE",
+          "sha256": "95bd3988beee069fa2848f648dab43cc6e0b2add2ad6bcb17360caf749802bcc",
+          "url": "https://static.crates.io/crates/rustc-hash/rustc-hash-2.1.3.crate#rustc-hash-2.1.3/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/rustc-hash-2.1.3/LICENSE-MIT",
+          "sha256": "30fefc3a7d6a0041541858293bcbea2dde4caa4c0a5802f996a7f7e8c0085652",
+          "url": "https://static.crates.io/crates/rustc-hash/rustc-hash-2.1.3.crate#rustc-hash-2.1.3/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:rustversion",
+      "version": "1.0.23",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f",
+      "source": "https://static.crates.io/crates/rustversion/rustversion-1.0.23.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/rustversion-1.0.23/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+          "url": "https://static.crates.io/crates/rustversion/rustversion-1.0.23.crate#rustversion-1.0.23/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/rustversion-1.0.23/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "url": "https://static.crates.io/crates/rustversion/rustversion-1.0.23.crate#rustversion-1.0.23/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:serde",
+      "version": "1.0.229",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba",
+      "source": "https://static.crates.io/crates/serde/serde-1.0.229.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/serde-1.0.229/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+          "url": "https://static.crates.io/crates/serde/serde-1.0.229.crate#serde-1.0.229/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/serde-1.0.229/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "url": "https://static.crates.io/crates/serde/serde-1.0.229.crate#serde-1.0.229/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:serde_core",
+      "version": "1.0.229",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48",
+      "source": "https://static.crates.io/crates/serde_core/serde_core-1.0.229.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/serde_core-1.0.229/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+          "url": "https://static.crates.io/crates/serde_core/serde_core-1.0.229.crate#serde_core-1.0.229/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/serde_core-1.0.229/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "url": "https://static.crates.io/crates/serde_core/serde_core-1.0.229.crate#serde_core-1.0.229/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:serde_derive",
+      "version": "1.0.229",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348",
+      "source": "https://static.crates.io/crates/serde_derive/serde_derive-1.0.229.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/serde_derive-1.0.229/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+          "url": "https://static.crates.io/crates/serde_derive/serde_derive-1.0.229.crate#serde_derive-1.0.229/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/serde_derive-1.0.229/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "url": "https://static.crates.io/crates/serde_derive/serde_derive-1.0.229.crate#serde_derive-1.0.229/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:serde_json",
+      "version": "1.0.151",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "c841b55ecdae098c80dcae9cf767f6f8a0c2cdb3416bbef72181df4d0fe73f14",
+      "source": "https://static.crates.io/crates/serde_json/serde_json-1.0.151.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/serde_json-1.0.151/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+          "url": "https://static.crates.io/crates/serde_json/serde_json-1.0.151.crate#serde_json-1.0.151/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/serde_json-1.0.151/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "url": "https://static.crates.io/crates/serde_json/serde_json-1.0.151.crate#serde_json-1.0.151/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:shlex",
+      "version": "2.0.1",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba",
+      "source": "https://static.crates.io/crates/shlex/shlex-2.0.1.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/shlex-2.0.1/LICENSE-APACHE",
+          "sha256": "553fffcd9b1cb158bc3e9edc35da85ca5c3b3d7d2e61c883ebcfa8a65814b583",
+          "url": "https://static.crates.io/crates/shlex/shlex-2.0.1.crate#shlex-2.0.1/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/shlex-2.0.1/LICENSE-MIT",
+          "sha256": "4455bf75a91154108304cb283e0fea9948c14f13e20d60887cf2552449dea3b1",
+          "url": "https://static.crates.io/crates/shlex/shlex-2.0.1.crate#shlex-2.0.1/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:siphasher",
+      "version": "1.0.3",
+      "license": "MIT/Apache-2.0",
+      "crateSha256": "8ee5873ec9cce0195efcb7a4e9507a04cd49aec9c83d0389df45b1ef7ba2e649",
+      "source": "https://static.crates.io/crates/siphasher/siphasher-1.0.3.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/siphasher-1.0.3/COPYING",
+          "sha256": "c962ee4d1d05ddc138b202b2540219ebc57893fcf97b364852094a9a94ce1365",
+          "url": "https://static.crates.io/crates/siphasher/siphasher-1.0.3.crate#siphasher-1.0.3/COPYING"
+        }
+      ]
+    },
+    {
+      "name": "rust:slab",
+      "version": "0.4.12",
+      "license": "MIT",
+      "crateSha256": "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5",
+      "source": "https://static.crates.io/crates/slab/slab-0.4.12.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/slab-0.4.12/LICENSE",
+          "sha256": "8ce0830173fdac609dfb4ea603fdc002c2f4af0dc9b1a005653f5da9cf534b18",
+          "url": "https://static.crates.io/crates/slab/slab-0.4.12.crate#slab-0.4.12/LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "rust:smallvec",
+      "version": "1.15.2",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "8ed6a63f02c8539c91a8685a86f4099661ba3da017932f6ebbea6de3f0fa7c90",
+      "source": "https://static.crates.io/crates/smallvec/smallvec-1.15.2.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/smallvec-1.15.2/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+          "url": "https://static.crates.io/crates/smallvec/smallvec-1.15.2.crate#smallvec-1.15.2/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/smallvec-1.15.2/LICENSE-MIT",
+          "sha256": "0b28172679e0009b655da42797c03fd163a3379d5cfa67ba1f1655e974a2a1a9",
+          "url": "https://static.crates.io/crates/smallvec/smallvec-1.15.2.crate#smallvec-1.15.2/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:syn",
+      "version": "3.0.3",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "53e9bae58849f64dfa4f5d5ae372c8341f7305f82a3868709269343628b659a3",
+      "source": "https://static.crates.io/crates/syn/syn-3.0.3.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/syn-3.0.3/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+          "url": "https://static.crates.io/crates/syn/syn-3.0.3.crate#syn-3.0.3/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/syn-3.0.3/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "url": "https://static.crates.io/crates/syn/syn-3.0.3.crate#syn-3.0.3/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:syn",
+      "version": "2.0.119",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "872831b642d1a07999a962a351ed35b955ea2cfc8f3862091e2a240a84f17297",
+      "source": "https://static.crates.io/crates/syn/syn-2.0.119.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/syn-2.0.119/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+          "url": "https://static.crates.io/crates/syn/syn-2.0.119.crate#syn-2.0.119/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/syn-2.0.119/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "url": "https://static.crates.io/crates/syn/syn-2.0.119.crate#syn-2.0.119/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:thiserror",
+      "version": "2.0.19",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "09a43598840e33d5b0331f38c5e30d13bb11c11210a4b58f0d9b18a5a5eefcd9",
+      "source": "https://static.crates.io/crates/thiserror/thiserror-2.0.19.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/thiserror-2.0.19/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+          "url": "https://static.crates.io/crates/thiserror/thiserror-2.0.19.crate#thiserror-2.0.19/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/thiserror-2.0.19/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "url": "https://static.crates.io/crates/thiserror/thiserror-2.0.19.crate#thiserror-2.0.19/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:thiserror-impl",
+      "version": "2.0.19",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "43cbfe0cf76104d42a574802844187e84a305e531ed54455f11fbde0f10541cd",
+      "source": "https://static.crates.io/crates/thiserror-impl/thiserror-impl-2.0.19.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/thiserror-impl-2.0.19/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+          "url": "https://static.crates.io/crates/thiserror-impl/thiserror-impl-2.0.19.crate#thiserror-impl-2.0.19/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/thiserror-impl-2.0.19/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "url": "https://static.crates.io/crates/thiserror-impl/thiserror-impl-2.0.19.crate#thiserror-impl-2.0.19/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:tokio",
+      "version": "1.53.1",
+      "license": "MIT",
+      "crateSha256": "202caea871b69668250d242070849eb495be178ed697a3e98aebce5bc81a0bed",
+      "source": "https://static.crates.io/crates/tokio/tokio-1.53.1.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/tokio-1.53.1/LICENSE",
+          "sha256": "253cd04c6714889df2d32f3f64d669179a1c95c76ac43c40882c52eb06bc3552",
+          "url": "https://static.crates.io/crates/tokio/tokio-1.53.1.crate#tokio-1.53.1/LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "rust:tokio-stream",
+      "version": "0.1.19",
+      "license": "MIT",
+      "crateSha256": "a3d06f0b082ba57c26b79407372e57cf2a1e28124f78e9479fe80322cf53420b",
+      "source": "https://static.crates.io/crates/tokio-stream/tokio-stream-0.1.19.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/tokio-stream-0.1.19/LICENSE",
+          "sha256": "253cd04c6714889df2d32f3f64d669179a1c95c76ac43c40882c52eb06bc3552",
+          "url": "https://static.crates.io/crates/tokio-stream/tokio-stream-0.1.19.crate#tokio-stream-0.1.19/LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "rust:unicode-ident",
+      "version": "1.0.24",
+      "license": "(MIT OR Apache-2.0) AND Unicode-3.0",
+      "crateSha256": "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75",
+      "source": "https://static.crates.io/crates/unicode-ident/unicode-ident-1.0.24.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/unicode-ident-1.0.24/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+          "url": "https://static.crates.io/crates/unicode-ident/unicode-ident-1.0.24.crate#unicode-ident-1.0.24/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/unicode-ident-1.0.24/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "url": "https://static.crates.io/crates/unicode-ident/unicode-ident-1.0.24.crate#unicode-ident-1.0.24/LICENSE-MIT"
+        },
+        {
+          "file": "canvas/notices/rust/unicode-ident-1.0.24/LICENSE-UNICODE",
+          "sha256": "f7db81051789b729fea528a63ec4c938fdcb93d9d61d97dc8cc2e9df6d47f2a1",
+          "url": "https://static.crates.io/crates/unicode-ident/unicode-ident-1.0.24.crate#unicode-ident-1.0.24/LICENSE-UNICODE"
+        }
+      ]
+    },
+    {
+      "name": "rust:unicode-segmentation",
+      "version": "1.13.3",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "c6f5d3c3b1bf09027a88a6bc961fc00497d651009560b5463668dc81b0fa87a8",
+      "source": "https://static.crates.io/crates/unicode-segmentation/unicode-segmentation-1.13.3.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/unicode-segmentation-1.13.3/COPYRIGHT",
+          "sha256": "23860c2a7b5d96b21569afedf033469bab9fe14a1b24a35068b8641c578ce24d",
+          "url": "https://static.crates.io/crates/unicode-segmentation/unicode-segmentation-1.13.3.crate#unicode-segmentation-1.13.3/COPYRIGHT"
+        },
+        {
+          "file": "canvas/notices/rust/unicode-segmentation-1.13.3/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+          "url": "https://static.crates.io/crates/unicode-segmentation/unicode-segmentation-1.13.3.crate#unicode-segmentation-1.13.3/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/unicode-segmentation-1.13.3/LICENSE-MIT",
+          "sha256": "7b63ecd5f1902af1b63729947373683c32745c16a10e8e6292e2e2dcd7e90ae0",
+          "url": "https://static.crates.io/crates/unicode-segmentation/unicode-segmentation-1.13.3.crate#unicode-segmentation-1.13.3/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:uuid",
+      "version": "1.24.0",
+      "license": "Apache-2.0 OR MIT",
+      "crateSha256": "bf3923a6f5c4c6382e0b653c4117f48d631ea17f38ed86e2a828e6f7412f5239",
+      "source": "https://static.crates.io/crates/uuid/uuid-1.24.0.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/uuid-1.24.0/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+          "url": "https://static.crates.io/crates/uuid/uuid-1.24.0.crate#uuid-1.24.0/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/uuid-1.24.0/LICENSE-MIT",
+          "sha256": "436bc5a105d8e57dcd8778730f3754f7bf39c14d2f530e4cde4bd2d17a83ec3d",
+          "url": "https://static.crates.io/crates/uuid/uuid-1.24.0.crate#uuid-1.24.0/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:vsimd",
+      "version": "0.8.0",
+      "license": "MIT",
+      "crateSha256": "5c3082ca00d5a5ef149bb8b555a72ae84c9c59f7250f013ac822ac2e49b19c64",
+      "source": "https://static.crates.io/crates/vsimd/vsimd-0.8.0.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/vsimd-0.8.0/UPSTREAM-LICENSE",
+          "sha256": "71674605ec4c087fe9eb534e3e4f9e26eb2e4aabcd76a29fd156c6a844d44b3d",
+          "url": "https://raw.githubusercontent.com/Nugine/simd/d74c030d9dc4f3cae02146d1f497ff62726ef09a/LICENSE",
+          "revision": "d74c030d9dc4f3cae02146d1f497ff62726ef09a",
+          "crateSourcePath": "crates/vsimd"
+        }
+      ]
+    },
+    {
+      "name": "rust:wasm-bindgen",
+      "version": "0.2.126",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "4b067c0c11094aef6b7a801c1e34a26affafdf3d051dba08456b868789aaf9a4",
+      "source": "https://static.crates.io/crates/wasm-bindgen/wasm-bindgen-0.2.126.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/wasm-bindgen-0.2.126/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+          "url": "https://static.crates.io/crates/wasm-bindgen/wasm-bindgen-0.2.126.crate#wasm-bindgen-0.2.126/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/wasm-bindgen-0.2.126/LICENSE-MIT",
+          "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397",
+          "url": "https://static.crates.io/crates/wasm-bindgen/wasm-bindgen-0.2.126.crate#wasm-bindgen-0.2.126/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:wasm-bindgen-macro",
+      "version": "0.2.126",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "167ce5e579f6bcf889c4f7175a8a5a585de84e8ff93976ce393efa5f2837aab1",
+      "source": "https://static.crates.io/crates/wasm-bindgen-macro/wasm-bindgen-macro-0.2.126.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/wasm-bindgen-macro-0.2.126/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+          "url": "https://static.crates.io/crates/wasm-bindgen-macro/wasm-bindgen-macro-0.2.126.crate#wasm-bindgen-macro-0.2.126/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/wasm-bindgen-macro-0.2.126/LICENSE-MIT",
+          "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397",
+          "url": "https://static.crates.io/crates/wasm-bindgen-macro/wasm-bindgen-macro-0.2.126.crate#wasm-bindgen-macro-0.2.126/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:wasm-bindgen-macro-support",
+      "version": "0.2.126",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "f3997c7839262f4ef12cf90b818d6340c18e80f263f1a94bf157d0ec4420380e",
+      "source": "https://static.crates.io/crates/wasm-bindgen-macro-support/wasm-bindgen-macro-support-0.2.126.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/wasm-bindgen-macro-support-0.2.126/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+          "url": "https://static.crates.io/crates/wasm-bindgen-macro-support/wasm-bindgen-macro-support-0.2.126.crate#wasm-bindgen-macro-support-0.2.126/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/wasm-bindgen-macro-support-0.2.126/LICENSE-MIT",
+          "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397",
+          "url": "https://static.crates.io/crates/wasm-bindgen-macro-support/wasm-bindgen-macro-support-0.2.126.crate#wasm-bindgen-macro-support-0.2.126/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:wasm-bindgen-shared",
+      "version": "0.2.126",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "dc1b4cb0cc549fcf58d7dfc081778139b3d283a081644e833e84682ad71cea24",
+      "source": "https://static.crates.io/crates/wasm-bindgen-shared/wasm-bindgen-shared-0.2.126.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/wasm-bindgen-shared-0.2.126/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+          "url": "https://static.crates.io/crates/wasm-bindgen-shared/wasm-bindgen-shared-0.2.126.crate#wasm-bindgen-shared-0.2.126/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/wasm-bindgen-shared-0.2.126/LICENSE-MIT",
+          "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397",
+          "url": "https://static.crates.io/crates/wasm-bindgen-shared/wasm-bindgen-shared-0.2.126.crate#wasm-bindgen-shared-0.2.126/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:web-time",
+      "version": "1.1.0",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "5a6580f308b1fad9207618087a65c04e7a10bc77e02c8e84e9b00dd4b12fa0bb",
+      "source": "https://static.crates.io/crates/web-time/web-time-1.1.0.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/web-time-1.1.0/LICENSE-APACHE",
+          "sha256": "54a744942eb3fa63a74d8d359989ed6962c04f3f10ff20cfa08ff8aa7efbe4e6",
+          "url": "https://static.crates.io/crates/web-time/web-time-1.1.0.crate#web-time-1.1.0/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/web-time-1.1.0/LICENSE-MIT",
+          "sha256": "f428305bbf2e70fbd807af0f3c7ac1b7acfb95311640f451e9d2e48db6d7e96b",
+          "url": "https://static.crates.io/crates/web-time/web-time-1.1.0.crate#web-time-1.1.0/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:weezl",
+      "version": "0.1.12",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88",
+      "source": "https://static.crates.io/crates/weezl/weezl-0.1.12.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/weezl-0.1.12/LICENSE-APACHE",
+          "sha256": "769f80b5bcb42ed0af4e4d2fd74e1ac9bf843cb80c5a29219d1ef3544428a6bb",
+          "url": "https://static.crates.io/crates/weezl/weezl-0.1.12.crate#weezl-0.1.12/LICENSE-APACHE"
+        },
+        {
+          "file": "canvas/notices/rust/weezl-0.1.12/LICENSE-MIT",
+          "sha256": "573f5227db835cd30bbdd3aed3f82615f80119a4d5c82b4daf642dbfe2b6afde",
+          "url": "https://static.crates.io/crates/weezl/weezl-0.1.12.crate#weezl-0.1.12/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "rust:windows-link",
+      "version": "0.2.1",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5",
+      "source": "https://static.crates.io/crates/windows-link/windows-link-0.2.1.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/windows-link-0.2.1/license-apache-2.0",
+          "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b",
+          "url": "https://static.crates.io/crates/windows-link/windows-link-0.2.1.crate#windows-link-0.2.1/license-apache-2.0"
+        },
+        {
+          "file": "canvas/notices/rust/windows-link-0.2.1/license-mit",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+          "url": "https://static.crates.io/crates/windows-link/windows-link-0.2.1.crate#windows-link-0.2.1/license-mit"
+        }
+      ]
+    },
+    {
+      "name": "rust:zmij",
+      "version": "1.0.23",
+      "license": "MIT",
+      "crateSha256": "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b",
+      "source": "https://static.crates.io/crates/zmij/zmij-1.0.23.crate",
+      "notices": [
+        {
+          "file": "canvas/notices/rust/zmij-1.0.23/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "url": "https://static.crates.io/crates/zmij/zmij-1.0.23.crate#zmij-1.0.23/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "Skia: LICENSE",
+      "revision": "95ee33d7ec7791ab9c071675710a14fe6408ae4f",
+      "notices": [
+        {
+          "file": "canvas/notices/skia/LICENSE",
+          "sha256": "5f787c1dee3c56547f09ccc2906ab5f5293c4d8dd6c8654e573216c38e908dbd",
+          "url": "https://raw.githubusercontent.com/google/skia/95ee33d7ec7791ab9c071675710a14fe6408ae4f/LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "Skia: modules/skcms/LICENSE",
+      "revision": "95ee33d7ec7791ab9c071675710a14fe6408ae4f",
+      "notices": [
+        {
+          "file": "canvas/notices/skia/modules_skcms_LICENSE",
+          "sha256": "e59bb5c5c6ba426a9ac4ba9fe667ad14c5166b12aa25be8af1d122b14fbe2e36",
+          "url": "https://raw.githubusercontent.com/google/skia/95ee33d7ec7791ab9c071675710a14fe6408ae4f/modules/skcms/LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "Skia: third_party/etc1/LICENSE",
+      "revision": "95ee33d7ec7791ab9c071675710a14fe6408ae4f",
+      "notices": [
+        {
+          "file": "canvas/notices/skia/third_party_etc1_LICENSE",
+          "sha256": "5366e97b4478f15a1e2fd7e6094337426597df28de50cd9fed3f2e7e87f1229e",
+          "url": "https://raw.githubusercontent.com/google/skia/95ee33d7ec7791ab9c071675710a14fe6408ae4f/third_party/etc1/LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "Skia: third_party/expat/LICENSE",
+      "revision": "95ee33d7ec7791ab9c071675710a14fe6408ae4f",
+      "notices": [
+        {
+          "file": "canvas/notices/skia/third_party_expat_LICENSE",
+          "sha256": "cca48bacd6e7ed63f00b42a346bcc8549a460b41efe75d93db350fc882f54dca",
+          "url": "https://raw.githubusercontent.com/google/skia/95ee33d7ec7791ab9c071675710a14fe6408ae4f/third_party/expat/LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "Skia: third_party/harfbuzz/LICENSE",
+      "revision": "95ee33d7ec7791ab9c071675710a14fe6408ae4f",
+      "notices": [
+        {
+          "file": "canvas/notices/skia/third_party_harfbuzz_LICENSE",
+          "sha256": "cca48bacd6e7ed63f00b42a346bcc8549a460b41efe75d93db350fc882f54dca",
+          "url": "https://raw.githubusercontent.com/google/skia/95ee33d7ec7791ab9c071675710a14fe6408ae4f/third_party/harfbuzz/LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "Skia: third_party/wuffs/LICENSE",
+      "revision": "95ee33d7ec7791ab9c071675710a14fe6408ae4f",
+      "notices": [
+        {
+          "file": "canvas/notices/skia/third_party_wuffs_LICENSE",
+          "sha256": "e59bb5c5c6ba426a9ac4ba9fe667ad14c5166b12aa25be8af1d122b14fbe2e36",
+          "url": "https://raw.githubusercontent.com/google/skia/95ee33d7ec7791ab9c071675710a14fe6408ae4f/third_party/wuffs/LICENSE"
+        }
+      ]
+    },
+    {
+      "name": "wuffs",
+      "revision": "e3f919ccfe3ef542cfc983a82146070258fb57f8",
+      "notices": [
+        {
+          "file": "canvas/notices/wuffs/LICENSE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://skia.googlesource.com/external/github.com/google/wuffs-mirror-release-c.git/+/e3f919ccfe3ef542cfc983a82146070258fb57f8/LICENSE?format=TEXT"
+        }
+      ]
+    },
+    {
+      "name": "zlib",
+      "revision": "646b7f569718921d7d4b5b8e22572ff6c76f2596",
+      "notices": [
+        {
+          "file": "canvas/notices/zlib/LICENSE",
+          "sha256": "e1cfcc55c325b3f78cf55df9664abaa066e2271dffe8213347d9fccdfbac8f2c",
+          "url": "https://chromium.googlesource.com/chromium/src/third_party/zlib/+/646b7f569718921d7d4b5b8e22572ff6c76f2596/LICENSE?format=TEXT"
+        }
+      ]
+    }
+  ],
+  "unresolved": [],
+  "archive": {
+    "package": "@napi-rs/canvas-win32-x64-msvc",
+    "version": "1.0.10",
+    "tarball": "https://registry.npmjs.org/@napi-rs/canvas-win32-x64-msvc/-/canvas-win32-x64-msvc-1.0.10.tgz",
+    "integrity": "sha512-9WtzW85PaIhtB27iXaR/9RrLCqHLbqD3Z8Q+kh17NjFxwQXFXU5vWbYH4vEH+drM307TTyK3hidZgpt09G5T3g==",
+    "tarballSha256": "36482571fb18865e4e4283dabbcc066baa5391845ea16328aecae978dc43f4a5",
+    "entries": [
+      {
+        "name": "package/icudtl.dat",
+        "size": 10876560,
+        "sha256": "9f48c7f9c7c94d516a14870707e910ab94d75ae640ff6842c4af53276cd26ebe"
+      },
+      {
+        "name": "package/package.json",
+        "size": 811,
+        "sha256": "9f9bdc1c60158b5693aaa76481c807ad0a6664fe08255ceca3ec6f4e8ee3c296"
+      },
+      {
+        "name": "package/README.md",
+        "size": 104,
+        "sha256": "852850d7f55f076f7b710882592132c6f75943875c81832eae136523a7801b59"
+      },
+      {
+        "name": "package/skia.win32-x64-msvc.node",
+        "size": 27471360,
+        "sha256": "c067e5d5df2abd36789c4d371efc60ce0a29d204575f316345b57dcd2f4b74e7"
+      }
+    ],
+    "installedAndBundledMatch": true
+  },
+  "generatedAt": "2026-11-28T03:53:45.762Z",
+  "resolvedNotes": [
+    {
+      "component": "libjpeg-turbo",
+      "note": "Optional SIMD file probe returned 404. Pinned LICENSE.md explicitly rolls up SIMD zlib terms under IJG for libjpeg and supplies the Modified BSD text. LICENSE.md and README.ijg are retained; the required IJG acknowledgement is included in NOTICE."
+    }
+  ],
+  "coverage": "Pinned Skia source and enabled external libraries; all 93 registry packages in the canvas Cargo.lock (conservative including build and other-target packages); nested notices present in vendored libaom/libavif/mimalloc source archives. This is not a linker map."
+}

@@ -1,0 +1,4 @@
+[
+ {"type":"function","function":{"name":"read_skill","description":"Read an installed original SKILL.md by its English id.","parameters":{"type":"object","properties":{"id":{"type":"string"}},"required":["id"],"additionalProperties":false}}},
+ {"type":"function","function":{"name":"create_skill","description":"Save a new personal skill. Required instructions must describe the complete task workflow.","parameters":{"type":"object","properties":{"id":{"type":"string","pattern":"^[a-z][a-z0-9-]{0,47}$"},"name":{"type":"string"},"description":{"type":"string"},"instructions":{"type":"string"}},"required":["id","name","description","instructions"],"additionalProperties":false}}}
+]

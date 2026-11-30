@@ -1,0 +1,25 @@
+{
+  "name": "Photon",
+  "status": "training_in_progress",
+  "baseModel": {
+    "id": "Qwen/Qwen3.5-9B",
+    "revision": null,
+    "license": "Apache-2.0",
+    "source": "https://huggingface.co/Qwen/Qwen3.5-9B"
+  },
+  "modifications": null,
+  "trainingRecipe": null,
+  "datasets": [],
+  "trainingDate": null,
+  "quantization": null,
+  "artifactSha256": {},
+  "upstreamNotice": null,
+  "derivativeLicense": null,
+  "evaluation": null,
+  "limitations": null,
+  "releaseApproved": false,
+  "projectAttribution": "Astreliq",
+  "originalOllamaTag": "qwen3.5:9b",
+  "fineTunedOllamaTag": null,
+  "statusSource": "Project author confirmation on 2026-10-03; artifact details not yet supplied"
+}

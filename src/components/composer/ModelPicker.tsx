@@ -1,0 +1,252 @@
+import { ApiModelPrice } from "../models/ApiModelPrice";
+import { chatModel } from "../../lib/chatModel";
+import { ModelSpeedValue } from "../models/ModelSpeedValue";
+import type { ComponentProps, Dispatch, RefObject, SetStateAction } from "react";
+import { t } from "../../i18n";
+import type { Chat, Settings } from "../../types/workspace";
+import { formatApiModelName, modelDisplayName } from "../../lib/modelCatalog";
+import { modelSpeed, speedSettings } from "../../lib/modelSpeed";
+import type { useModelSetup } from "../../lib/modelSetup";
+import type { useModelSpeeds } from "../../lib/useModelSpeeds";
+import { HardwareBadge } from "../models/HardwareAdvice";
+import { ThinkingControls } from "../models/ThinkingControls";
+import { getEnabledApiModels } from "../settings/ApiProviderSettings";
+
+type HardwareAssessment = ComponentProps<typeof HardwareBadge>["assessment"];
+type ThinkingPreferences = NonNullable<ComponentProps<typeof ThinkingControls>["sharedPreferences"]>;
+
+type ModelPickerProps = {
+  modelPickerRef: RefObject<HTMLDivElement | null>;
+  modelMenuOpen: boolean;
+  setModelMenuOpen: Dispatch<SetStateAction<boolean>>;
+  modelMenuTab: "local" | "api";
+  setModelMenuTab: Dispatch<SetStateAction<"local" | "api">>;
+  apiModelSearch: string;
+  setApiModelSearch: Dispatch<SetStateAction<string>>;
+  selectedChat: Chat | null;
+  settings: Settings;
+  activeThinkingBadge: string | null;
+  modelSetup: ReturnType<typeof useModelSetup>;
+  speedCache: ReturnType<typeof useModelSpeeds>;
+  contextLimit: number;
+  hardwareAssessment: HardwareAssessment;
+  thinkingPrefs: ThinkingPreferences;
+  setThinkingPrefs: Dispatch<SetStateAction<ThinkingPreferences>>;
+  onSelectModel: (display: string, localModel: string) => void;
+  onOpenApiSettings: () => void;
+  onOpenCatalog: () => void;
+};
+
+export function ModelPicker({
+  modelPickerRef,
+  modelMenuOpen,
+  setModelMenuOpen,
+  modelMenuTab,
+  setModelMenuTab,
+  apiModelSearch,
+  setApiModelSearch,
+  selectedChat,
+  settings,
+  activeThinkingBadge,
+  modelSetup,
+  speedCache,
+  contextLimit,
+  hardwareAssessment,
+  thinkingPrefs,
+  setThinkingPrefs,
+  onSelectModel,
+  onOpenApiSettings,
+  onOpenCatalog,
+}: ModelPickerProps) {
+  const activeModelId = chatModel(selectedChat, settings.localModel);
+
+  return (
+    <div className="model-picker" ref={modelPickerRef}>
+      <button
+        type="button"
+        className={`model-picker-trigger ${modelMenuOpen ? "open" : ""}`}
+        data-tooltip={t("Модель и глубина ответа")}
+        onClick={() => setModelMenuOpen((value) => !value)}
+        aria-expanded={modelMenuOpen}
+        aria-haspopup="dialog"
+      >
+        <span>
+          {modelDisplayName(activeModelId)}
+        </span>
+        {activeThinkingBadge && (
+          <span className="model-effort-badge">{activeThinkingBadge}</span>
+        )}
+      </button>
+      {modelMenuOpen && (
+        <div className="model-menu" role="dialog" aria-label={t("Модель и глубина ответа")}>
+          <div className="model-menu-header-row">
+            <div className="model-menu-heading">{t("Модель")}</div>
+            <div
+              className={`tuning-backend-switch compact${modelMenuTab === "api" ? " is-api" : ""}`}
+              role="group"
+              aria-label={t("Режим модели")}
+            >
+              <span className="tuning-backend-thumb" aria-hidden="true" />
+              <button
+                type="button"
+                className={modelMenuTab === "local" ? "active" : ""}
+                onClick={() => setModelMenuTab("local")}
+              >
+                {t("Локально")}
+              </button>
+              <button
+                type="button"
+                className={modelMenuTab === "api" ? "active" : ""}
+                onClick={() => setModelMenuTab("api")}
+              >
+                API
+              </button>
+            </div>
+          </div>
+          {modelMenuTab === "api" ? (
+            <>
+              {(() => {
+                const allApiModels = getEnabledApiModels(settings.apiProvider);
+                if (allApiModels.length === 0) {
+                  return (
+                    <p className="model-menu-empty">
+                      {t("API-ключ или модель ещё не настроены.")}
+                    </p>
+                  );
+                }
+                const q = apiModelSearch.trim().toLowerCase();
+                const visible = q
+                  ? allApiModels.filter(
+                      (m) =>
+                        m.modelId.toLowerCase().includes(q) ||
+                        m.presetLabel.toLowerCase().includes(q),
+                    )
+                  : allApiModels;
+                return (
+                  <>
+                    <input
+                      type="search"
+                      className="api-models-search"
+                      value={apiModelSearch}
+                      placeholder={t("Поиск модели…")}
+                      onChange={(event) => setApiModelSearch(event.target.value)}
+                    />
+                    <div className="model-menu-api-list">
+                      {visible.length === 0 ? (
+                        <p className="model-menu-empty">{t("Ничего не найдено")}</p>
+                      ) : (
+                        visible.map((item) => {
+                          const apiChosen =
+                            (selectedChat?.localModel ?? settings.localModel) === item.apiId;
+                          return (
+                            <button
+                              type="button"
+                              key={item.apiId}
+                              className={"model-option " + (apiChosen ? "chosen" : "")}
+                              onClick={() => onSelectModel(formatApiModelName(item.modelId), item.apiId)}
+                            >
+                              <span>
+                                <strong>{formatApiModelName(item.modelId)}</strong>
+                                <small>{item.presetLabel} · API</small>
+                                <ApiModelPrice model={item.apiId} config={settings.apiProvider} />
+                              </span>
+                              {apiChosen && (
+                                <span className="model-check" aria-label={t("Выбрана")}>
+                                  ✓
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  </>
+                );
+              })()}
+              <button
+                type="button"
+                className="model-menu-catalog"
+                onClick={onOpenApiSettings}
+              >
+                {t("Настроить API-провайдер")}
+              </button>
+              {activeModelId.startsWith("api:") && (
+                <ThinkingControls
+                  model={activeModelId}
+                  connected={true}
+                  apiConfig={settings.apiProvider}
+                  sharedPreferences={thinkingPrefs}
+                  onSharedPreferences={setThinkingPrefs}
+                />
+              )}
+            </>
+          ) : (
+            <>
+              {speedCache.error && (
+                <p className="model-menu-empty" role="status">
+                  {t("Сохранённые замеры скорости недоступны.")}
+                </p>
+              )}
+              {modelSetup.models.length === 0 && (
+                <p className="model-menu-empty">{t("Установленных моделей пока нет.")}</p>
+              )}
+              {modelSetup.models.map((model) => {
+                const activeLocal = selectedChat?.localModel ?? settings.localModel;
+                const chosen = activeLocal === model.name;
+                const speedConfig = speedSettings(
+                  speedCache.data?.profiles?.[model.name],
+                  speedCache.data?.speech,
+                  speedCache.data?.thinking?.[model.name],
+                  chosen
+                    ? contextLimit
+                    : (settings.modelContexts?.[model.name] ??
+                        settings.defaultContext ??
+                        32000),
+                );
+                const speed = modelSpeed(model, speedCache.data, speedConfig);
+                return (
+                  <button
+                    type="button"
+                    key={model.name}
+                    disabled={!modelSetup.connected}
+                    className={"model-option " + (chosen ? "chosen" : "")}
+                    onClick={() => onSelectModel(modelDisplayName(model.name), model.name)}
+                  >
+                    <span>
+                      <strong>{modelDisplayName(model.name)}</strong>
+                      <small>
+                        {model.details?.quantization_level ?? model.name}
+                        <ModelSpeedValue speed={speed} />
+                      </small>
+                      {chosen && <HardwareBadge assessment={hardwareAssessment} />}
+                    </span>
+                    {chosen && (
+                      <span className="model-check" aria-label={t("Выбрана")}>
+                        ✓
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                className="model-menu-catalog"
+                onClick={onOpenCatalog}
+              >
+                {t("Открыть каталог моделей")}
+              </button>
+              {!activeModelId.startsWith("api:") && (
+                <ThinkingControls
+                  model={activeModelId}
+                  connected={modelSetup.connected}
+                  sharedPreferences={thinkingPrefs}
+                  onSharedPreferences={setThinkingPrefs}
+                />
+              )}
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

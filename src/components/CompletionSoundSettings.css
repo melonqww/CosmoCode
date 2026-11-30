@@ -1,0 +1,29 @@
+.completion-sounds{border:1px solid var(--line);border-radius:10px;padding:16px 17px;background:var(--raised);margin-bottom:10px}
+.completion-sounds .setting-row{border:0;padding:0;margin-bottom:14px;background:transparent}
+.completion-sound-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.completion-sound-volume{display:flex;align-items:center;gap:14px;max-width:430px;margin-top:15px;font-size:12px;color:var(--subtle)}
+.completion-sound-volume label{flex:none}.completion-sound-volume input{flex:1;min-width:70px;accent-color:var(--accent);cursor:pointer}
+.completion-sound-volume input:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:4px}
+.completion-sound-volume output{min-width:40px;text-align:right;color:var(--text);font-variant-numeric:tabular-nums}
+.completion-sounds button:not(.toggle),.completion-sound-editor input{font:inherit;font-size:12px;color:var(--text);background:var(--input);border:1px solid var(--line);border-radius:9px;min-height:34px;padding:6px 11px;transition:background .18s,border-color .18s}
+.completion-sounds button:not(.toggle){cursor:pointer}.completion-sounds button:not(.toggle):hover{background:var(--hover)}
+.completion-sounds button:disabled{opacity:.4;cursor:default}.completion-sounds button:focus-visible,.completion-sound-editor input:focus-visible{outline:2px solid var(--accent,#8ab5ee);outline-offset:2px}
+.completion-sounds .completion-sound-controls .sound-icon{display:grid;place-items:center;width:35px;padding:0;flex:none}
+.completion-sound-picker{position:relative;min-width:180px;width:230px;max-width:100%}
+.completion-sounds .completion-sound-trigger{display:flex;align-items:center;gap:12px;width:100%;text-align:left}
+.completion-sound-trigger>span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+.completion-sound-trigger>svg{width:14px;height:14px;flex:none;transition:transform .18s}.completion-sound-trigger>svg.open{transform:rotate(180deg)}
+.completion-sound-menu{position:absolute;z-index:50;top:calc(100% + 6px);left:0;min-width:100%;width:max-content;max-width:min(360px,75vw);max-height:260px;overflow:auto;border:1px solid var(--line-strong);border-radius:11px;padding:5px;background:var(--menu);box-shadow:0 12px 30px rgb(0 0 0 / .22);animation:menu-rise .16s ease-out}
+.completion-sound-option{display:flex;align-items:center;gap:3px}
+.completion-sounds .completion-sound-option>button{border:0;background:transparent;border-radius:7px;min-width:0}
+.completion-sounds .completion-sound-option>button:first-child{display:flex;align-items:center;gap:14px;flex:1;text-align:left}
+.completion-sound-option>button:first-child>span:first-child{flex:1;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.completion-sounds .completion-sound-option .sound-edit{display:grid;place-items:center;width:32px;flex:none;padding:0}
+.sound-check{font-size:13px;color:var(--muted)}
+.completion-sound-editor{margin-top:14px;padding:13px;border:1px solid var(--line);border-radius:9px;background:var(--input)}
+.completion-sound-editor label{display:flex;justify-content:space-between;gap:8px;font-size:12px;margin-bottom:7px}.completion-sound-editor label span{color:var(--muted);font-variant-numeric:tabular-nums}
+.completion-sound-editor input{display:block;box-sizing:border-box;width:100%;outline:0}.completion-sound-editor input[hidden]{display:none}
+.sound-replace-row{display:flex;align-items:center;gap:10px;min-width:0;margin-top:10px}.sound-replace-row>span{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.sound-replace-row>button{flex:none}
+.sound-editor-actions{display:flex;justify-content:flex-end;gap:7px;margin-top:13px}.completion-sounds .sound-editor-actions .sound-remove{margin-right:auto;color:var(--danger,#e88e8e)}
+.completion-sound-hint{font-size:12px;color:var(--muted);margin:9px 0 0}.completion-sound-error{font-size:12px;color:var(--danger,#e88e8e);margin:8px 0 0}
+@media(prefers-reduced-motion:reduce){.completion-sound-menu{animation:none}.completion-sound-trigger>svg{transition:none}}

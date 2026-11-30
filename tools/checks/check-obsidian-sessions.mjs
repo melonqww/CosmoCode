@@ -1,0 +1,47 @@
+import {readFile,writeFile} from 'node:fs/promises';
+import ts from 'typescript';
+import {build} from 'esbuild';
+import {parseHTML} from 'linkedom';
+import React,{act} from 'react';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {createRoot} from 'react-dom/client';
+const original=await readFile('src/components/ObsidianWorkspace.tsx','utf8');
+const file=ts.createSourceFile('workspace.tsx',original,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
+const component=file.statements.find(node=>ts.isFunctionDeclaration(node)&&node.name?.text==='ObsidianWorkspace');
+const render=component.body.statements.find(ts.isReturnStatement);
+if(!render)throw Error('Component shape changed');
+// Keep every production hook and callback; replace only rendering with null and expose edit setters.
+const source=original;
+await build({stdin:{contents:source,loader:'tsx',resolveDir:process.cwd()+'/src/components'},outfile:'output/review-obsidian-sessions-component.mjs',bundle:true,jsx:'automatic',platform:'node',format:'esm',packages:'external',plugins:[{name:'isolated-native',setup(b){
+ b.onResolve({filter:/^react$/},()=>({path:'react',external:true}));
+ b.onResolve({filter:/^@tauri-apps\//},()=>({path:'native',namespace:'audit'}));
+ b.onResolve({filter:/(^|\/)i18n$/},()=>({path:'i18n',namespace:'audit'}));
+ b.onResolve({filter:/\.(css|svg)$/},()=>({path:'asset',namespace:'audit'}));
+ b.onResolve({filter:/\.\/obsidian\//},()=>({path:'children',namespace:'audit'}));
+ b.onLoad({filter:/.*/,namespace:'audit'},a=>({loader:'js',contents:a.path==='native'?'export const invoke=(...args)=>globalThis.auditInvoke(...args);export const open=async()=>null;export const openUrl=async()=>{};':a.path==='i18n'?'export const t=s=>s;':a.path==='children'?'import {useEffect} from "react";export function ObsidianMiniChat({vaultPath,hidden}){useEffect(()=>{globalThis.sessionFixture.mounts.push(vaultPath);globalThis.sessionFixture.waits[vaultPath]=new Promise(resolve=>globalThis.sessionFixture.resolve[vaultPath]=resolve).then(()=>globalThis.sessionFixture.completed.push(vaultPath));return()=>globalThis.sessionFixture.stops.push(vaultPath);},[]);return null;}export const ObsidianPreview=()=>null;export const ObsidianProperties=()=>null;':'export default "";'}));
+}}]});
+const {window}=parseHTML('<html><body><div id="root"></div></body></html>');
+Object.assign(globalThis,{window,document:window.document,HTMLElement:window.HTMLElement,Node:window.Node,IS_REACT_ACT_ENVIRONMENT:true});
+window.setTimeout=setTimeout;window.clearTimeout=clearTimeout;window.getSelection=()=>null;
+const storage=new Map();window.localStorage={getItem:key=>storage.get(key)??null,setItem:(key,val)=>storage.set(key,val),removeItem:key=>storage.delete(key)};
+const writes=[];
+globalThis.auditInvoke=async(name,args)=>{if(name==='obsidian_list_vault')return {vaultName:'Test',entries:[]};if(name==='obsidian_write_note'){writes.push(args);return args.content;}if(name==='obsidian_read_note')return 'old';throw Error('Unexpected native action '+name);};
+const {ObsidianWorkspace}=await import(pathToFileURL(path.resolve('output/review-obsidian-sessions-component.mjs')).href);
+
+globalThis.sessionFixture={mounts:[],stops:[],waits:{},resolve:{},completed:[]};
+const fixture=globalThis.sessionFixture;
+const root=createRoot(document.getElementById('root'));
+const props={vaultPath:'D:/vault-a',onVaultChange(){},localModels:[],defaultModel:''};
+await act(async()=>root.render(React.createElement(ObsidianWorkspace,props)));
+assert.deepEqual(fixture.mounts,['D:/vault-a']);
+await act(async()=>root.render(React.createElement(ObsidianWorkspace,{...props,active:false})));
+assert.equal(fixture.stops.length,0,'Hiding a workspace must not stop its pending chat');
+await act(async()=>root.render(React.createElement(ObsidianWorkspace,{...props,active:true,vaultPath:'D:/vault-b'})));
+assert.deepEqual(fixture.mounts,['D:/vault-a','D:/vault-b']);assert.equal(fixture.stops.length,0,'Changing vault must retain the previous running session');
+await act(async()=>{fixture.resolve['D:/vault-a']();await fixture.waits['D:/vault-a'];});assert.deepEqual(fixture.completed,['D:/vault-a']);
+await act(async()=>root.unmount());
+const app=ts.createSourceFile('app.tsx',await readFile('src/App.tsx','utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);let hosts=0;
+function visit(node){if(ts.isJsxSelfClosingElement(node)&&node.tagName.getText(app)==='ObsidianWorkspace'){hosts++;for(let parent=node.parent;parent;parent=parent.parent)assert(!ts.isConditionalExpression(parent),'Workspace must live outside route ternaries');}ts.forEachChild(node,visit);}visit(app);assert.equal(hosts,1);
+console.log('PASS production workspace keeps chat sessions across hiding and vault changes; deferred mock generation completes; App host stays outside route switches');

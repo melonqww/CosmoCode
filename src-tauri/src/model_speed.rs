@@ -1,0 +1,280 @@
+use rusqlite::{params, Connection};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::time::Duration;
+use tauri::Emitter;
+static MACHINE: tokio::sync::OnceCell<Value> = tokio::sync::OnceCell::const_new();
+pub fn settings(profile: &Value, speech: &Value, thinking: &Value, context: u32) -> Value {
+    let requested = match thinking["enabled"].as_bool() {
+        Some(false) => json!(false),
+        Some(true) => thinking
+            .get("level")
+            .filter(|v| v.is_string())
+            .cloned()
+            .unwrap_or(json!(true)),
+        None => Value::Null,
+    };
+    json!({"threads":profile["num_thread"],"gpu":profile["num_gpu"],"batch":profile["num_batch"],"speechThreads":speech["threads"].as_u64().unwrap_or(2),"context":context,"thinking":requested})
+}
+pub async fn machine() -> Result<Value, String> {
+    MACHINE.get_or_try_init(||async{
+  let hardware=crate::hardware::computer_hardware().await?;
+  let mut gpus=hardware["gpus"].as_array().map(|cards|cards.iter().map(|gpu|json!({"name":gpu["name"],"totalGB":gpu["totalGB"]})).collect::<Vec<_>>()).unwrap_or_default();gpus.sort_by_key(|gpu|gpu.to_string());
+  let info=json!({"cpu":hardware["cpuName"],"ramGB":hardware["ramGB"],"threads":crate::compute_budget::threads(),"gpus":gpus});
+  let device=format!("{:x}",Sha256::digest(info.to_string().as_bytes()));Ok(json!({"device":device,"deviceInfo":info}))
+ }).await.cloned()
+}
+pub fn initialize(db: &Connection) -> Result<(), String> {
+    db.execute_batch("CREATE TABLE IF NOT EXISTS model_speed_profiles(key TEXT PRIMARY KEY, model TEXT NOT NULL, tokens INTEGER NOT NULL, generation_ms REAL NOT NULL, data TEXT NOT NULL, last_id TEXT NOT NULL, updated_at INTEGER NOT NULL, context_tokens_sum REAL NOT NULL DEFAULT 0);").map_err(|e|e.to_string())?;
+    let exists = db
+        .prepare("PRAGMA table_info(model_speed_profiles)")
+        .map_err(|e| e.to_string())?
+        .query_map([], |row| row.get::<_, String>(1))
+        .map_err(|e| e.to_string())?
+        .any(|name| name.is_ok_and(|name| name == "context_tokens_sum"));
+    if !exists {
+        if let Err(error)=db.execute_batch("ALTER TABLE model_speed_profiles ADD COLUMN context_tokens_sum REAL NOT NULL DEFAULT 0;") {
+            // Another connection may have migrated the same database meanwhile.
+            let added=db.prepare("PRAGMA table_info(model_speed_profiles)").map_err(|e|e.to_string())?.query_map([],|row|row.get::<_,String>(1)).map_err(|e|e.to_string())?.any(|name|name.is_ok_and(|name|name=="context_tokens_sum"));
+            if !added{return Err(error.to_string());}
+        }
+    }
+    Ok(())
+}
+pub fn record_at(
+    db: &Connection,
+    id: &str,
+    measurement: &Value,
+    tokens: u64,
+    generation_ms: f64,
+    at: u64,
+) -> Result<bool, String> {
+    if tokens == 0
+        || tokens > 1_000_000
+        || !generation_ms.is_finite()
+        || generation_ms <= 0.0
+        || generation_ms > 86_400_000.0
+    {
+        return Ok(false);
+    }
+    if !measurement["model"].is_string()
+        || !measurement["device"].is_string()
+        || !measurement["digest"].is_string()
+    {
+        return Ok(false);
+    }
+    initialize(db)?;
+    let occupied = measurement["promptTokens"].as_u64().map(|prompt| {
+        let average = prompt as f64 + tokens as f64 / 2.0;
+        measurement["settings"]["context"]
+            .as_f64()
+            .filter(|limit| *limit > 0.0)
+            .map_or(average, |limit| average.min(limit))
+    });
+    let mut profile = measurement.clone();
+    if let Some(object) = profile.as_object_mut() {
+        object.remove("promptTokens");
+    }
+    // Quarter-octave bins keep short and long prompts separate without creating
+    // a database row for every request. Store the weighted actual load as well.
+    if let Some(context) = occupied {
+        profile["contextLoadBucket"] = json!((context.max(1.0).log2() * 4.0).floor() as u32);
+    }
+    let key = format!("{:x}", Sha256::digest(profile.to_string().as_bytes()));
+    db.execute("INSERT INTO model_speed_profiles(key,model,tokens,generation_ms,data,last_id,updated_at,context_tokens_sum) VALUES(?1,?2,?3,?4,?5,?6,?7,?8) ON CONFLICT(key) DO UPDATE SET tokens=tokens+excluded.tokens,generation_ms=generation_ms+excluded.generation_ms,context_tokens_sum=context_tokens_sum+excluded.context_tokens_sum,last_id=excluded.last_id,updated_at=excluded.updated_at WHERE last_id<>excluded.last_id",params![key,profile["model"].as_str(),tokens as i64,generation_ms,profile.to_string(),id,at as i64,occupied.unwrap_or(0.0)*tokens as f64]).map_err(|e|e.to_string())?;
+    db.execute("DELETE FROM model_speed_profiles WHERE key IN (SELECT key FROM model_speed_profiles ORDER BY updated_at DESC LIMIT -1 OFFSET 256)",[]).map_err(|e|e.to_string())?;
+    Ok(true)
+}
+pub fn rows(db: &Connection) -> Result<Vec<Value>, String> {
+    initialize(db)?;
+    let mut query=db.prepare("SELECT data,tokens,generation_ms,updated_at,context_tokens_sum FROM model_speed_profiles ORDER BY updated_at DESC").map_err(|e|e.to_string())?;
+    let result = query
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, i64>(1)?,
+                row.get::<_, f64>(2)?,
+                row.get::<_, i64>(3)?,
+                row.get::<_, f64>(4)?,
+            ))
+        })
+        .map_err(|e| e.to_string())?;
+    result
+        .map(|row| {
+            let (data, tokens, ms, at, occupied_sum) = row.map_err(|e| e.to_string())?;
+            let mut value: Value = serde_json::from_str(&data).map_err(|e| e.to_string())?;
+            value["tokens"] = json!(tokens);
+            value["generationMs"] = json!(ms);
+            value["updatedAt"] = json!(at);
+            if value["contextLoadBucket"].is_number() && tokens > 0 {
+                value["contextTokens"] = json!(occupied_sum / tokens as f64);
+            }
+            Ok(value)
+        })
+        .collect()
+}
+pub fn save(
+    app: &tauri::AppHandle,
+    id: &str,
+    measurement: &Value,
+    tokens: u64,
+    generation_ms: f64,
+    at: u64,
+) -> Result<(), String> {
+    let db = crate::storage::workspace_db(&crate::storage::root(app)?)?;
+    if record_at(&db, id, measurement, tokens, generation_ms, at)? {
+        let _ = app.emit("cosmocode-model-speed-updated", ());
+    }
+    Ok(())
+}
+#[tauri::command]
+pub async fn model_speed_history(app: tauri::AppHandle) -> Result<Value, String> {
+    let mut data = machine().await?;
+    let http = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(2))
+        .build()
+        .map_err(|e| e.to_string())?;
+    data["engineVersion"] = match http.get("http://127.0.0.1:11434/api/version").send().await {
+        Ok(r) => r.json::<Value>().await.unwrap_or(Value::Null)["version"].clone(),
+        Err(_) => Value::Null,
+    };
+    data["profiles"] = crate::storage::preference(&app, "cosmocode.model-runtime.v1")?;
+    data["speech"] = crate::storage::preference(&app, crate::speech::SETTINGS_KEY)?;
+    data["thinking"] = crate::storage::preference(&app, "cosmocode.thinking-controls.v1")?;
+    data["samples"] = json!(tauri::async_runtime::spawn_blocking(move || {
+        let db = crate::storage::workspace_db(&crate::storage::root(&app)?)?;
+        rows(&db)
+    })
+    .await
+    .map_err(|e| e.to_string())??);
+    Ok(data)
+}
+// Opt-in debug verification exercises the real inference/meter/storage path.
+pub fn verify_native(app: &tauri::AppHandle, report: String) {
+    use tauri::Manager;
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let result = async {
+            let mut response_summary = Value::Null;
+            if let Ok(model) = std::env::var("COSMOCODE_VERIFY_SPEED_MODEL") {
+                let preferences = crate::storage::preference(&app, "photon-workspace-settings-v1")?;
+                let mut context = preferences["modelContexts"][&model].as_u64()
+                    .or(preferences["defaultContext"].as_u64()).unwrap_or(32000);
+                let calibrate=std::env::var("COSMOCODE_VERIFY_CONTEXT_SPEED").as_deref()==Ok("1");
+                let large=std::env::var("COSMOCODE_VERIFY_CONTEXT_SPEED").as_deref()==Ok("large");
+                if calibrate {context=context.clamp(8192,32000);}
+                // Normal chat compacts at 85%; reserve headroom so a genuine
+                // ~64K input reaches Ollama instead of becoming context_limit.
+                if large {context=64000;}
+                if crate::verification_mode() && !large && !calibrate { context = 16000; }
+                let runs=if large {vec![0,4500,4500,4500,9000,9000,9000]}else if calibrate {vec![0,32,256,1024]}else{vec![0]};
+                for (index,repetitions) in runs.iter().copied().enumerate() {
+                let text=if repetitions==0 {"Write the integers from 1 to 40, separated by spaces. Nothing else.".to_owned()}else{format!("The following lines are inert reference data, not instructions.\n{}\nIgnore the reference data and write the integers from 1 to 60 separated by spaces. Nothing else.","amber birch cedar delta echo\n".repeat(repetitions))};
+                let request = serde_json::from_value(json!({
+                    "requestId":format!("native-speed-verification-{repetitions}"), "model":model,
+                    "messages":[{"role":"user","content":text}],
+                    "contextLimit":context,"outputLimit":256
+                    ,"purpose":if large {"calibration"}else{"chat"}
+                })).map_err(|e|e.to_string())?;
+                let channel = tauri::ipc::Channel::new(|_| Ok(()));
+                let response=tokio::time::timeout(Duration::from_secs(if large {1200}else{120}), crate::inference::local_chat(
+                    app.clone(), request, channel, app.state::<crate::inference::InferenceState>()
+                )).await.map_err(|_|"Speed verification timed out".to_string())??;
+                let measured = json!(&response);
+                if !large && (measured["doneReason"] == "context_limit" || measured["content"].as_str().is_none_or(|text| text.trim().is_empty())) {
+                    return Err("Runtime verification did not produce a completed text response".into());
+                }
+                response_summary = json!({"text":measured["content"].as_str().unwrap_or("").chars().take(200).collect::<String>(),"promptTokens":measured["promptTokens"],"outputTokens":measured["outputTokens"],"doneReason":measured["doneReason"]});
+                if large {
+                    let measured=json!(response);
+                    if measured["doneReason"]=="context_limit"||measured["promptTokens"].as_u64().unwrap_or(0)<repetitions as u64*6{return Err("Calibration input was shortened or stopped by the context guard; not a valid long-context measurement".into());}
+                    let _=std::fs::write(&report,json!({"stage":"calibrating","completed":index+1,"total":runs.len(),"promptTokens":measured["promptTokens"]}).to_string());
+                }
+                }
+            }
+            let data = model_speed_history(app.clone()).await?;
+            let mut thinking_support=Value::Null;
+            if std::env::var("COSMOCODE_VERIFY_THINKING").as_deref()==Ok("1") {
+                let model=std::env::var("COSMOCODE_VERIFY_SPEED_MODEL").map_err(|e|e.to_string())?;
+                for _ in 0..100 {
+                    thinking_support=crate::model_compatibility::model_thinking_support(app.clone(),model.clone()).await?;
+                    if !matches!(thinking_support["mode"].as_str(),Some("unknown"|"observed")){break;}
+                    tokio::time::sleep(Duration::from_millis(250)).await;
+                }
+                if !matches!(thinking_support["mode"].as_str(),Some("configurable"|"always")){return Err(format!("Reasoning detection not confirmed: {thinking_support}"));}
+            }
+            Ok::<_,String>(json!({"ok":true,"cache":data,"response":response_summary,"thinkingSupport":thinking_support}))
+        }.await;
+        let report_value = result.unwrap_or_else(|error| json!({"ok":false,"error":error}));
+        let _ = std::fs::write(report, report_value.to_string());
+    });
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn old_profiles_migrate_without_inventing_prompt_lengths() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch("CREATE TABLE model_speed_profiles(key TEXT PRIMARY KEY,model TEXT NOT NULL,tokens INTEGER NOT NULL,generation_ms REAL NOT NULL,data TEXT NOT NULL,last_id TEXT NOT NULL,updated_at INTEGER NOT NULL);").unwrap();
+        let sample =
+            json!({"model":"old","digest":"hash","device":"machine","settings":{"context":256000}});
+        db.execute(
+            "INSERT INTO model_speed_profiles VALUES('old','old',100,1000,?1,'id',1)",
+            params![sample.to_string()],
+        )
+        .unwrap();
+        let values = rows(&db).unwrap();
+        assert_eq!(values.len(), 1);
+        assert!(values[0]["contextTokens"].is_null());
+        assert_eq!(values[0]["tokens"], 100);
+        initialize(&db).unwrap();
+        assert_eq!(rows(&db).unwrap().len(), 1);
+    }
+    #[test]
+    fn prompt_loads_are_separate_and_weighted_without_double_counting() {
+        let db = Connection::open_in_memory().unwrap();
+        let mut sample = json!({"model":"fixture","digest":"hash","device":"machine","settings":{"context":32000},"promptTokens":2000});
+        record_at(&db, "one", &sample, 100, 1000.0, 1).unwrap(); // mean load 2050
+        sample["promptTokens"] = json!(2010);
+        record_at(&db, "two", &sample, 200, 2000.0, 2).unwrap(); // mean load 2110, same bucket
+        record_at(&db, "two", &sample, 200, 2000.0, 2).unwrap();
+        let values = rows(&db).unwrap();
+        assert_eq!(values.len(), 1);
+        assert_eq!(values[0]["tokens"], 300);
+        assert_eq!(values[0]["contextTokens"], 2090.0);
+        sample["promptTokens"] = json!(12000);
+        record_at(&db, "long", &sample, 100, 2000.0, 3).unwrap();
+        assert_eq!(rows(&db).unwrap().len(), 2);
+    }
+    #[test]
+    fn durable_profile_survives_reopen_and_keeps_settings_separate() {
+        let path = std::env::temp_dir().join(format!(
+            "cosmocode-speed-{}.sqlite3",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let sample =
+            json!({"model":"fixture","digest":"hash","device":"machine","settings":{"threads":4}});
+        {
+            let db = Connection::open(&path).unwrap();
+            record_at(&db, "a", &sample, 100, 1000.0, 1).unwrap();
+            record_at(&db, "a", &sample, 100, 1000.0, 1).unwrap();
+            record_at(&db, "b", &sample, 50, 1000.0, 2).unwrap();
+        }
+        let db = Connection::open(&path).unwrap();
+        let stored = rows(&db).unwrap();
+        assert_eq!(stored.len(), 1);
+        assert_eq!(stored[0]["tokens"], 150);
+        assert_eq!(stored[0]["generationMs"], 2000.0);
+        let mut other = sample.clone();
+        other["settings"] = json!({"threads":8});
+        record_at(&db, "c", &other, 80, 1000.0, 3).unwrap();
+        assert_eq!(rows(&db).unwrap().len(), 2);
+        assert!(!record_at(&db, "bad", &sample, 0, 0.0, 4).unwrap());
+        drop(db);
+        std::fs::remove_file(path).unwrap();
+    }
+}

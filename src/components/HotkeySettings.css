@@ -1,0 +1,102 @@
+.hotkey-settings {
+  margin-top: 20px;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+
+.hotkey-settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.hotkey-settings-head h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.hotkey-settings-head p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.hotkey-reset-all {
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 5px 10px;
+  color: var(--subtle);
+  background: transparent;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.hotkey-reset-all:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+
+.hotkey-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hotkey-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 10px 12px;
+  background: var(--raised);
+}
+
+.hotkey-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.hotkey-info strong {
+  display: block;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.hotkey-info small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.hotkey-trigger {
+  flex: none;
+  min-width: 112px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  padding: 6px 10px;
+  color: var(--text);
+  background: var(--input);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.hotkey-trigger:hover {
+  background: var(--hover);
+}
+
+.hotkey-trigger.recording {
+  border-color: var(--skill-command-default, #8ab5ee);
+  color: var(--skill-command-default, #8ab5ee);
+}

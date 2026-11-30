@@ -1,0 +1,68 @@
+{
+  "version": "1.8.3",
+  "mode": "upstream-cpu-binaries",
+  "platform": "windows-x64",
+  "archiveUrl": "https://github.com/ggml-org/whisper.cpp/releases/download/v1.8.3/whisper-bin-x64.zip",
+  "archiveSha256": "d824b1e37599f882b396e73f1ee0bfd5d0529f700314c48311dcbd00b803321d",
+  "sourceUrl": "https://codeload.github.com/ggml-org/whisper.cpp/zip/refs/tags/v1.8.3",
+  "sourceSha256": "18901a03ed093a2563cb101be345c155d40fb904528c03a1b12e4315a0497f1d",
+  "binaries": [
+    {
+      "name": "whisper-cli.exe",
+      "sha256": "0ff971e410240a0b97117432d771245698f376e06105c011959d2bfc4bb23311"
+    },
+    {
+      "name": "whisper.dll",
+      "sha256": "4037a6567fbb08fc7efda18e4d128a95df9c31ba171af20439d1a93b785d007e"
+    },
+    {
+      "name": "ggml.dll",
+      "sha256": "bcfeaf6e5b59c315fc36e290715aa7a84b22461e968543c13dfcf57df7b1b81d"
+    },
+    {
+      "name": "ggml-base.dll",
+      "sha256": "61c9c57f49f380896ed54ed3f71735e10a2d986f482c2b0a55e72b47f731b193"
+    },
+    {
+      "name": "ggml-cpu.dll",
+      "sha256": "eb2f1d023e51c40b27463b5ab165600eb48cb60323740f400b1b62e1c8706c56"
+    }
+  ],
+  "notices": [
+    {
+      "file": "whisper/LICENSE",
+      "sha256": "e562a2ddfaf8280537795ac5ecd34e3012b6582a147ef69ba6a6a5c08c84757d"
+    },
+    {
+      "file": "whisper/miniaudio.h",
+      "sha256": "9019743287e443c55e5737a7297f38e5e358561701d6db2d905afb114390c410"
+    },
+    {
+      "file": "whisper/stb_vorbis.c",
+      "sha256": "4c7cb2ff1f7011e9d67950446b7eb9ca044f2e464d76bfbb0b84dd2e23e65636"
+    },
+    {
+      "file": "whisper/Whisper-model-LICENSE",
+      "sha256": "b5d65a59060e68c4ff940e1eddfa6f94b2d68fdf58ed7f4dd57721c997e35e9d",
+      "url": "https://raw.githubusercontent.com/openai/whisper/v20250625/LICENSE"
+    }
+  ],
+  "components": [
+    "whisper.cpp / ggml (MIT)",
+    "miniaudio (MIT option)",
+    "stb_vorbis (MIT option)"
+  ],
+  "excluded": [
+    "SDL2.dll",
+    "GPU runtimes",
+    "stream/server tools"
+  ],
+  "model": {
+    "name": "Whisper base (multilingual)",
+    "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin",
+    "size": 147951465,
+    "sha256": "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe",
+    "license": "MIT",
+    "licenseUrl": "https://raw.githubusercontent.com/openai/whisper/v20250625/LICENSE"
+  }
+}

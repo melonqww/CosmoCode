@@ -1,0 +1,27 @@
+CosmoCode
+Original application code: MIT; see LICENSE.
+Copyright (c) 2026 Astreliq. Astreliq is a project attribution, not a claim
+that a company is registered. MIT applies to original application material;
+it does not relicense third-party software, fonts, model weights or content.
+Third-party software, fonts and models retain their own copyright and licenses.
+Thank you to their authors and maintainers.
+
+Skia/canvas and embedded component notices: legal/canvas/inventory.json
+and legal/canvas/notices. Unmodified MPL component source archives are
+provided in legal/canvas/sources; their terms remain MPL-2.0.
+This software uses FreeType under the FreeType License (FTL).
+This software is based in part on the work of the Independent JPEG Group.
+
+License texts and dependency versions: legal/licenses and legal/inventory.json.
+Conservatively included MPL component sources: legal/sources.
+JSZip is used under MIT. PDF generation uses the system WebView2 runtime and
+system fonts on Windows. Reading PDFs uses Mozilla PDF.js (Apache-2.0).
+Model provenance: legal/MODEL_PROVENANCE.md; currently selected Ollama weights are
+separate from this installer. Original Qwen weights must not be attributed to
+Astreliq as a model trained from scratch.
+
+Internet search supports public SearXNG/open APIs and optional Tavily or Brave
+with a personal user key. CosmoCode is not endorsed or certified by these providers. Brave history use
+requires a subscription explicitly granting storage rights; see legal/SEARCH-REPLACEMENT.md.
+Internet services and retrieved content have separate terms and rights.
+See legal/RELEASE-CHECKLIST.md and legal/REPORT.md for unresolved release items.

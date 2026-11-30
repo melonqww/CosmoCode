@@ -1,0 +1,67 @@
+name: Windows checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: windows-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_BUILD_JOBS: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24.13.1
+          cache: npm
+      - name: Install Rust and fetch locked dependencies
+        shell: pwsh
+        run: |
+          rustup toolchain install 1.98.1 --profile minimal
+          rustup default 1.98.1
+          cargo fetch --locked --manifest-path src-tauri/Cargo.toml
+      - run: npm ci
+      - run: npm run build:adapters
+      - run: node tools/prepare-skill-fixtures.mjs
+      - run: npm run test:regression
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --offline --lib
+      - run: npm run audit:licenses -- --strict
+      - run: npm run check:publish
+      - name: Build optimized application
+        run: npm run tauri -- build --no-bundle --config src-tauri/tauri.release.conf.json -- --offline
+      - name: Package Windows installer
+        if: github.event_name != 'pull_request'
+        run: npm run tauri -- bundle --bundles nsis --config src-tauri/tauri.release.conf.json --ci
+      - name: Check installer options
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        run: |
+          ./tools/checks/check-installer.ps1
+          ./tools/checks/check-installer-migration.ps1
+          ./tools/checks/check-installer-prerequisites.ps1
+      - name: Record installer hash
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        run: |
+          Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe | ForEach-Object {
+            $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($_.Name)"
+          } | Set-Content -LiteralPath src-tauri/target/release/bundle/nsis/SHA256SUMS.txt -Encoding ascii
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: github.event_name != 'pull_request'
+        with:
+          name: cosmocode-windows-x64
+          path: |
+            src-tauri/target/release/bundle/nsis/*-setup.exe
+            src-tauri/target/release/bundle/nsis/SHA256SUMS.txt
+          if-no-files-found: error

@@ -1,0 +1,1340 @@
+import type { Dispatch, FormEvent, MutableRefObject, SetStateAction } from "react";
+import { chatModel } from "./chatModel";
+import { modelDisplayName } from "./modelCatalog";
+import { flushSync } from "react-dom";
+import { invoke } from "@tauri-apps/api/core";
+import { locale, t } from "../i18n";
+import type { HardwareChoice } from "../components/models/HardwareAdvice";
+import { formatResponseStylePrompt } from "../components/models/ModelTuning";
+import type { PlanArtifact } from "../components/chat/PlanCard";
+import {
+  activeTaskPrompt,
+  completeActiveTask,
+  rememberTaskAnswers,
+  rememberTaskPlan,
+  rememberTaskResult,
+  taskRecallQuery,
+  taskToolQuery,
+} from "./activeTask";
+import { runWithTools, type ToolApproval, type ToolCatalog } from "./agentTools";
+import {
+  CONTEXT_COMPACTION_THRESHOLD,
+  resumeRunTiming,
+  type AgentEvent,
+  type AgentRun,
+} from "./chatLifecycle";
+import { computerDateInstruction } from "./computerDate";
+import { measureContextBreakdown, type ContextBreakdown } from "./contextBreakdown";
+import { contextInputBudget, fitConversationContext } from "./contextBudget";
+import { resolveCompactionTarget } from "./compactionSettings";
+import { compactMemory } from "./contextMemory";
+import { prepareSourceMessages, recallContextSources } from "./contextSources";
+import { applyExecutionPlan, pauseExecutionPlans } from "./executionPlans";
+import { hardwareKey, type useHardwareAdvisor } from "./hardwareAdvisor";
+import { LocalInferenceError } from "./inferenceErrors";
+import {
+  countLocalText,
+  resolveApiTarget,
+  outputBudget,
+  streamLocalChat,
+  toInferenceMessages,
+  type InferenceMessage,
+} from "./localInference";
+import { detachMessageLinks, readMessageLinks, type LinkedPage } from "./messageLinks";
+import { completedRevisionActions, type MessageRevision } from "./messageRevision";
+import type { useModelSetup } from "./modelSetup";
+import { planningModeInstruction, planningSystemInstruction } from "./planningInstructions";
+import type { useResourceScheduler } from "./resourceScheduler";
+import { restoreRunCheckpoint } from "./runCheckpoint";
+import { assistantInstruction, wantsInlineVisuals } from "./scenarioInstructions";
+import { mergeAgentActivity } from "./selectedSkillActivity";
+import {
+  duplicateSkillCommand,
+  loadRequestedSkillInstructions,
+  skillInvocations,
+} from "./skillCommands";
+import { skillCatalog, type SkillInstruction } from "./skills";
+import { buildSystemPrompt, buildObsidianReference } from "./systemPrompt";
+import {
+  collectTaskMemory,
+  loadTaskMemorySources,
+  rememberTaskSummary,
+  sharedInstructionPrompt,
+  type TaskSource,
+} from "./taskMemory";
+import { ToolLoopGuard } from "./toolLoopGuard";
+import { resumeQuestionTrace, UserQuestionSession } from "./userQuestions";
+import { visualBlocksInstruction } from "./visualBlocks";
+import { fileToAttachment, titleFrom } from "./workspaceHelpers";
+import {
+  type Attachment,
+  type Chat,
+  type Message,
+  type Mode,
+  type Project,
+  type QuestionResume,
+  type Settings,
+} from "../types/workspace";
+
+export type ActiveInferenceRun = {
+  chatId: string;
+  requestId: string;
+  cancel: boolean;
+  done: Promise<void>;
+};
+
+export type ChatSendContext = {
+  speechBusy: boolean;
+  isAppExiting: () => boolean;
+  selectedChat: Chat | null;
+  selectedChatId: string | null;
+  selectedProject: Project | null;
+  pendingChat: { id: string; projectId: string | null; folderId?: string | null; draftKey?: string } | null;
+  settings: Settings;
+  draft: string;
+  setDraft: Dispatch<SetStateAction<string>>;
+  pendingLinks: string[];
+  setPendingLinks: Dispatch<SetStateAction<string[]>>;
+  files: File[];
+  setFiles: Dispatch<SetStateAction<File[]>>;
+  composerMode: "send" | "stop" | "resume";
+  resumeInterruptedTask: (message: Message) => Promise<void>;
+  isCurrentChatRunning: boolean;
+  fileLimit: number;
+  linkLimit: number;
+  draftsReady: boolean;
+  historyReady: boolean;
+  resourceScheduler: ReturnType<typeof useResourceScheduler>;
+  modelSetup: ReturnType<typeof useModelSetup>;
+  sending: MutableRefObject<Set<string>>;
+  activeInference: MutableRefObject<Map<string, ActiveInferenceRun>>;
+  contextLimit: number;
+  contextUsed: number;
+  hardwareAssessment: { recommendedContext: number; warn: boolean };
+  hardwareWarningsEnabled: boolean;
+  hardwareWarningsHidden: Record<string, boolean>;
+  hardwareAcknowledged: MutableRefObject<Set<string>>;
+  advisor: ReturnType<typeof useHardwareAdvisor>;
+  proposeHardwareChoice: (
+    kind: HardwareChoice["kind"],
+    modelName: string,
+    context: number,
+    onContinue: () => void,
+  ) => Promise<void>;
+  shownSearchNotices: MutableRefObject<Set<string>>;
+  setMessageEdit: Dispatch<SetStateAction<MessageRevision | null>>;
+  setRevisionSelection: Dispatch<SetStateAction<Record<string, string>>>;
+  setDiffTarget: Dispatch<SetStateAction<{ requestId: string; path?: string } | null>>;
+  setProjectTab: Dispatch<SetStateAction<"files" | "diff">>;
+  planningEnabled: boolean;
+  visualEnabled?: boolean;
+  documentEnabled?: boolean;
+  accessMode: Mode;
+  setChats: Dispatch<SetStateAction<Chat[]>>;
+  setSelectedChatId: Dispatch<SetStateAction<string | null>>;
+  selectedChatRef: MutableRefObject<string | null>;
+  visibleChatRef: MutableRefObject<string | null>;
+  notificationChats: MutableRefObject<Chat[]>;
+  questionSessions: MutableRefObject<Map<string, UserQuestionSession>>;
+  usageListener: MutableRefObject<Promise<unknown>>;
+  loadHistoryRange: (chat: Chat, start: number, end: number) => Promise<Message[]>;
+  flushHistory: () => Promise<void>;
+  requestToolApproval: (request: ToolApproval, requestId: string, chatTitle: string) => Promise<boolean>;
+  resolveToolApproval: (allowed: boolean, requestId?: string) => void;
+  announceChatFinished: (
+    chatId: string,
+    body: string,
+    failed: boolean,
+    complete: boolean,
+    title: string,
+  ) => void;
+  setNotice: Dispatch<SetStateAction<string>>;
+};
+
+export async function runChatSend(
+  ctx: ChatSendContext,
+  event?: FormEvent,
+  hardwareApproved = false,
+  revision?: MessageRevision,
+  resume?: QuestionResume,
+): Promise<void> {
+  const {
+    speechBusy,
+    isAppExiting,
+    selectedChat,
+    selectedChatId,
+    selectedProject,
+    pendingChat,
+    settings,
+    draft,
+    setDraft,
+    pendingLinks,
+    setPendingLinks,
+    files,
+    setFiles,
+    composerMode,
+    resumeInterruptedTask,
+    isCurrentChatRunning,
+    fileLimit,
+    linkLimit,
+    draftsReady,
+    historyReady,
+    resourceScheduler,
+    modelSetup,
+    sending,
+    activeInference,
+    contextLimit,
+    contextUsed,
+    hardwareAssessment,
+    hardwareWarningsEnabled,
+    hardwareWarningsHidden,
+    hardwareAcknowledged,
+    advisor,
+    proposeHardwareChoice,
+    shownSearchNotices,
+    setMessageEdit,
+    setRevisionSelection,
+    setDiffTarget,
+    setProjectTab,
+    planningEnabled,
+    accessMode,
+    setChats,
+    setSelectedChatId,
+    selectedChatRef,
+    visibleChatRef,
+    notificationChats,
+    questionSessions,
+    usageListener,
+    loadHistoryRange,
+    flushHistory,
+    requestToolApproval,
+    resolveToolApproval,
+    announceChatFinished,
+    setNotice,
+  } = ctx;
+
+  if (speechBusy) {
+    event?.preventDefault();
+    return;
+  }
+  event?.preventDefault();
+  if (isAppExiting()) return;
+  const original =
+    resume?.original ??
+    (revision
+      ? selectedChat?.messages
+          .slice()
+          .reverse()
+          .find((message) => message.role === "user")
+      : undefined);
+  if (
+    revision &&
+    (!selectedChat ||
+      selectedChat.id !== revision.chatId ||
+      original?.id !== revision.id ||
+      original.supersededBy)
+  ) {
+    setNotice(t("Можно изменить только последний запрос в этом чате."));
+    return;
+  }
+  const detached = detachMessageLinks(resume ? resume.original.text : revision ? revision.text : draft);
+  const links = [
+    ...new Set([
+      ...(revision ? (original?.webPages?.map((page) => page.requestedUrl) ?? []) : pendingLinks),
+      ...detached.urls,
+    ]),
+  ];
+  const text = detached.text || (links.length ? t("Прочитай прикреплённые ссылки.") : "");
+  if (!resume && !revision && composerMode === "resume") {
+    const last = selectedChat?.messages[selectedChat.messages.length - 1];
+    if (last) await resumeInterruptedTask(last);
+    return;
+  }
+  if (
+    (!text && !(revision ? original?.attachments?.length : files.length)) ||
+    (isCurrentChatRunning && !resume)
+  )
+    return;
+  const duplicateCommand = resume ? null : duplicateSkillCommand(text);
+  if (duplicateCommand) {
+    setNotice(
+      t("Скилл /{{command}} уже есть в поле ввода. Его нельзя добавить дважды.", {
+        command: duplicateCommand,
+      }),
+    );
+    return;
+  }
+  if ((revision ? (original?.attachments?.length ?? 0) : files.length) > fileLimit) {
+    setNotice(
+      t("Для {{model}} можно прикрепить до {{count}} файлов.", { model: settings.model, count: fileLimit }),
+    );
+    return;
+  }
+  if (!draftsReady) {
+    setNotice(t("Загружаем черновики…"));
+    return;
+  }
+  if (!resourceScheduler.ready) {
+    setNotice(t("Подготавливаем управление ресурсами…"));
+    return;
+  }
+  if (!historyReady) {
+    setNotice(t("Дождитесь загрузки истории чатов."));
+    return;
+  }
+  const activeSendModel =
+    chatModel(selectedChat, settings.localModel);
+  const isApiSendModel = activeSendModel.startsWith("api:");
+  if (!isApiSendModel && modelSetup.deleting === activeSendModel) {
+    setNotice(t("Дождитесь удаления модели или выберите другую."));
+    return;
+  }
+  if (
+    !isApiSendModel &&
+    modelSetup.connected &&
+    !modelSetup.models.some((item) => item.name === activeSendModel)
+  ) {
+    setNotice(t("Выберите установленную модель или скачайте её в настройках."));
+    return;
+  }
+  const sendKey = selectedChatId ?? "new";
+  if (sending.current.has(sendKey) || (selectedChatId && activeInference.current.has(selectedChatId))) {
+    setNotice(t("В этом чате уже выполняется задача."));
+    return;
+  }
+  const warningKind = contextLimit > hardwareAssessment.recommendedContext ? "context" : "model";
+  if (
+    !isApiSendModel &&
+    hardwareWarningsEnabled &&
+    !hardwareApproved &&
+    hardwareAssessment.warn &&
+    !hardwareWarningsHidden[hardwareKey(advisor.hardware) + ":" + warningKind] &&
+    !hardwareAcknowledged.current.has(
+      hardwareKey(advisor.hardware) +
+        ":" +
+        warningKind +
+        ":" +
+        activeSendModel +
+        ":" +
+        contextLimit,
+    )
+  ) {
+    void proposeHardwareChoice(
+      warningKind,
+      activeSendModel,
+      contextLimit,
+      () => void runChatSend(ctx, undefined, true, revision, resume),
+    );
+    return;
+  }
+  sending.current.add(sendKey);
+  const targetId = selectedChatId ?? crypto.randomUUID();
+  if (!selectedChatId && shownSearchNotices.current.has("new")) shownSearchNotices.current.add(targetId);
+  const messageId = resume?.message.id ?? crypto.randomUUID();
+  let finishRun!: () => void;
+  const done = new Promise<void>((resolve) => {
+    finishRun = resolve;
+  });
+  const run = { chatId: targetId, requestId: messageId, cancel: false, done };
+  activeInference.current.set(targetId, run);
+  if (revision) {
+    setMessageEdit(null);
+    setRevisionSelection({});
+  }
+  setDiffTarget(null);
+  setProjectTab((current) => (current === "diff" ? "files" : current));
+  const planningTask = resume
+    ? resume.original.planning === true
+    : revision
+      ? original?.planning === true
+      : planningEnabled;
+  const model = activeSendModel;
+  const { startedAt, elapsedMs } = resumeRunTiming(resume?.message.run);
+  const limit = contextLimit;
+  const projectRoots = selectedProject
+    ? [
+        ...new Set(
+          [selectedProject.rootPath, ...(selectedProject.folderPaths ?? [])].filter(
+            (path): path is string => !!path,
+          ),
+        ),
+      ]
+    : [];
+  const toolMode = selectedProject ? accessMode : "auto";
+  let modelRegistered = false;
+  let created = false;
+  let answer = resume?.message.text ? resume.message.text + "\n\n" : "";
+  let reasoning = "";
+  let reasoningStartedAt: number | undefined;
+  let reasoningFinishedAt: number | undefined;
+  let pendingFlush: ReturnType<typeof setTimeout> | undefined;
+  const activity: AgentEvent[] =
+    resume?.message.activity?.map((e) => ({
+      ...e,
+      status: e.status === "running" ? "interrupted" : e.status,
+    })) ?? [];
+  const toolHistory: InferenceMessage[] = resume
+    ? resumeQuestionTrace(resume.message.toolTrace ?? [], resume.questions)
+    : [];
+  let executionPlans = selectedChat?.executionPlans ?? [];
+  const loopGuard = new ToolLoopGuard();
+  let runCheckpoint = resume?.message.runCheckpoint;
+  let reasoningEvent: AgentEvent | undefined;
+  let phase: AgentRun["status"] = "running";
+  let stage: "thinking" | "answer" = "thinking";
+  let compactionAttempts = 0;
+  let summary = selectedChat?.contextSummary ?? "";
+  let memoryVersions = selectedChat?.memoryVersions ?? [];
+  let taskMemory = selectedChat?.taskMemory;
+  let liveContext = contextUsed;
+  let contextBreakdown: ContextBreakdown | undefined = selectedChat?.contextBreakdown;
+  let effectiveContext = selectedChat?.effectiveContext;
+  let compactionContext: number | undefined;
+  let historyStart = selectedChat?.historyStart ?? 0;
+
+  const flush = () => {
+    if (pendingFlush) {
+      clearTimeout(pendingFlush);
+      pendingFlush = undefined;
+    }
+    const now = Date.now();
+    const sources = [
+      ...new Map(
+        activity.flatMap((item) => item.sources ?? []).map((source) => [source.url, source]),
+      ).values(),
+    ];
+    const events = activity.map((item) => ({ ...item }));
+
+    setChats((current) =>
+      current.map((chat) =>
+        chat.id !== targetId
+          ? chat
+          : {
+              ...chat,
+              taskMemory,
+              localModel: chat.localModel ?? model,
+              model: chat.localModel ? chat.model : modelDisplayName(model),
+              contextBreakdown,
+              effectiveContext,
+              contextSummary: summary || undefined,
+              historyStart,
+              memoryVersions,
+              contextUsed: Math.min(
+                limit,
+                phase === "compacting" ? (compactionContext ?? liveContext) : liveContext,
+              ),
+              contextEstimated: true,
+              messages: chat.messages.map((message) =>
+                message.id !== messageId
+                  ? message
+                  : {
+                      ...message,
+                      text: answer,
+                      runCheckpoint,
+                      toolTrace: [...toolHistory],
+                      sources,
+                      activity: events,
+                      run: { startedAt, elapsedMs, updatedAt: now, status: phase, stage, demo: false },
+                    },
+              ),
+            },
+      ),
+    );
+  };
+  const questions = new UserQuestionSession(
+    messageId,
+    resume?.questions ?? [],
+    (records) => {
+      if (taskMemory)
+        taskMemory = { ...taskMemory, intent: rememberTaskAnswers(taskMemory.intent, records) };
+      setChats((current) =>
+        current.map((chat) =>
+          chat.id !== targetId
+            ? chat
+            : {
+                ...chat,
+                userQuestions: [
+                  ...(chat.userQuestions ?? []).filter((q) => q.requestId !== messageId),
+                  ...records.map((q) => ({
+                    ...q,
+                    draft: chat.userQuestions?.find((old) => old.id === q.id)?.draft,
+                  })),
+                ],
+              },
+        ),
+      );
+      flush();
+    },
+    (waiting) => {
+      if (!run.cancel) {
+        phase = waiting ? "waiting" : "running";
+        if (waiting) {
+          executionPlans = pauseExecutionPlans(executionPlans, messageId);
+          setChats((current) =>
+            current.map((chat) => (chat.id === targetId ? { ...chat, executionPlans } : chat)),
+          );
+        }
+        flush();
+      }
+    },
+  );
+  questionSessions.current.set(messageId, questions);
+  if (resume) questions.takeAnswers();
+  try {
+    if (resume)
+      restoreRunCheckpoint(loopGuard, resume.message.runCheckpoint, resume.message.toolTrace ?? []);
+    let skillInstructions: SkillInstruction[];
+    const reportedSkillContexts = new Set<string>();
+    try {
+      skillInstructions = resume
+        ? (resume.original.skillInstructions ?? [])
+        : await loadRequestedSkillInstructions(text);
+    } catch (reason) {
+      throw new Error(
+        t("Не удалось загрузить выбранный скилл. Проверьте его установку в каталоге.") +
+          " " +
+          String(reason),
+      );
+    }
+    if (run.cancel) throw new Error(t("Генерация остановлена"));
+    if (resume && !model.startsWith("api:")) {
+      // Retry health checks while a restarted engine starts listening, not work.
+      for (let attempt = 0; attempt < 12; attempt++) {
+        if (run.cancel) throw new Error(t("Генерация остановлена"));
+        const status = await invoke<{connected:boolean}>("local_runtime_status");
+        if (status.connected) break;
+        if (attempt === 11) throw new Error(t("Нет связи с локальным Ollama. Запустите Ollama и попробуйте ещё раз."));
+        await new Promise((resolve) => setTimeout(resolve, 400));
+      }
+      void modelSetup.refresh(false);
+    }
+    await invoke("begin_model_task", { requestId: messageId, model });
+    modelRegistered = true;
+    const attachments: Attachment[] = resume
+      ? (resume.original.attachments ?? [])
+      : revision
+        ? (original?.attachments ?? [])
+        : [];
+    if (!revision && !resume)
+      for (const file of files) {
+        if (run.cancel) throw new Error(t("Генерация остановлена"));
+        attachments.push(await fileToAttachment(file, true));
+      }
+    let userMessage: Message = resume?.original ?? {
+      skillTextRanges: skillInvocations(text).filter((item) =>
+        skillInstructions.some((skill) => skill.id === item.id),
+      ),
+      skillInstructions: skillInstructions.length ? skillInstructions : undefined,
+      planning: planningTask,
+      visual: resume ? resume.original.visual : revision ? original?.visual : ctx.visualEnabled,
+      document: resume ? resume.original.document : revision ? original?.document : ctx.documentEnabled,
+      id: crypto.randomUUID(),
+      role: "user",
+      text,
+      sentAt: startedAt,
+      revisesMessageId: revision?.id,
+      attachments,
+      webPages: links.map((url) => ({
+        requestedUrl: url,
+        url,
+        title: new URL(url).hostname,
+        text: "",
+        status: "pending",
+        error: t("Ожидает чтения."),
+      })),
+    };
+    if (run.cancel) throw new Error(t("Генерация остановлена"));
+    if (!selectedChat) {
+      setChats((current) => [
+        {
+          id: targetId,
+          title: titleFrom(text || attachments[0]?.name || t("Новый чат")),
+          projectId: selectedProject?.id ?? null,
+          folderId: pendingChat?.id === targetId ? (pendingChat.folderId ?? null) : null,
+          contextLimit: limit,
+          localModel: model,
+          model: modelDisplayName(model),
+          messages: [],
+        },
+        ...current,
+      ]);
+      if (selectedChatRef.current === selectedChatId) setSelectedChatId(targetId);
+    }
+    if (run.cancel) throw new Error(t("Генерация остановлена"));
+    if (resume)
+      setChats((current) =>
+        current.map((chat) =>
+          chat.id !== targetId
+            ? chat
+            : {
+                ...chat,
+                hasUnreadCompletion: false,
+                userQuestions: [
+                  ...(chat.userQuestions ?? []).filter((q) => q.requestId !== messageId),
+                  ...resume.questions,
+                ],
+                messages: chat.messages.map((message) =>
+                  message.id === messageId
+                    ? {
+                        ...message,
+                        error: undefined,
+                        errorDetails: undefined,
+                        model,
+                        run: { startedAt, elapsedMs, updatedAt: startedAt, status: "running", demo: false },
+                      }
+                    : message,
+                ),
+              },
+        ),
+      );
+    else
+      setChats((current) =>
+        current.map((chat) =>
+          chat.id !== targetId || chat.archived
+            ? chat
+            : {
+                ...chat,
+                hasUnreadCompletion: false,
+                title:
+                  chat.title === "Новый чат" || chat.title === t("Новый чат")
+                    ? titleFrom(text || attachments[0]?.name || t("Новый чат"))
+                    : chat.title,
+                messages: [
+                  ...chat.messages.map((message, index) =>
+                    revision && index >= chat.messages.findIndex((item) => item.id === revision.id)
+                      ? { ...message, supersededBy: userMessage.id }
+                      : message,
+                  ),
+                  userMessage,
+                  {
+                    id: messageId,
+                    checkpointId: projectRoots.length ? messageId : undefined,
+                    role: "assistant",
+                    model,
+                    text: "",
+                    activity: activity.map((event) => ({ ...event })),
+                    run: { startedAt, elapsedMs, updatedAt: startedAt, status: "running", demo: false },
+                  },
+                ],
+              },
+        ),
+      );
+    created = true;
+    if (!revision && !resume) {
+      setDraft((current) => (current === draft ? "" : current));
+      setFiles((current) => current.filter((file) => !files.includes(file)));
+      setPendingLinks((current) => current.filter((url) => !links.includes(url)));
+    }
+    const previous =
+      resume?.previous ??
+      (selectedChat
+        ? await loadHistoryRange(selectedChat, selectedChat.historyStart ?? 0, selectedChat.messages.length)
+        : []);
+    const storedSources = selectedChat
+      ? await loadTaskMemorySources(
+          selectedChat.id,
+          taskMemory?.intent && taskMemory.scopeVersion === 1 ? taskMemory.indexedThrough : -1,
+        )
+      : [];
+    const visibleSources: TaskSource[] = previous.flatMap((message, position) =>
+      message.role === "user" &&
+      !message.unloaded &&
+      message.id &&
+      (position > (taskMemory?.indexedThrough ?? -1) || !!message.supersededBy)
+        ? [
+            {
+              id: message.id,
+              position,
+              text: message.text,
+              createdAt: message.sentAt,
+              revisesMessageId: message.revisesMessageId,
+              supersededBy: message.supersededBy,
+            },
+          ]
+        : [],
+    );
+    const sourceMap = new Map(storedSources.map((source) => [source.id, source]));
+    for (const source of visibleSources) sourceMap.set(source.id, source);
+    sourceMap.set(userMessage.id!, {
+      id: userMessage.id!,
+      position: previous.length,
+      text: userMessage.text,
+      createdAt: userMessage.sentAt,
+      revisesMessageId: userMessage.revisesMessageId,
+    });
+    taskMemory = collectTaskMemory(taskMemory, [...sourceMap.values()], {
+      projectId: selectedProject?.id ?? null,
+      fullHistory: taskMemory?.scopeVersion !== 1,
+    });
+    taskMemory = { ...taskMemory, intent: rememberTaskAnswers(taskMemory.intent, resume?.questions ?? []) };
+    flush();
+    const repeatedAction = resume
+      ? completedRevisionActions([resume.message])
+      : revision
+        ? completedRevisionActions(previous)
+        : undefined;
+    let currentMessage = toInferenceMessages([userMessage]);
+
+    await usageListener.current;
+    const catalog = await invoke<ToolCatalog>("prepare_agent_tools", {
+      requestId: messageId,
+      roots: projectRoots,
+      mode: toolMode,
+      planning: planningTask,
+    });
+    if (!resume)
+      await readMessageLinks({
+        text,
+        urls: links,
+        contextLimit,
+        maxLinks: linkLimit,
+        requestId: messageId,
+        catalog,
+        canceled: () => run.cancel,
+        approve: (request) =>
+          requestToolApproval(request, messageId, selectedChat?.title ?? titleFrom(text)),
+        onActivity: (event) => {
+          const index = activity.findIndex((item) => item.id === event.id);
+          if (index < 0) activity.push(event);
+          else activity[index] = event;
+          flush();
+        },
+        onPages: (pages) => {
+          const savedPages: LinkedPage[] = links.map(
+            (url) =>
+              pages.find((page) => page.requestedUrl === url) ?? {
+                requestedUrl: url,
+                url,
+                title: new URL(url).hostname,
+                text: "",
+                status: "pending",
+                error: t("Ещё не прочитано."),
+              },
+          );
+          userMessage = { ...userMessage, webPages: savedPages };
+          setChats((current) =>
+            current.map((chat) =>
+              chat.id !== targetId
+                ? chat
+                : {
+                    ...chat,
+                    messages: chat.messages.map((message) =>
+                      message.id === userMessage.id ? { ...message, webPages: savedPages } : message,
+                    ),
+                  },
+            ),
+          );
+        },
+      });
+    currentMessage = toInferenceMessages([userMessage]);
+
+    if (run.cancel) throw new Error(t("Генерация остановлена"));
+
+    const stylePrompt = formatResponseStylePrompt(settings.responseStyle);
+    let obsidianVaultContext: {
+      name: string;
+      totalNotes: number;
+      notes: Array<{ relativePath: string; excerpt: string }>;
+    } | null = null;
+    if (settings.obsidianVaultPath && settings.obsidianMemoryEnabled !== false && text.trim()) {
+      try {
+        const budget =
+          limit <= 16000
+            ? { maxNotes: 3, maxChars: 2800 }
+            : limit > 64000
+              ? { maxNotes: 8, maxChars: 14000 }
+              : { maxNotes: 5, maxChars: 6500 };
+        const recalled = await invoke<{
+          vaultName: string;
+          totalNotes: number;
+          notes: Array<{ name: string; relativePath: string; excerpt: string; score: number }>;
+        }>("obsidian_recall_context", {
+          root: settings.obsidianVaultPath,
+          query: text,
+          maxNotes: budget.maxNotes,
+          maxChars: budget.maxChars,
+        });
+        obsidianVaultContext = {
+          name: recalled.vaultName,
+          totalNotes: recalled.totalNotes,
+          notes: recalled.notes,
+        };
+      } catch {
+        setNotice(t("Не удалось прочитать память Obsidian. Ответ будет без заметок Vault."));
+      }
+    }
+    let repoMapText = "";
+    let projectRulesText = "";
+    if (projectRoots.length > 0) {
+      try {
+        const mapBudget = limit <= 16000 ? 2200 : limit > 64000 ? 7500 : 4200;
+        const rulesBudget = limit <= 16000 ? 1800 : limit <= 32000 ? 3000 : limit <= 64000 ? 5000 : 8000;
+        const [mapped, rules] = await Promise.all([
+          invoke<{ mapText: string }>("project_repo_map", {
+            roots: projectRoots,
+            query: text,
+            maxChars: mapBudget,
+          }).catch(() => ({ mapText: "" })),
+          invoke<string>("project_rules", {
+            roots: projectRoots,
+            query: text,
+            maxChars: rulesBudget,
+          }).catch(() => ""),
+        ]);
+        repoMapText = mapped?.mapText ?? "";
+        projectRulesText = rules ?? "";
+      } catch {
+        // ignore repo map / project rules errors so chat always continues
+      }
+    }
+    const obsidianReference = buildObsidianReference(obsidianVaultContext);
+    const referenceMessages: InferenceMessage[] = obsidianReference ? [{ role: "user", content: obsidianReference }] : [];
+    const promptAccessModes: Record<Mode, { label: string; description: string }> = {
+      confirm: {
+        label: "Confirm all",
+        description: "Ask for approval before every action.",
+      },
+      auto: {
+        label: "Auto-approve project",
+        description: "Search, read, and edit project files without asking. Deletions, actions outside project folders, and commands require approval.",
+      },
+      full: {
+        label: "Full access",
+        description: "Freely edit and delete project files. Actions outside project folders and unconfined commands still require approval.",
+      },
+    };
+    const systemPrompt = buildSystemPrompt({
+      model,
+      dateInstruction: computerDateInstruction(),
+      accessModeLabel: promptAccessModes[toolMode].label,
+      accessModeDescription: promptAccessModes[toolMode].description,
+      planningTask,
+      planningSystemInstruction: planningTask
+        ? planningSystemInstruction(projectRoots, catalog.status)
+        : assistantInstruction,
+      planningModeInstruction: planningTask ? planningModeInstruction : undefined,
+      projectRoots,
+      restoredFiles: selectedChat?.restoredFiles ?? [],
+      toolStatus: catalog.status,
+      revision: !!revision,
+      sharedInstruction: sharedInstructionPrompt(
+        notificationChats.current,
+        targetId,
+        selectedProject?.id ?? null,
+      ),
+      obsidianVault: obsidianVaultContext,
+      repoMap: repoMapText || undefined,
+      projectRules: projectRulesText || undefined,
+      visualBlocksInstruction:
+        !planningTask && (userMessage.visual || wantsInlineVisuals(taskToolQuery(taskMemory?.intent, text)))
+          ? visualBlocksInstruction + (userMessage.visual ? "\nThe user enabled visualization mode. Use create_visual to produce the appropriate table, chart (including pie/donut), or infographic cards for this request. Do not merely explain how to create it." : "")
+          : undefined,
+      documentInstruction:
+        !planningTask && userMessage.document
+          ? "The user enabled document creation mode. Use the create_document tool to produce the requested PDF, DOCX, or PPTX file (default to DOCX if no format is specified). Do not merely write the document text in chat without calling create_document."
+          : undefined,
+      userPrompt: settings.prompt,
+      stylePrompt,
+    });
+
+    const recallQuery = taskRecallQuery(taskMemory.intent, text);
+    const recall = selectedChat
+      ? await recallContextSources(selectedChat.id, recallQuery, previous.length).catch(() => ({
+          fragments: [],
+          pendingMessages: previous.length,
+        }))
+      : { fragments: [], pendingMessages: 0 };
+    const replacedIds = new Set(
+      taskMemory.entries.filter((entry) => entry.supersededBy).map((entry) => entry.sourceMessageId),
+    );
+    recall.fragments = recall.fragments.filter(
+      (fragment) => !replacedIds.has(fragment.messageId) && !previous[fragment.position]?.supersededBy,
+    );
+    const toolTokens = (await countLocalText(model, JSON.stringify(catalog.tools))).tokens;
+    let preparedPrevious: Parameters<typeof compactMemory>[0]["previous"] = previous;
+    const assemble = async () => {
+      const sourceCharacters = Math.min(
+        24000,
+        Math.max(1600, contextInputBudget(limit, outputBudget(settings.effort), toolTokens)),
+      );
+      const prepared = prepareSourceMessages(
+        previous,
+        historyStart,
+        userMessage,
+        recallQuery,
+        sourceCharacters,
+      );
+      preparedPrevious = prepared.previous;
+      currentMessage = prepared.current;
+      return fitConversationContext({
+        model,
+        limit,
+        outputTokens: outputBudget(settings.effort),
+        toolTokens,
+        query: recallQuery,
+        systemPrompt,
+        summary,
+        previous: preparedPrevious,
+        historyStart,
+        current: currentMessage,
+        taskMemory,
+        fragments: recall.fragments,
+        pendingMessages: recall.pendingMessages,
+        referenceMessages,
+      });
+    };
+    const compact = async (interrupted?: { answer: string; reasoning: string }) => {
+      if (run.cancel) throw new Error(t("Генерация остановлена"));
+      if (++compactionAttempts > 3)
+        throw new Error(
+          t(
+            "Не удалось освободить достаточно места в контексте. Переписка сохранена. Увеличьте контекст или сократите запрос.",
+          ),
+        );
+      compactionContext = liveContext;
+      phase = "compacting";
+      if (reasoning) reasoningFinishedAt ??= Date.now();
+      const event: AgentEvent = {
+        id: crypto.randomUUID(),
+        kind: "compaction",
+        title: t("Сжатие контекста"),
+        startedAt: Date.now(),
+        status: "running",
+        detail: t("Сокращаем историю, чтобы продолжить работу…"),
+      };
+      activity.push(event);
+      flush();
+      const compactionTarget = resolveCompactionTarget({
+        chatModel: model,
+        chatLimit: limit,
+        modelContexts: settings.modelContexts,
+        apiConfig: settings.apiProvider,
+      });
+      if (compactionTarget.isCustom && compactionTarget.model.startsWith("api:")) {
+        const target = resolveApiTarget(compactionTarget.model);
+        if (target) {
+          const known = await invoke<number | null>("models_dev_context", { baseUrl: target.baseUrl, model: target.modelId }).catch(() => null);
+          if (known && known > 0) compactionTarget.limit = Math.min(compactionTarget.limit, known);
+        }
+      }
+      const version = await compactMemory({
+        requestId: messageId,
+        model,
+        compactionModel: compactionTarget.model,
+        compactionLimit: compactionTarget.limit,
+        allowDeterministicFallback: true,
+        referenceMessages,
+        limit,
+        maxPromptTokens: contextInputBudget(limit, outputBudget(settings.effort), toolTokens),
+        systemPrompt,
+        previous: preparedPrevious,
+        historyStart,
+        summary,
+        taskMemory,
+        currentSourceIds: [userMessage.id!],
+        current: currentMessage,
+        interrupted,
+        previousSourceMessageIds: [
+          ...new Set(memoryVersions.flatMap((version) => version.sourceMessageIds)),
+        ],
+        previousVersion: memoryVersions[memoryVersions.length - 1],
+        previousVersionId: memoryVersions[memoryVersions.length - 1]?.id,
+        canceled: () => run.cancel,
+        onProgress: (detail) => {
+          event.detail = detail;
+          flush();
+        },
+      }).catch((reason) => {
+        liveContext = compactionContext ?? liveContext;
+        compactionContext = undefined;
+        throw reason;
+      });
+      if (run.cancel) throw new Error(t("Генерация остановлена"));
+      summary = version.summary;
+      historyStart = version.historyStart;
+      taskMemory = rememberTaskSummary(taskMemory!, version.summary, version.sourceMessageIds, version.id);
+      memoryVersions = [...memoryVersions, version];
+      liveContext = version.retainedTokens;
+      compactionContext = undefined;
+      event.status = "completed";
+      event.finishedAt = Date.now();
+      event.detail =
+        t(version.usedFallback ? "Применено аварийное сжатие: детали могли быть потеряны. Цель и известные ограничения сохранены отдельно. Использовано около " : "История сокращена. Последние сообщения сохранены. Использовано около ") +
+        version.retainedTokens.toLocaleString(locale()) +
+        " / " +
+        limit.toLocaleString(locale()) +
+        t(" токенов. Продолжаю ответ.");
+      phase = "running";
+      stage = "thinking";
+      flush();
+    };
+    const initial = await assemble();
+    liveContext = initial.tokens;
+    if (initial.requiresCompaction || initial.tokens >= limit * CONTEXT_COMPACTION_THRESHOLD)
+      await compact();
+    let finalUpdate: Awaited<ReturnType<typeof streamLocalChat>> | undefined;
+    for (;;) {
+      if (run.cancel) throw new Error(t("Генерация остановлена"));
+      const answerPrefix = answer;
+      const reasoningPrefix = reasoning ? reasoning + "\n\n" : "";
+      const fitted = await assemble();
+      if (fitted.requiresCompaction) {
+        const beforeStart = historyStart;
+        const beforeTokens = fitted.tokens;
+        await compact();
+        const afterCompact = await assemble();
+        if (afterCompact.requiresCompaction && historyStart === beforeStart && afterCompact.tokens >= beforeTokens) {
+          throw new Error(
+            t(
+              "Не удалось освободить достаточно места в контексте. Переписка сохранена. Увеличьте контекст или сократите запрос.",
+            ),
+          );
+        }
+        continue;
+      }
+      const messages = fitted.messages;
+      const baseSystem = messages.find((item) => item.role === "system" && item.content.startsWith(systemPrompt));
+      const memorySuffix = baseSystem?.content.slice(systemPrompt.length) ?? "";
+      if (answerPrefix) {
+        messages.push(
+          { role: "assistant", content: answerPrefix },
+          {
+            role: "user",
+            content: resume
+              ? "Task resumed after interruption. Continue completing the original task taking into account the plan and actual tool results. Already written text is preserved; do not repeat it. Check any uncertain side effects with a permitted read first; do not blindly repeat commands or external actions with unknown outcomes."
+              : "Continue the interrupted response from where it stopped. The already written part is preserved verbatim. Do not repeat it. Return only the continuation.",
+          },
+        );
+      }
+      const toolBase = messages.length;
+      messages.push(...toolHistory);
+      const update = await runWithTools({
+        onModelRequest: async (requestMessages, requestTools) => {
+          try {
+            contextBreakdown = await measureContextBreakdown(model, messageId, requestMessages, requestTools, memorySuffix);
+            flush();
+          } catch { /* The request remains usable if counting is unavailable. */ }
+        },
+        obsidianVaultPath: settings.obsidianMemoryEnabled !== false ? settings.obsidianVaultPath : null,
+        obsidianAttachments: (userMessage.attachments ?? [])
+          .filter((att) => att.type.startsWith("image/") && att.dataUrl)
+          .map((att) => ({ name: att.name, dataUrl: att.dataUrl })),
+        taskIntent: () => taskMemory?.intent,
+        trackPlanProgress: taskMemory?.intent?.turn?.mode === "work",
+        executionPlanIds: () => taskMemory?.intent?.task?.planIds ?? [],
+        query: text,
+        taskQuery: taskToolQuery(taskMemory?.intent, text),
+        taskContext: () => activeTaskPrompt(taskMemory?.intent),
+        questions,
+        planning: planningTask,
+        reportedSkillContexts,
+        selectedSkills: skillInstructions.map((skill) => ({
+          ...skill,
+          name: t(skillCatalog.find((item) => item.id === skill.id)?.name ?? skill.id),
+        })),
+        restoredTools: resume?.message.runCheckpoint?.enabledTools,
+        onCheckpoint: async (checkpoint) => {
+          runCheckpoint = checkpoint;
+          flushSync(() => flush());
+          await flushHistory();
+        },
+        executionPlans: () => executionPlans,
+        onPlan: planningTask
+          ? undefined
+          : (args) => {
+              if (
+                args.operation === "create" &&
+                !args.planId &&
+                taskMemory?.intent?.task?.planIds.some((id) =>
+                  executionPlans.some((plan) => plan.id === id),
+                )
+              )
+                throw Error(
+                  "This task already has a plan. Use operation:update with the existing planId.",
+                );
+              const updated = applyExecutionPlan(executionPlans, args, messageId, text);
+              executionPlans = updated.plans;
+              if (taskMemory)
+                taskMemory = {
+                  ...taskMemory,
+                  intent: rememberTaskPlan(taskMemory.intent, updated.plan.id),
+                };
+              setChats((current) =>
+                current.map((chat) => (chat.id === targetId ? { ...chat, executionPlans } : chat)),
+              );
+              return {
+                created: updated.created,
+                planId: updated.plan.id,
+                title: updated.plan.title,
+                steps: updated.plan.steps,
+                closed: !!updated.plan.completedAt,
+                completedAt: updated.plan.completedAt,
+                executed: true,
+                verification: { status: "verified" },
+              };
+            },
+        noteFiles: userMessage.attachments,
+        noteSource: {
+          sourceChatId: targetId,
+          sourceChatTitle: selectedChat?.title ?? titleFrom(text),
+          sourceMessageId: messageId,
+        },
+        profile: model,
+        hasSources: !!(userMessage.attachments?.length || userMessage.webPages?.length),
+        guard: loopGuard,
+        repeatedAction,
+        requestId: messageId,
+        model,
+        messages,
+        limit,
+        budget: outputBudget(settings.effort),
+        effort: settings.effort,
+        catalog,
+        visualRequested: userMessage.visual,
+        documentRequested: userMessage.document,
+        canceled: () => run.cancel,
+        approve: (request) =>
+          requestToolApproval(request, messageId, selectedChat?.title ?? titleFrom(text)),
+        onHistory: () => {
+          toolHistory.splice(0, toolHistory.length, ...messages.slice(toolBase));
+          flush();
+        },
+        onActivity: (event) => {
+          if (taskMemory)
+            taskMemory = { ...taskMemory, intent: rememberTaskResult(taskMemory.intent, event, messageId) };
+          mergeAgentActivity(activity, event);
+          flush();
+        },
+        onUpdate: (chunk) => {
+          if (run.cancel) return;
+          const now = Date.now();
+          if (chunk.effectiveContext) effectiveContext = chunk.effectiveContext;
+          stage = chunk.stage;
+          if (chunk.contextTokens && phase !== "compacting")
+            liveContext = Math.max(liveContext, chunk.contextTokens);
+          if (chunk.resetContent) {
+            answer = answerPrefix;
+            if (reasoningEvent) {
+              reasoningEvent.status = "completed";
+              reasoningEvent.finishedAt = now;
+              reasoningEvent = undefined;
+            }
+          }
+          if (stage === "answer" && reasoning) reasoningFinishedAt ??= now;
+          if (chunk.thinking) {
+            reasoningStartedAt ??= now;
+            reasoning += chunk.thinking;
+            if (!reasoningEvent) {
+              reasoningEvent = {
+                id: crypto.randomUUID(),
+                kind: "reasoning",
+                title: t("Рассуждение"),
+                detail: "",
+                startedAt: now,
+                status: "running",
+              };
+              activity.push(reasoningEvent);
+            }
+            reasoningEvent.detail = (reasoningEvent.detail ?? "") + chunk.thinking;
+          }
+          if (chunk.content) {
+            if (reasoning) reasoningFinishedAt ??= now;
+            answer += chunk.content;
+          }
+          if (chunk.done && reasoning) {
+            reasoningFinishedAt ??= now;
+            if (reasoningEvent) {
+              reasoningEvent.status = "completed";
+              reasoningEvent.finishedAt = now;
+            }
+          }
+          if (!pendingFlush) pendingFlush = window.setTimeout(flush, 60);
+        },
+      });
+      toolHistory.splice(0, toolHistory.length, ...messages.slice(toolBase));
+      if (run.cancel) throw new Error(t("Генерация остановлена"));
+      answer = answerPrefix + update.content;
+      reasoning = reasoningPrefix + update.thinking;
+      liveContext = Math.max(liveContext, update.contextTokens);
+      stage = update.stage;
+      flush();
+      if (update.doneReason !== "context_limit") {
+        finalUpdate = update;
+        break;
+      }
+      await compact({
+        answer,
+        reasoning:
+          reasoning +
+          (toolHistory.length
+            ? t("\n\nРеальные вызовы и результаты инструментов:\n") + JSON.stringify(toolHistory)
+            : ""),
+      });
+      toolHistory.length = 0;
+      flush();
+    }
+    if (!finalUpdate?.done)
+      throw new Error(
+        t(
+          "Не удалось продолжить ответ после трёх сжатий. Написанный текст и исходная переписка сохранены.",
+        ),
+      );
+    if (!answer.trim()) throw new Error(t("Помощник не завершил ответ"));
+    if (reasoning) {
+      reasoningStartedAt ??= startedAt;
+      reasoningFinishedAt ??= Date.now();
+    }
+    let completedPlan: PlanArtifact | undefined;
+    if (planningTask && finalUpdate?.doneReason !== "length") {
+      if (run.cancel) throw new Error(t("Генерация остановлена"));
+      const title = answer.match(/^#\s+(.+)$/m)?.[1]?.trim() || t("План");
+      const planEvent: AgentEvent = {
+        id: crypto.randomUUID(),
+        kind: "tool",
+        toolName: "save_plan_artifact",
+        title: t("Создание плана"),
+        status: "running",
+        startedAt: Date.now(),
+      };
+      activity.push(planEvent);
+      flush();
+      try {
+        completedPlan = await invoke<PlanArtifact>("save_plan_artifact", {
+          id: messageId,
+          content: answer,
+          name: title,
+        });
+        planEvent.status = "completed";
+      } catch (reason) {
+        planEvent.status = "failed";
+        throw reason;
+      } finally {
+        planEvent.finishedAt = Date.now();
+        flush();
+      }
+    }
+    if (taskMemory?.intent && finalUpdate?.doneReason !== "length") {
+      taskMemory = {
+        ...taskMemory,
+        intent: completeActiveTask(taskMemory.intent, executionPlans, false),
+      };
+    }
+    phase = "completed";
+    flush();
+    const finishedAt = Date.now();
+    setChats((current) =>
+      current.map((chat) =>
+        chat.id !== targetId || chat.archived
+          ? chat
+          : {
+              ...chat,
+              hasUnreadCompletion:
+                visibleChatRef.current !== targetId &&
+                finalUpdate!.doneReason !== "length" &&
+                !!answer.trim(),
+              contextUsed: Math.min(limit, finalUpdate!.promptTokens + finalUpdate!.outputTokens),
+              contextEstimated: false,
+              messages: chat.messages.map((message) =>
+                message.id !== messageId
+                  ? message
+                  : {
+                      ...message,
+                      plan: completedPlan,
+                      sentAt: finishedAt,
+                      error:
+                        finalUpdate!.doneReason === "length"
+                          ? t(
+                              "Ответ достиг лимита длины. Увеличьте глубину ответа или попросите продолжить.",
+                            )
+                          : !answer.trim()
+                            ? t("Не удалось получить ответ. Попробуйте ещё раз.")
+                            : undefined,
+                      run: {
+                        startedAt,
+                        elapsedMs,
+                        updatedAt: finishedAt,
+                        finishedAt,
+                        status: "completed",
+                        demo: false,
+                      },
+                    },
+              ),
+            },
+      ),
+    );
+    announceChatFinished(
+      targetId,
+      answer,
+      false,
+      finalUpdate!.doneReason !== "length",
+      selectedChat?.title ?? titleFrom(text),
+    );
+  } catch (error) {
+    if (created) {
+      phase = "interrupted";
+      if (reasoning) reasoningFinishedAt ??= Date.now();
+      activity.forEach((item) => {
+        if (item.status === "running") {
+          item.status = "interrupted";
+          item.finishedAt = Date.now();
+          item.detail = (item.detail ?? "") + t("\n\nРабота остановлена. Переписка сохранена.");
+        }
+      });
+      flush();
+      const finishedAt = Date.now();
+      setChats((current) =>
+        current.map((chat) =>
+          chat.id !== targetId
+            ? chat
+            : {
+                ...chat,
+                hasUnreadCompletion: false,
+                messages: chat.messages.map((message) =>
+                  message.id !== messageId
+                    ? message
+                    : {
+                        ...message,
+                        error: run.cancel ? t("Генерация остановлена") : String(error),
+                        errorDetails: error instanceof LocalInferenceError ? error.details : undefined,
+                        run: {
+                          startedAt,
+                          elapsedMs,
+                          updatedAt: finishedAt,
+                          finishedAt,
+                          status: "interrupted",
+                          demo: false,
+                        },
+                      },
+                ),
+              },
+        ),
+      );
+      if (!run.cancel)
+        announceChatFinished(targetId, String(error), true, true, selectedChat?.title ?? titleFrom(text));
+    } else {
+      setNotice(String(error));
+    }
+  } finally {
+    executionPlans = pauseExecutionPlans(executionPlans, messageId);
+    if (executionPlans.length)
+      setChats((current) =>
+        current.map((chat) => (chat.id === targetId ? { ...chat, executionPlans } : chat)),
+      );
+    questions.cancel(true);
+    questionSessions.current.delete(messageId);
+    resolveToolApproval(false, messageId);
+    void invoke("finish_agent_tools", { requestId: messageId }).catch(() => {});
+    if (pendingFlush) clearTimeout(pendingFlush);
+    sending.current.delete(sendKey);
+    if (modelRegistered) {
+      try {
+        await invoke("finish_model_task", { requestId: messageId });
+      } catch (reason) {
+        setNotice(String(reason));
+      }
+    }
+    if (activeInference.current.get(targetId)?.requestId === messageId)
+      activeInference.current.delete(targetId);
+    finishRun();
+  }
+}

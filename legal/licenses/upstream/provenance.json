@@ -1,0 +1,45 @@
+[
+  {
+    "file": "node-LICENSE",
+    "url": "https://raw.githubusercontent.com/nodejs/node/v24.13.1/LICENSE",
+    "retrievedAt": "2026-10-03T03:57:56.297Z"
+  },
+  {
+    "file": "ripgrep-LICENSE-MIT",
+    "url": "https://raw.githubusercontent.com/BurntSushi/ripgrep/15.2.0/LICENSE-MIT",
+    "retrievedAt": "2026-10-03T03:57:56.580Z"
+  },
+  {
+    "file": "Qwen3.5-4B-LICENSE",
+    "url": "https://huggingface.co/Qwen/Qwen3.5-4B/raw/main/LICENSE",
+    "retrievedAt": "2026-10-03T03:57:57.208Z"
+  },
+  {
+    "file": "filesystem-LICENSE",
+    "url": "https://github.com/modelcontextprotocol/servers/blob/main/LICENSE",
+    "note": "Existing notice retained; exact installed package commit correspondence still needs verification"
+  },
+  {
+    "file": "Qwen3.5-9B-LICENSE",
+    "url": "https://huggingface.co/Qwen/Qwen3.5-9B/raw/main/LICENSE",
+    "retrievedAt": "2026-10-03T04:10:31.506Z"
+  },
+  {
+    "file": "PCRE2-10.45-LICENCE.md",
+    "url": "https://raw.githubusercontent.com/PCRE2Project/pcre2/pcre2-10.45/LICENCE.md",
+    "note": "Version reported by official ripgrep 15.2.0 Windows binary",
+    "retrievedAt": "2026-10-07T08:09:16.035Z"
+  },
+  {
+    "file": "PCRE2-10.48-LICENCE.md",
+    "url": "https://raw.githubusercontent.com/PCRE2Project/pcre2/pcre2-10.48/LICENCE.md",
+    "note": "Historical evidence for replaced Codex binary; not the current ripgrep dependency",
+    "retrievedAt": "2026-10-07T08:09:16.035Z"
+  },
+  {
+    "file": "MIT-standard.txt",
+    "url": "https://raw.githubusercontent.com/spdx/license-list-data/main/text/MIT.txt",
+    "note": "Standard template; not upstream attribution",
+    "retrievedAt": "2026-10-07T08:09:16.035Z"
+  }
+]

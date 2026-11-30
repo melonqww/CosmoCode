@@ -1,0 +1,195 @@
+[
+  {
+    "id": "@modelcontextprotocol/server-filesystem@2026.8.31",
+    "file": "@modelcontextprotocol_server-filesystem@2026.8.31_LICENSE",
+    "url": "https://raw.githubusercontent.com/modelcontextprotocol/servers/a40bc270fb5ece62673f8a1196f57116d885c5eb/LICENSE",
+    "retrievedAt": "2026-10-03T03:59:03.310Z"
+  },
+  {
+    "id": "@napi-rs/canvas@1.0.10",
+    "file": "@napi-rs_canvas@1.0.10_LICENSE",
+    "url": "https://raw.githubusercontent.com/Brooooooklyn/canvas/7d19abed029287e7c26b14eaa6e67d560a37d853/LICENSE",
+    "retrievedAt": "2026-10-03T03:59:03.973Z"
+  },
+  {
+    "id": "@nodable/entities@3.1.0",
+    "file": "@nodable_entities@3.1.0_LICENSE",
+    "url": "https://raw.githubusercontent.com/nodable/val-parsers/ac48e7ea591da372be023a481875c747535812b3/LICENSE",
+    "retrievedAt": "2026-10-03T03:59:04.542Z"
+  },
+  {
+    "id": "hash.js@1.1.7",
+    "file": "hash.js@1.1.7_README-license.md",
+    "url": "installed package README.md",
+    "retrievedAt": "2026-10-03T03:59:07.975Z"
+  },
+  {
+    "id": "isarray@1.0.0",
+    "file": "isarray@1.0.0_README-license.md",
+    "url": "installed package README.md",
+    "retrievedAt": "2026-10-03T03:59:07.975Z"
+  },
+  {
+    "id": "@napi-rs/canvas-win32-x64-msvc@1.0.10",
+    "file": "@napi-rs_canvas@1.0.10_LICENSE",
+    "url": "https://raw.githubusercontent.com/Brooooooklyn/canvas/7d19abed029287e7c26b14eaa6e67d560a37d853/LICENSE",
+    "retrievedAt": "2026-10-03T03:59:03.973Z",
+    "note": "Wrapper license; native binary provenance and component notices are recorded in legal/canvas/inventory.json and verified by tools/canvas-notices.mjs"
+  },
+  {
+    "id": "rust:alloc-stdlib@0.3.0",
+    "file": "rust_alloc-stdlib@0.3.0_LICENSE",
+    "url": "https://raw.githubusercontent.com/dropbox/rust-alloc-no-stdlib/0a81fd6928ea3b33c8cd484aa4575d50ffb98012/LICENSE",
+    "retrievedAt": "2026-10-03T03:59:08.234Z"
+  },
+  {
+    "id": "rust:defmt-parser@1.0.0",
+    "file": "rust_defmt-parser@1.0.0_LICENSE-MIT",
+    "url": "https://raw.githubusercontent.com/knurling-rs/defmt/4a8cdb44891ed57b8ff5a023b6bec7137c48708f/LICENSE-MIT",
+    "retrievedAt": "2026-10-03T03:59:12.320Z"
+  },
+  {
+    "id": "rust:defmt-parser@1.0.0",
+    "file": "rust_defmt-parser@1.0.0_LICENSE-APACHE",
+    "url": "https://raw.githubusercontent.com/knurling-rs/defmt/4a8cdb44891ed57b8ff5a023b6bec7137c48708f/LICENSE-APACHE",
+    "retrievedAt": "2026-10-03T03:59:12.630Z"
+  },
+  {
+    "id": "rust:tauri-plugin@2.7.0",
+    "file": "rust_tauri-plugin@2.7.0_LICENSE-MIT",
+    "url": "https://raw.githubusercontent.com/tauri-apps/tauri/447fa9f3f993fe77724189e355078b38ce20baea/LICENSE-MIT",
+    "retrievedAt": "2026-10-03T03:59:19.761Z"
+  },
+  {
+    "id": "rust:webview2-com@0.39.1",
+    "file": "rust_webview2-com@0.39.1_LICENSE",
+    "url": "https://raw.githubusercontent.com/wravery/webview2-rs/edc2caf886175ccaebe86078c9cfe1ae2a187328/LICENSE",
+    "retrievedAt": "2026-10-03T03:59:22.769Z"
+  },
+  {
+    "id": "rust:webview2-com-macros@0.8.1",
+    "file": "rust_webview2-com-macros@0.8.1_LICENSE",
+    "url": "https://raw.githubusercontent.com/wravery/webview2-rs/dffa41a8a46d3f5565eefbff2de57d38d399f158/LICENSE",
+    "retrievedAt": "2026-10-03T03:59:26.287Z"
+  },
+  {
+    "id": "rust:webview2-com-sys@0.39.1",
+    "file": "rust_webview2-com-sys@0.39.1_LICENSE",
+    "url": "https://raw.githubusercontent.com/wravery/webview2-rs/edc2caf886175ccaebe86078c9cfe1ae2a187328/LICENSE",
+    "retrievedAt": "2026-10-03T03:59:29.890Z"
+  },
+  {
+    "id": "rust:tauri-plugin@2.7.1",
+    "file": "rust_tauri-plugin@2.7.1_LICENSE-MIT",
+    "url": "https://raw.githubusercontent.com/tauri-apps/tauri/30da1fd6e17de6107ecc850c95dfb16b5729f2dd/LICENSE-MIT",
+    "retrievedAt": "2026-10-07T07:54:54.777Z"
+  },
+  {
+    "id": "rust:selectors@0.38.0",
+    "file": "rust_selectors@0.38.0_LICENSE-MPL-2.0",
+    "url": "https://raw.githubusercontent.com/spdx/license-list-data/main/text/MPL-2.0.txt",
+    "note": "Standard MPL-2.0 text. License applicability verified from selectors/lib.rs in upstream commit 572ecba2d1600e7c3d490586692a209faf703baa and installed crate metadata; corresponding sources are in legal/sources/selectors-0.38.0.",
+    "retrievedAt": "2026-10-07T07:54:55.282Z"
+  },
+  {
+    "id": "@foliojs-fork/fontkit@1.9.2",
+    "file": "@foliojs-fork_fontkit@1.9.2_LICENSE-EVIDENCE.md",
+    "url": "https://github.com/foliojs-fork/fontkit/tree/1586124d6b82615d675336278fbd840734ea5f04",
+    "note": "Partial evidence; original copyright notice remains unresolved.",
+    "retrievedAt": "2026-10-07T08:06:39.048Z"
+  },
+  {
+    "id": "dfa@1.2.0",
+    "file": "dfa@1.2.0_LICENSE-EVIDENCE.md",
+    "url": "https://github.com/foliojs/dfa/tree/3f5e603e5082caedabefefdf53e8a6ca3111e966",
+    "note": "Partial evidence; original copyright notice remains unresolved.",
+    "retrievedAt": "2026-10-07T08:06:39.049Z"
+  },
+  {
+    "id": "brotli@1.3.3",
+    "file": "brotli@1.3.3_LICENSE-EVIDENCE.md",
+    "url": "https://github.com/foliojs/brotli.js/tree/e36051345f6d27a56e5f39ea70d2f789b8574046",
+    "note": "Partial evidence; original copyright notice remains unresolved.",
+    "retrievedAt": "2026-10-07T08:06:39.050Z"
+  },
+  {
+    "id": "brotli@1.3.3",
+    "file": "brotli-1.3.3-APACHE-2.0.txt",
+    "url": "https://www.apache.org/licenses/LICENSE-2.0.txt",
+    "retrievedAt": "2026-10-07T08:06:39.132Z"
+  },
+  {
+    "id": "brotli@1.3.3",
+    "file": "brotli-1.3.3-decoder-NOTICE.md",
+    "url": "installed brotli/dec source headers",
+    "retrievedAt": "2026-10-07T08:06:39.132Z"
+  },
+  {
+    "id": "@foliojs-fork/fontkit@1.9.2",
+    "file": "HarfBuzz-1.0.0-COPYING",
+    "url": "https://github.com/harfbuzz/harfbuzz/tree/1.0.0",
+    "note": "Historic source notices retained conservatively. Exact revisions of code ported into fontkit have not been established.",
+    "retrievedAt": "2026-10-07T08:09:16.032Z"
+  },
+  {
+    "id": "@foliojs-fork/fontkit@1.9.2",
+    "file": "HarfBuzz-1.0.0-layout-gpos-table-header.txt",
+    "url": "https://github.com/harfbuzz/harfbuzz/tree/1.0.0",
+    "note": "Historic source notices retained conservatively. Exact revisions of code ported into fontkit have not been established.",
+    "retrievedAt": "2026-10-07T08:09:16.033Z"
+  },
+  {
+    "id": "@foliojs-fork/fontkit@1.9.2",
+    "file": "HarfBuzz-1.0.0-layout-gsub-table-header.txt",
+    "url": "https://github.com/harfbuzz/harfbuzz/tree/1.0.0",
+    "note": "Historic source notices retained conservatively. Exact revisions of code ported into fontkit have not been established.",
+    "retrievedAt": "2026-10-07T08:09:16.033Z"
+  },
+  {
+    "id": "@foliojs-fork/fontkit@1.9.2",
+    "file": "HarfBuzz-1.0.0-fallback-header.txt",
+    "url": "https://github.com/harfbuzz/harfbuzz/tree/1.0.0",
+    "note": "Historic source notices retained conservatively. Exact revisions of code ported into fontkit have not been established.",
+    "retrievedAt": "2026-10-07T08:09:16.034Z"
+  },
+  {
+    "id": "@foliojs-fork/fontkit@1.9.2",
+    "file": "HarfBuzz-1.0.0-complex-arabic-header.txt",
+    "url": "https://github.com/harfbuzz/harfbuzz/tree/1.0.0",
+    "note": "Historic source notices retained conservatively. Exact revisions of code ported into fontkit have not been established.",
+    "retrievedAt": "2026-10-07T08:09:16.034Z"
+  },
+  {
+    "id": "@foliojs-fork/fontkit@1.9.2",
+    "file": "HarfBuzz-1.0.0-complex-indic-header.txt",
+    "url": "https://github.com/harfbuzz/harfbuzz/tree/1.0.0",
+    "note": "Historic source notices retained conservatively. Exact revisions of code ported into fontkit have not been established.",
+    "retrievedAt": "2026-10-07T08:09:16.034Z"
+  },
+  {
+    "id": "remark-math@6.0.0",
+    "file": "remark-math@6.0.0_LICENSE",
+    "url": "https://raw.githubusercontent.com/remarkjs/remark-math/d5d0660b150810a535bbb07eac6cc96a4510aa24/license",
+    "retrievedAt": "2026-10-12T15:32:54.874Z"
+  },
+  {
+    "id": "rehype-katex@7.0.1",
+    "file": "rehype-katex@7.0.1_LICENSE",
+    "url": "https://raw.githubusercontent.com/remarkjs/remark-math/88a9497e1ede93b958237c85edbf5651faeca7af/license",
+    "retrievedAt": "2026-10-12T15:32:55.575Z"
+  },
+  {
+    "id": "katex@0.16.47",
+    "file": "katex@0.16.47_mhchem_NOTICE",
+    "url": "installed katex@0.16.47 dist/contrib/mhchem.mjs notice",
+    "retrievedAt": "2026-10-13T06:39:32.135Z",
+    "note": "mhchem adaptation MIT; preserve MathJax/mhchem Apache-2.0 copyright and license notice."
+  },
+  {
+    "id": "katex@0.16.47",
+    "file": "katex@0.16.47_mhchem_LICENSE-APACHE",
+    "url": "https://www.apache.org/licenses/LICENSE-2.0.txt",
+    "retrievedAt": "2026-10-13T06:39:32.136Z",
+    "note": "mhchem adaptation MIT; preserve MathJax/mhchem Apache-2.0 copyright and license notice."
+  }
+]

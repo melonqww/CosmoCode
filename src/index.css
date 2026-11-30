@@ -1,0 +1,81 @@
+:root, :root[data-theme="dark"] {
+  color-scheme: dark;
+  --main: #171717;
+  --side: #1c1c1c;
+  --raised: #222;
+  --menu: #242424;
+  --input: #202020;
+  --composer: #242424;
+  --composer-line: #383838;
+  --user-bubble: #292929;
+  --select: #292929;
+  --hover: #303030;
+  --line: #303030;
+  --line-strong: #4a4a4a;
+  --text: #f2f2f2;
+  --subtle: #d0d0d0;
+  --muted: #969696;
+  --scroll: #4a4a4a;
+  --skill-command-default: #8ab5ee;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --main: #fafafa;
+  --side: #f2f2f2;
+  --raised: #fff;
+  --menu: #fff;
+  --input: #f7f7f7;
+  --composer: #fff;
+  --composer-line: #dedede;
+  --user-bubble: #ededed;
+  --select: #e8e8e8;
+  --hover: #e7e7e7;
+  --line: #e0e0e0;
+  --line-strong: #c3c3c3;
+  --text: #202020;
+  --subtle: #505050;
+  --muted: #777;
+  --scroll: #c5c5c5;
+  --skill-command-default: #245fa5;
+}
+:root[data-theme="system"] { color-scheme: dark; }
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] {
+    color-scheme: light;
+    --main: #fafafa;
+    --side: #f2f2f2;
+    --raised: #fff;
+    --menu: #fff;
+    --input: #f7f7f7;
+    --composer: #fff;
+    --composer-line: #dedede;
+    --user-bubble: #ededed;
+    --select: #e8e8e8;
+    --hover: #e7e7e7;
+    --line: #e0e0e0;
+    --line-strong: #c3c3c3;
+    --text: #202020;
+    --subtle: #505050;
+    --muted: #777;
+    --scroll: #c5c5c5;
+    --skill-command-default: #245fa5;
+  }
+}
+* { box-sizing: border-box; }
+html, body, #root { width: 100%; height: 100%; margin: 0; }
+body { min-width: 680px; min-height: 520px; overflow: hidden; }
+button, input, textarea, select { font: inherit; }
+/* Controls keep their normal appearance when focused or pressed. */
+:focus, :focus-visible, :focus-within { outline: none !important; }
+:is(button, input, textarea, select, [tabindex]):focus { box-shadow: none !important; }
+input, select, progress { accent-color: var(--subtle); }
+* { scrollbar-width: thin; scrollbar-color: var(--scroll) transparent; }
+*::-webkit-scrollbar { width: 5px; height: 5px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { border-radius: 9px; background: var(--scroll); }
+*::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+*::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+*::-webkit-scrollbar-corner { background: transparent; }

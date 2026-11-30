@@ -1,0 +1,8 @@
+{
+  "version": "15.2.0",
+  "commit": "e89fff89ac9af12e8d4ce9d5fd07beb408ca730f",
+  "archiveUrl": "https://codeload.github.com/BurntSushi/ripgrep/zip/e89fff89ac9af12e8d4ce9d5fd07beb408ca730f",
+  "archiveSha256": "06e4bd08aab082ccff730f7e2893e12c9cb921bb75d6f4f646b101e0ea2c2b89",
+  "features": "default; PCRE2 disabled",
+  "retrievedAt": "2026-10-07T08:16:33.146Z"
+}

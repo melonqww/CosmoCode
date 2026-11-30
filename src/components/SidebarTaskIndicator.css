@@ -1,0 +1,19 @@
+.sidebar-task-status{position:absolute;right:9px;top:50%;display:grid;place-items:center;width:18px;height:18px;transform:translate(0,-50%);pointer-events:none;transition:transform .2s ease}
+.sidebar-task-spinner{width:13px;height:13px;border:1.5px solid var(--muted);border-top-color:transparent;border-radius:50%;animation:sidebar-task-spin .85s linear infinite}
+.sidebar-task-complete{width:7px;height:7px;border-radius:50%;background:#65c887;box-shadow:0 0 7px #65c88788}
+.chat-row-wrap .chat-row-actions{position:absolute;right:0;pointer-events:none}
+.chat-row-wrap:hover .chat-row-actions,.chat-row-wrap:focus-within .chat-row-actions{pointer-events:auto}
+.chat-row-wrap .chat-row{padding-right:64px;transition:padding-right .2s ease}
+.chat-row-wrap.has-task-state .chat-row{padding-right:34px}
+.chat-row-wrap.has-task-state:hover .chat-row,.chat-row-wrap.has-task-state:focus-within .chat-row{padding-right:87px}
+.chat-row-wrap:hover>.sidebar-task-status,.chat-row-wrap:focus-within>.sidebar-task-status{transform:translate(-54px,-50%)}
+.project-row.has-task-state{position:relative}
+.project-row.has-task-state .project-select{padding-right:34px;transition:padding-right .2s ease}
+.project-row.has-task-state .project-row-actions{position:absolute;right:0;opacity:0;pointer-events:none;transition:opacity .15s ease}
+.project-row.has-task-state:hover .project-row-actions,.project-row.has-task-state:focus-within .project-row-actions,.project-row.has-task-state.task-actions-open .project-row-actions{opacity:1;pointer-events:auto}
+.project-row.has-task-state:hover .project-select,.project-row.has-task-state:focus-within .project-select,.project-row.has-task-state.task-actions-open .project-select{padding-right:94px}
+.project-row.has-task-state:hover>.sidebar-task-status,.project-row.has-task-state:focus-within>.sidebar-task-status,.project-row.has-task-state.task-actions-open>.sidebar-task-status{transform:translate(-60px,-50%)}
+@keyframes sidebar-task-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.sidebar-task-status,.chat-row-wrap .chat-row,.project-row.has-task-state .project-select,.project-row.has-task-state .project-row-actions{transition:none}.sidebar-task-spinner{animation:none}}
+
+.sidebar-task-waiting{display:grid;place-items:center;width:14px;height:14px;border:1px solid var(--accent-secondary,#8ab5ee);border-radius:50%;color:var(--accent-secondary,#8ab5ee);font-size:10px;font-weight:600}

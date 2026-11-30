@@ -1,0 +1,354 @@
+{
+  "skills": [
+    {
+      "id": "writing-plans",
+      "name": "Планы реализации",
+      "description": "Пошаговый план работы по требованиям задачи.",
+      "details": "Оригинальный навык Writing Plans: планирование изменений с конкретными файлами, интерфейсами и проверяемыми результатами.",
+      "capabilities": [
+        "Разбиение работы на задачи",
+        "Описание файлов и интерфейсов",
+        "Шаги реализации и проверки"
+      ],
+      "author": "Jesse Vincent (obra)",
+      "license": "MIT",
+      "repository": "obra/superpowers",
+      "revision": "bb92a77741419a4ab5f06e711a283343f1ada0c3",
+      "folder": "skills/writing-plans",
+      "licenseSource": "LICENSE",
+      "keywords": "план реализация задача шаги требования writing plans implementation specification",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "source": "skills/writing-plans/SKILL.md",
+          "bytes": 10335,
+          "sha256": "a6c67c1900064347c2a329990dd3c555657c51c3ec53b259a08aa01a2c26139a"
+        },
+        {
+          "path": "LICENSE",
+          "source": "LICENSE",
+          "bytes": 1070,
+          "sha256": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400"
+        }
+      ],
+      "retiredReason": "Требует отсутствующие скиллы выполнения планов Superpowers."
+    },
+    {
+      "id": "brainstorming",
+      "name": "Проработка идей",
+      "description": "Уточнение задачи и сравнение вариантов перед началом работы.",
+      "details": "Помогает обсудить идею, определить ожидания и ограничения и согласовать направление. Дополнительные файлы визуального обсуждения сохранены; их сервер не запускается при установке.",
+      "capabilities": [
+        "Уточнение целей и требований",
+        "Сравнение вариантов решения",
+        "Подготовка согласованного решения"
+      ],
+      "author": "Jesse Vincent (obra)",
+      "license": "MIT",
+      "repository": "obra/superpowers",
+      "revision": "bb92a77741419a4ab5f06e711a283343f1ada0c3",
+      "folder": "skills/brainstorming",
+      "licenseSource": "LICENSE",
+      "keywords": "идеи обсуждение требования планирование brainstorm design requirements",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "source": "skills/brainstorming/SKILL.md",
+          "bytes": 10073,
+          "sha256": "6ee10d1481b8a2580d5336ff66c5c08acc9d4b251b13bbc3bfd31be99c261d43"
+        },
+        {
+          "path": "builder-check-prompt.md",
+          "source": "skills/brainstorming/builder-check-prompt.md",
+          "bytes": 881,
+          "sha256": "36d51a4723d6f0a3ce5811a0ea3b3a8424f07533947e1355f5d8cb8cce40c55e"
+        },
+        {
+          "path": "scripts/frame-template.html",
+          "source": "skills/brainstorming/scripts/frame-template.html",
+          "bytes": 8094,
+          "sha256": "6a8a4e58bd6a44b904e2e3c57de774481d909204597e1498de53f1b2fecc4c4e"
+        },
+        {
+          "path": "scripts/helper.js",
+          "source": "skills/brainstorming/scripts/helper.js",
+          "bytes": 5615,
+          "sha256": "43c6d69954a46ec34a2a262bcc62a9a7e83e839c739f199cb72646d397c686e3"
+        },
+        {
+          "path": "scripts/server.cjs",
+          "source": "skills/brainstorming/scripts/server.cjs",
+          "bytes": 25699,
+          "sha256": "763abf96510e0b892a1141397b31aa82ef900cf87ed34dde94bc8782baf4a7ca"
+        },
+        {
+          "path": "scripts/start-server.sh",
+          "source": "skills/brainstorming/scripts/start-server.sh",
+          "bytes": 6908,
+          "sha256": "a4e5ae84275bcaacd2f84345afeabe59cf7b00ba080e123da7cc1fb226f12847"
+        },
+        {
+          "path": "scripts/stop-server.sh",
+          "source": "skills/brainstorming/scripts/stop-server.sh",
+          "bytes": 3263,
+          "sha256": "0b5ccbbd57f62d3ed88993f7940b5ee0e5c0fc9b21c550c623da4f6292e47daf"
+        },
+        {
+          "path": "visual-companion.md",
+          "source": "skills/brainstorming/visual-companion.md",
+          "bytes": 13413,
+          "sha256": "6ffcb038b53254bd31debaa15e12dcd4ff24bd63d690e0b644ac6396701cf2e2"
+        },
+        {
+          "path": "LICENSE",
+          "source": "LICENSE",
+          "bytes": 1070,
+          "sha256": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400"
+        }
+      ],
+      "retiredReason": "Связывает работу с отсутствующими субагентами и скиллами Superpowers."
+    },
+    {
+      "id": "finishing-a-development-branch",
+      "name": "Завершение ветки разработки",
+      "description": "Проверка работы и выбор дальнейших действий с Git-веткой.",
+      "details": "Помогает проверить тесты и выбрать слияние, pull request или сохранение ветки. Требуется Git-репозиторий; установка навыка не выполняет команды Git.",
+      "capabilities": [
+        "Проверка тестов перед завершением",
+        "Выбор способа интеграции изменений",
+        "Подготовка итогов работы с веткой"
+      ],
+      "author": "Jesse Vincent (obra)",
+      "license": "MIT",
+      "repository": "obra/superpowers",
+      "revision": "bb92a77741419a4ab5f06e711a283343f1ada0c3",
+      "folder": "skills/finishing-a-development-branch",
+      "licenseSource": "LICENSE",
+      "keywords": "git ветка завершение слияние merge branch pull request",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "source": "skills/finishing-a-development-branch/SKILL.md",
+          "bytes": 7781,
+          "sha256": "8db5a922b242dd4e1bf824cb91c13b3e8d8e8a86d6ceaf7f0774eb9cce909d65"
+        },
+        {
+          "path": "LICENSE",
+          "source": "LICENSE",
+          "bytes": 1070,
+          "sha256": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400"
+        }
+      ],
+      "retiredReason": "Предписывает специфическую очистку Git-веток и worktree; не подходит для общего каталога."
+    },
+    {
+      "id": "marketing-psychology",
+      "name": "Психология маркетинга",
+      "description": "Поведенческие принципы для понятной подачи продукта.",
+      "details": "Справочник психологических принципов и ментальных моделей для анализа маркетинговых сообщений и решений покупателей.",
+      "capabilities": [
+        "Разбор мотивации покупателей",
+        "Анализ формулировок и подачи",
+        "Подбор поведенческих принципов"
+      ],
+      "author": "Corey Haines",
+      "license": "MIT",
+      "repository": "coreyhaines31/marketingskills",
+      "revision": "c7d7dfb6b460fc376b4b2204b78a9c9fd5ca6467",
+      "folder": "skills/marketing-psychology",
+      "licenseSource": "LICENSE",
+      "keywords": "психология маркетинг мотивация поведение psychology marketing behavior",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "source": "skills/marketing-psychology/SKILL.md",
+          "bytes": 21884,
+          "sha256": "573bbe4f6e300e7fb75299e314f56e26382d284782caa2ae0e0f33eb2e646548"
+        },
+        {
+          "path": "evals/evals.json",
+          "source": "skills/marketing-psychology/evals/evals.json",
+          "bytes": 6036,
+          "sha256": "c3b7d15b3008eeb493796e21affd6a0c6e7ce312f9cfeffcdef467857903c733"
+        },
+        {
+          "path": "LICENSE",
+          "source": "LICENSE",
+          "bytes": 1069,
+          "sha256": "b70d71e24e40fce5da8f4b6f9cd862096a048e433db7f3c8cac5e348e6d34591"
+        }
+      ],
+      "retiredReason": "Слишком общий маркетинговый справочник; в каталоге оставлены навыки с конкретным результатом."
+    },
+    {
+      "id": "marketing-ideas",
+      "name": "Идеи продвижения",
+      "description": "Подбор способов продвижения продукта под задачу.",
+      "details": "Предлагает маркетинговые подходы из оригинальной подборки и помогает выбрать подходящие идеи с учётом аудитории и ресурсов.",
+      "capabilities": [
+        "Поиск идей продвижения",
+        "Выбор каналов роста",
+        "Сопоставление идей с ресурсами"
+      ],
+      "author": "Corey Haines",
+      "license": "MIT",
+      "repository": "coreyhaines31/marketingskills",
+      "revision": "c7d7dfb6b460fc376b4b2204b78a9c9fd5ca6467",
+      "folder": "skills/marketing-ideas",
+      "licenseSource": "LICENSE",
+      "keywords": "маркетинг продвижение идеи рост marketing ideas growth",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "source": "skills/marketing-ideas/SKILL.md",
+          "bytes": 5789,
+          "sha256": "d5ea46d2d2eb2fb039494e8b545550a6bd5b5b9aedc5e65a228ac514deb018ff"
+        },
+        {
+          "path": "evals/evals.json",
+          "source": "skills/marketing-ideas/evals/evals.json",
+          "bytes": 7490,
+          "sha256": "f97f2bd1c755e6ca85ab75c500db681bd19559fb070ac249bba135ed7d8ecf60"
+        },
+        {
+          "path": "references/guerrilla-marketing.md",
+          "source": "skills/marketing-ideas/references/guerrilla-marketing.md",
+          "bytes": 5033,
+          "sha256": "07b0534b579ce1916a60e79ab426cd936e78b4b261802d6486ad145f7bf552ae"
+        },
+        {
+          "path": "references/ideas-by-category.md",
+          "source": "skills/marketing-ideas/references/ideas-by-category.md",
+          "bytes": 15400,
+          "sha256": "8b6aa55b3255616ea80c0ea45eca8f2bb70e528510ed76f6392e71475dd0c09b"
+        },
+        {
+          "path": "LICENSE",
+          "source": "LICENSE",
+          "bytes": 1069,
+          "sha256": "b70d71e24e40fce5da8f4b6f9cd862096a048e433db7f3c8cac5e348e6d34591"
+        }
+      ],
+      "retiredReason": "Пересекается с контент-стратегией и текстами; убран для сокращения похожих карточек."
+    },
+    {
+      "id": "launch",
+      "name": "Запуск продукта",
+      "description": "Подготовка анонса и плана запуска продукта.",
+      "details": "Помогает спланировать запуск продукта или новой функции: аудиторию, каналы, этапы анонса и дальнейшую работу после релиза.",
+      "capabilities": [
+        "Планирование этапов запуска",
+        "Подготовка анонсов",
+        "Продвижение после релиза"
+      ],
+      "author": "Corey Haines",
+      "license": "MIT",
+      "repository": "coreyhaines31/marketingskills",
+      "revision": "c7d7dfb6b460fc376b4b2204b78a9c9fd5ca6467",
+      "folder": "skills/launch",
+      "licenseSource": "LICENSE",
+      "keywords": "запуск продукт релиз анонс launch release announcement",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "source": "skills/launch/SKILL.md",
+          "bytes": 15727,
+          "sha256": "30537ad3f4b0429fcc4053cf6bf04bc0dee316b9e5f7e7ec2e74a9bc44a9ead7"
+        },
+        {
+          "path": "evals/evals.json",
+          "source": "skills/launch/evals/evals.json",
+          "bytes": 10567,
+          "sha256": "f2ceb01d664e24ea253789a9a686997f5cc33a0fc99f57bf215acdada787322c"
+        },
+        {
+          "path": "references/shipped-changes.md",
+          "source": "skills/launch/references/shipped-changes.md",
+          "bytes": 4703,
+          "sha256": "873c79d17d3f428147348a9cc2a5e3d6bb8282cf13fc8a143d539840e8abaa96"
+        },
+        {
+          "path": "references/site-launch-qa.md",
+          "source": "skills/launch/references/site-launch-qa.md",
+          "bytes": 3793,
+          "sha256": "aac0447d0d518468e86e971f4e781b61ee05e81dada402e2edcef709cc6418ab"
+        },
+        {
+          "path": "LICENSE",
+          "source": "LICENSE",
+          "bytes": 1069,
+          "sha256": "b70d71e24e40fce5da8f4b6f9cd862096a048e433db7f3c8cac5e348e6d34591"
+        }
+      ],
+      "retiredReason": "Узкий маркетинговый сценарий запуска продукта; пока снят с общего каталога."
+    },
+    {
+      "id": "doc-coauthoring",
+      "name": "Совместная работа над документами",
+      "description": "Структурированная подготовка спецификаций, предложений и технических документов.",
+      "details": "Структурированная подготовка спецификаций, предложений и технических документов.",
+      "capabilities": [],
+      "author": "anthropics",
+      "license": "Apache-2.0",
+      "repository": "anthropics/skills",
+      "folder": "skills/doc-coauthoring",
+      "revision": "00756142ab04c82a447693cf373c4e0c554d1005",
+      "licenseSource": "skills/doc-coauthoring/LICENSE.txt",
+      "keywords": "документ спецификация rfc предложение coauthoring writing docs",
+      "checkedCommit": "00756142ab04c82a447693cf373c4e0c554d1005",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "source": "skills/doc-coauthoring/SKILL.md",
+          "bytes": 15815,
+          "sha256": "2e47d78846faeea4a56e9809c52700087a15a2155a3f293a3efbaded81398ef4"
+        }
+      ],
+      "retiredReason": "Файл лицензии отсутствует в закреплённой версии пакета. Установленная копия сохранена."
+    }
+  ],
+  "mcps": [
+    {
+      "id": "fetch",
+      "name": "Fetch",
+      "repository": "modelcontextprotocol/servers",
+      "description": "Загрузка веб-страниц в текстовом формате.",
+      "requirements": "Нужен интернет для чтения страниц.",
+      "kind": "python",
+      "package": "mcp-server-fetch",
+      "bin": "mcp-server-fetch",
+      "license": "Apache-2.0 / MIT",
+      "version": "2026.10.10",
+      "integrity": "",
+      "retiredReason": "Дублирует встроенное чтение ссылок и требует отдельного Python-окружения."
+    },
+    {
+      "id": "markitdown",
+      "name": "MarkItDown",
+      "repository": "microsoft/markitdown",
+      "description": "Преобразование документов и веб-страниц в Markdown.",
+      "requirements": "Python и зависимости загрузятся автоматически. Дополнительные форматы могут требовать внешних программ.",
+      "kind": "python",
+      "package": "markitdown-mcp",
+      "bin": "markitdown-mcp",
+      "license": "MIT",
+      "version": "0.0.1a7",
+      "integrity": "",
+      "retiredReason": "Пересекается со встроенными документами; предварительная версия с тяжёлыми зависимостями."
+    },
+    {
+      "id": "qdrant",
+      "name": "Qdrant",
+      "repository": "qdrant/mcp-server-qdrant",
+      "description": "Хранение знаний и поиск материалов по смыслу.",
+      "requirements": "Локальная база и модель эмбеддингов хранятся в данных CosmoCode; модель загрузится при первом подключении.",
+      "kind": "python",
+      "package": "mcp-server-qdrant",
+      "bin": "mcp-server-qdrant",
+      "license": "Apache-2.0",
+      "version": "0.8.1",
+      "integrity": "",
+      "retiredReason": "Требует отдельной модели эмбеддингов и сложного первого запуска; отложен до полноценной настройки."
+    }
+  ]
+}

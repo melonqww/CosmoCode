@@ -1,0 +1,9 @@
+.skill-composer-editor{position:relative;min-width:0}
+.skill-composer-highlight{position:absolute;inset:0;overflow:hidden;pointer-events:none;color:var(--text)}
+.skill-composer-highlight>div,.composer .skill-composer-editor textarea{box-sizing:border-box;padding:5px 2px 12px;font:inherit;font-size:15px;line-height:1.6;letter-spacing:normal;white-space:pre-wrap;overflow-wrap:break-word;word-break:normal;tab-size:8}
+.composer .skill-composer-editor.has-skills textarea{position:relative;color:transparent;caret-color:var(--text)}
+.composer .skill-composer-editor.has-skills textarea::selection{color:var(--text)}
+.composer .skill-composer-editor.ctrl-link-ready textarea{cursor:pointer}
+.composer-skill-command{color:var(--accent-skill,var(--skill-command-default,#8ab5ee))}
+.composer-url-link{color:#4c9fff;text-decoration:underline;text-underline-offset:2px}
+.composer.voice-active .skill-composer-highlight{opacity:0}

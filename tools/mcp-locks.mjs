@@ -1,0 +1,12 @@
+import blender from './mcp-locks/blender.json' with {type:'json'};
+import time from './mcp-locks/time.json' with {type:'json'};
+import playwright from './mcp-locks/playwright.json' with {type:'json'};
+import chrome from './mcp-locks/chrome-devtools.json' with {type:'json'};
+import context7 from './mcp-locks/context7.json' with {type:'json'};
+import filesystem from './mcp-locks/filesystem.json' with {type:'json'};
+import memory from './mcp-locks/memory.json' with {type:'json'};
+import git from './mcp-locks/git.json' with {type:'json'};
+import fetch from './mcp-locks/fetch.json' with {type:'json'};
+import markitdown from './mcp-locks/markitdown.json' with {type:'json'};
+import qdrant from './mcp-locks/qdrant.json' with {type:'json'};
+export default Object.fromEntries([blender,time,playwright,chrome,context7,filesystem,memory,git,fetch,markitdown,qdrant].map(lock=>[lock.id,lock]));

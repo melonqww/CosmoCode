@@ -1,0 +1,9 @@
+import assert from 'node:assert/strict';
+import {mkdir,readFile,writeFile} from 'node:fs/promises';
+import path from 'node:path';
+import {connectLocalMcp} from '../local-mcp.mjs';
+const root=path.resolve('tests/.performance-runtime/mcp');await mkdir(root,{recursive:true});const results=[];
+await writeFile(path.join(root,'sample.txt'),'CosmoCode isolated MCP verification');
+const fixtures=[['filesystem','tests/.mcp-runtime/packages/filesystem/installed.json','read_text_file',{path:path.join(root,'sample.txt')}],['memory','tests/.mcp-runtime/packages/memory/installed.json','read_graph',{}],['time','tests/.mcp-runtime/packages/time/versions/2026.10.10-9ff02918e9dd/installed.json','get_current_time',{timezone:'Asia/Qyzylorda'}]];
+for(const [id,receipt,tool,args]of fixtures){const started=performance.now();let session;const row={id,tool};try{const installed=JSON.parse(await readFile(receipt,'utf8'));const server={...installed,id:'audit-'+id,catalogId:id,enabled:true,allowedTools:[tool],env:{...process.env,MEMORY_FILE_PATH:path.join(root,'memory.jsonl'),DISABLE_TELEMETRY:'true',PYTHONUTF8:'1'}};if(id==='filesystem')server.args=[server.args[0],root];session=await connectLocalMcp(server);const catalog=await session.request({operation:'list'});assert(catalog.tools.some(t=>t.name===tool));const response=await session.request({operation:'call',name:tool,args});assert(!response.isError);if(id==='filesystem')assert(JSON.stringify(response).includes('CosmoCode isolated MCP verification'));if(id==='time')assert(JSON.stringify(response).includes('Asia/Qyzylorda'));row.tools=catalog.tools.length;row.response=response;row.passed=true;}catch(error){row.passed=false;row.error=String(error);}finally{await session?.close();row.milliseconds=Math.round(performance.now()-started);results.push(row);console.log(JSON.stringify(row));}}
+await writeFile(path.join(root,'results.json'),JSON.stringify(results,null,2));process.exitCode=results.some(r=>!r.passed)?1:0;

@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import { build } from 'esbuild';
+
+const bundled = await build({ entryPoints: ['src/lib/transferSpeed.ts'], bundle: true, write: false, format: 'esm', platform: 'node' });
+const { TransferSpeedTracker } = await import(`data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].text).toString('base64')}`);
+const tracker = new TransferSpeedTracker();
+const job = (id, downloadedBytes, totalBytes = 20000, phase = 'downloading') => ({ id, downloadedBytes, totalBytes, phase });
+assert.deepEqual(tracker.update([job('a', 10000), job('b', 0)], 0), {});
+let rates = tracker.update([job('a', 11000), job('b', 2000)], 1000);
+assert.equal(rates.a.bytesPerSecond, 1000, 'cached bytes must not count as downloaded speed');
+assert.equal(rates.a.secondsRemaining, 9);
+assert.equal(rates.b.bytesPerSecond, 2000);
+assert.equal(rates.b.secondsRemaining, 9);
+for (let time = 2000; time <= 11000; time += 1000) rates = tracker.update([job('a', 11000)], time);
+assert.equal(rates.a.bytesPerSecond, 0, 'a stalled transfer must lose its stale speed');
+assert.equal(rates.a.secondsRemaining, null);
+assert.deepEqual(tracker.update([job('a', 100)], 12000), {}, 'progress reset must reset the baseline');
+assert.deepEqual(tracker.update([job('a', 200, 30000)], 13000), {}, 'new layer totals must reset the baseline');
+assert.deepEqual(tracker.update([job('a', 30000, 30000, 'verifying')], 14000), {}, 'verification must not pretend to download');
+tracker.update([], 15000);
+assert.deepEqual(tracker.update([job('a', 5000)], 16000), {}, 'restarted transfer must not reuse old samples');
+tracker.update([job('a', 5000, 0)], 17000);
+rates = tracker.update([job('a', 6000, 0)], 18000);
+assert.equal(rates.a.bytesPerSecond, 1000);
+assert.equal(rates.a.secondsRemaining, null, 'unknown file size has no invented ETA');
+console.log('PASS: independent rates, cached bytes, stalls, resets, verification, restart and unknown size');

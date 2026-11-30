@@ -1,0 +1,13 @@
+.chat-filter-trigger{position:relative;display:grid;place-items:center;flex:none;width:36px;height:38px;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--input);color:var(--muted);cursor:pointer;transition:background-color .15s,color .15s,border-color .15s}
+.chat-filter-trigger:hover,.chat-filter-trigger[aria-expanded=true],.chat-filter-trigger.active{color:var(--text);background:var(--hover);border-color:var(--line-strong)}
+.chat-filter-trigger svg,.chat-filter-menu svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.chat-filter-dot{position:absolute;right:5px;top:5px;width:4px;height:4px;background:var(--text);border-radius:50%}
+.chat-filter-menu{position:fixed;z-index:180;width:240px;max-width:calc(100vw - 24px);box-sizing:border-box;overflow-y:auto;padding:6px;border:1px solid var(--line-strong);border-radius:12px;background:var(--raised);box-shadow:0 12px 38px #0004;color:var(--text);scrollbar-width:thin;animation:chat-filter-in .14s ease-out}
+.chat-filter-caption,.chat-filter-projects-label{padding:8px 10px;color:var(--muted);font-size:11px;line-height:1.4;font-weight:500}
+.chat-filter-projects-label{margin-top:6px;padding-top:12px;border-top:1px solid var(--line)}
+.chat-filter-menu button{display:flex;align-items:center;gap:10px;width:100%;min-height:36px;padding:8px 10px;border:0;border-radius:7px;background:transparent;color:var(--subtle);font:inherit;font-size:12px;text-align:left;cursor:pointer;transition:background-color .12s,color .12s}
+.chat-filter-menu button:hover,.chat-filter-menu button:focus-visible,.chat-filter-menu button.selected{background:var(--hover);color:var(--text)}
+.chat-filter-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chat-filter-menu .chat-filter-check{width:16px;height:16px}
+.chat-filter-trigger:focus-visible,.chat-filter-menu button:focus-visible{outline:2px solid var(--subtle);outline-offset:2px}
+@keyframes chat-filter-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.chat-filter-trigger,.chat-filter-menu button{transition:none}.chat-filter-menu{animation:none}}

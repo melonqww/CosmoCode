@@ -1,0 +1,850 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-11-30T06:14:30.714Z",
+  "source": {
+    "version": "15.2.0",
+    "commit": "e89fff89ac9af12e8d4ce9d5fd07beb408ca730f",
+    "archiveUrl": "https://codeload.github.com/BurntSushi/ripgrep/zip/e89fff89ac9af12e8d4ce9d5fd07beb408ca730f",
+    "archiveSha256": "06e4bd08aab082ccff730f7e2893e12c9cb921bb75d6f4f646b101e0ea2c2b89",
+    "features": "default; PCRE2 disabled",
+    "retrievedAt": "2026-10-07T08:16:33.146Z"
+  },
+  "toolchain": "rustc 1.98.1 (48a229cea 2026-09-01)\nbinary: rustc\ncommit-hash: 48a229ceaefd4985c50990b14116b6d856af0985\ncommit-date: 2026-09-01\nhost: x86_64-pc-windows-msvc\nrelease: 1.98.1\nLLVM version: 22.1.8\n",
+  "runtimeNotices": [
+    {
+      "file": "licenses/upstream/Rust-1.98.1-LICENSE-MIT",
+      "sha256": "b71bd43a069ca0641a9ecfe585ca7b3c53b5cc1608f8b68321168698e28b5ea1"
+    },
+    {
+      "file": "licenses/upstream/Rust-1.98.1-LICENSE-APACHE",
+      "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+    },
+    {
+      "file": "licenses/upstream/Rust-1.98.1-COPYRIGHT",
+      "sha256": "172020dbfd5b53a226dfde77616190a48dcff519b0bc0e6deb91a8450782c4af"
+    },
+    {
+      "file": "licenses/upstream/Rust-1.98.1-COPYRIGHT-library.html",
+      "sha256": "68129500b616d5838629e68f55ff3aed5e096dacf60ce9eb41bbe599a563afa6"
+    }
+  ],
+  "command": "cargo build --locked --release --no-default-features",
+  "platform": "x86_64-pc-windows-msvc",
+  "scope": "Active normal/build Cargo dependency closure for Windows; no dev dependencies or PCRE2. Compiler/runtime notices are packaged separately.",
+  "components": [
+    {
+      "name": "ripgrep",
+      "version": "15.2.0",
+      "declaredLicense": "Unlicense OR MIT",
+      "selectedLicense": "MIT",
+      "repository": "https://github.com/BurntSushi/ripgrep",
+      "registryChecksum": null,
+      "source": "pinned ripgrep source archive",
+      "notices": [
+        {
+          "file": "ripgrep/licenses/ripgrep@15.2.0_COPYING",
+          "sha256": "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f"
+        },
+        {
+          "file": "ripgrep/licenses/ripgrep@15.2.0_crates_cli_LICENSE-MIT",
+          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
+        },
+        {
+          "file": "ripgrep/licenses/ripgrep@15.2.0_crates_cli_UNLICENSE",
+          "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+        },
+        {
+          "file": "ripgrep/licenses/ripgrep@15.2.0_crates_globset_COPYING",
+          "sha256": "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f"
+        },
+        {
+          "file": "ripgrep/licenses/ripgrep@15.2.0_crates_globset_LICENSE-MIT",
+          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
+        },
+        {
+          "file": "ripgrep/licenses/ripgrep@15.2.0_crates_globset_UNLICENSE",
+          "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+        },
+        {
+          "file": "ripgrep/licenses/ripgrep@15.2.0_crates_grep_COPYING",
+          "sha256": "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f"
+        },
+        {
+          "file": "ripgrep/licenses/ripgrep@15.2.0_crates_grep_LICENSE-MIT",
+          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
+        },
+        {
+          "file": "ripgrep/licenses/ripgrep@15.2.0_crates_grep_UNLICENSE",
+          "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+        },
+        {
+          "file": "ripgrep/licenses/ripgrep@15.2.0_crates_ignore_COPYING",
+          "sha256": "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f"
+        },
+        {
+          "file": "ripgrep/licenses/ripgrep@15.2.0_crates_ignore_LICENSE-MIT",
+          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
+        },
+        {
+          "file": "ripgrep/licenses/ripgrep@15.2.0_crates_ignore_UNLICENSE",
+          "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+        },
+        {
+          "file": "ripgrep/licenses/ripgrep@15.2.0_crates_matcher_LICENSE-MIT",
+          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
+        },
+        {
+          "file": "ripgrep/licenses/ripgrep@15.2.0_crates_matcher_UNLICENSE",
+          "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+        },
+        {
+          "file": "ripgrep/licenses/ripgrep@15.2.0_crates_pcre2_LICENSE-MIT",
+          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
+        },
+        {
+          "file": "ripgrep/licenses/ripgrep@15.2.0_crates_pcre2_UNLICENSE",
+          "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+        },
+        {
+          "file": "ripgrep/licenses/ripgrep@15.2.0_crates_printer_LICENSE-MIT",
+          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
+        },
+        {
+          "file": "ripgrep/licenses/ripgrep@15.2.0_crates_printer_UNLICENSE",
+          "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+        },
+        {
+          "file": "ripgrep/licenses/ripgrep@15.2.0_crates_regex_LICENSE-MIT",
+          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
+        },
+        {
+          "file": "ripgrep/licenses/ripgrep@15.2.0_crates_regex_UNLICENSE",
+          "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+        },
+        {
+          "file": "ripgrep/licenses/ripgrep@15.2.0_crates_searcher_LICENSE-MIT",
+          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
+        },
+        {
+          "file": "ripgrep/licenses/ripgrep@15.2.0_crates_searcher_UNLICENSE",
+          "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+        },
+        {
+          "file": "ripgrep/licenses/ripgrep@15.2.0_LICENSE-MIT",
+          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
+        },
+        {
+          "file": "ripgrep/licenses/ripgrep@15.2.0_UNLICENSE",
+          "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+        }
+      ]
+    },
+    {
+      "name": "anyhow",
+      "version": "1.0.103",
+      "declaredLicense": "MIT OR Apache-2.0",
+      "selectedLicense": "MIT",
+      "repository": "https://github.com/dtolnay/anyhow",
+      "registryChecksum": null,
+      "source": "crates.io package",
+      "notices": [
+        {
+          "file": "ripgrep/licenses/anyhow@1.0.103_LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "file": "ripgrep/licenses/anyhow@1.0.103_LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "bstr",
+      "version": "1.13.0",
+      "declaredLicense": "MIT OR Apache-2.0",
+      "selectedLicense": "MIT",
+      "repository": "https://github.com/BurntSushi/bstr",
+      "registryChecksum": null,
+      "source": "crates.io package",
+      "notices": [
+        {
+          "file": "ripgrep/licenses/bstr@1.13.0_COPYING",
+          "sha256": "68653aaa727a2bfa31b7a751e31701ce33c49d695c12dd291a07d1c54da4c14b"
+        },
+        {
+          "file": "ripgrep/licenses/bstr@1.13.0_LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "ripgrep/licenses/bstr@1.13.0_LICENSE-MIT",
+          "sha256": "6b7374c39a57e57fc2c38eb529c4c88340152b10f51dd5ae2d819dfa67f61715"
+        }
+      ]
+    },
+    {
+      "name": "memchr",
+      "version": "2.8.3",
+      "declaredLicense": "Unlicense OR MIT",
+      "selectedLicense": "MIT",
+      "repository": "https://github.com/BurntSushi/memchr",
+      "registryChecksum": null,
+      "source": "crates.io package",
+      "notices": [
+        {
+          "file": "ripgrep/licenses/memchr@2.8.3_COPYING",
+          "sha256": "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f"
+        },
+        {
+          "file": "ripgrep/licenses/memchr@2.8.3_LICENSE-MIT",
+          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
+        },
+        {
+          "file": "ripgrep/licenses/memchr@2.8.3_UNLICENSE",
+          "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+        }
+      ]
+    },
+    {
+      "name": "regex-automata",
+      "version": "0.4.15",
+      "declaredLicense": "MIT OR Apache-2.0",
+      "selectedLicense": "MIT",
+      "repository": "https://github.com/rust-lang/regex",
+      "registryChecksum": null,
+      "source": "crates.io package",
+      "notices": [
+        {
+          "file": "ripgrep/licenses/regex-automata@0.4.15_LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "ripgrep/licenses/regex-automata@0.4.15_LICENSE-MIT",
+          "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
+        }
+      ]
+    },
+    {
+      "name": "aho-corasick",
+      "version": "1.1.4",
+      "declaredLicense": "Unlicense OR MIT",
+      "selectedLicense": "MIT",
+      "repository": "https://github.com/BurntSushi/aho-corasick",
+      "registryChecksum": null,
+      "source": "crates.io package",
+      "notices": [
+        {
+          "file": "ripgrep/licenses/aho-corasick@1.1.4_COPYING",
+          "sha256": "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f"
+        },
+        {
+          "file": "ripgrep/licenses/aho-corasick@1.1.4_LICENSE-MIT",
+          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
+        },
+        {
+          "file": "ripgrep/licenses/aho-corasick@1.1.4_UNLICENSE",
+          "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+        }
+      ]
+    },
+    {
+      "name": "regex-syntax",
+      "version": "0.8.11",
+      "declaredLicense": "MIT OR Apache-2.0",
+      "selectedLicense": "MIT",
+      "repository": "https://github.com/rust-lang/regex",
+      "registryChecksum": null,
+      "source": "crates.io package",
+      "notices": [
+        {
+          "file": "ripgrep/licenses/regex-syntax@0.8.11_LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "ripgrep/licenses/regex-syntax@0.8.11_LICENSE-MIT",
+          "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
+        }
+      ]
+    },
+    {
+      "name": "grep",
+      "version": "0.4.1",
+      "declaredLicense": "Unlicense OR MIT",
+      "selectedLicense": "MIT",
+      "repository": "https://github.com/BurntSushi/ripgrep/tree/master/crates/grep",
+      "registryChecksum": null,
+      "source": "pinned ripgrep source archive",
+      "notices": [
+        {
+          "file": "ripgrep/licenses/grep@0.4.1_COPYING",
+          "sha256": "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f"
+        },
+        {
+          "file": "ripgrep/licenses/grep@0.4.1_LICENSE-MIT",
+          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
+        },
+        {
+          "file": "ripgrep/licenses/grep@0.4.1_UNLICENSE",
+          "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+        }
+      ]
+    },
+    {
+      "name": "grep-cli",
+      "version": "0.1.12",
+      "declaredLicense": "Unlicense OR MIT",
+      "selectedLicense": "MIT",
+      "repository": "https://github.com/BurntSushi/ripgrep/tree/master/crates/cli",
+      "registryChecksum": null,
+      "source": "pinned ripgrep source archive",
+      "notices": [
+        {
+          "file": "ripgrep/licenses/grep-cli@0.1.12_LICENSE-MIT",
+          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
+        },
+        {
+          "file": "ripgrep/licenses/grep-cli@0.1.12_UNLICENSE",
+          "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+        }
+      ]
+    },
+    {
+      "name": "globset",
+      "version": "0.4.19",
+      "declaredLicense": "Unlicense OR MIT",
+      "selectedLicense": "MIT",
+      "repository": "https://github.com/BurntSushi/ripgrep/tree/master/crates/globset",
+      "registryChecksum": null,
+      "source": "pinned ripgrep source archive",
+      "notices": [
+        {
+          "file": "ripgrep/licenses/globset@0.4.19_COPYING",
+          "sha256": "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f"
+        },
+        {
+          "file": "ripgrep/licenses/globset@0.4.19_LICENSE-MIT",
+          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
+        },
+        {
+          "file": "ripgrep/licenses/globset@0.4.19_UNLICENSE",
+          "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+        }
+      ]
+    },
+    {
+      "name": "log",
+      "version": "0.4.33",
+      "declaredLicense": "MIT OR Apache-2.0",
+      "selectedLicense": "MIT",
+      "repository": "https://github.com/rust-lang/log",
+      "registryChecksum": null,
+      "source": "crates.io package",
+      "notices": [
+        {
+          "file": "ripgrep/licenses/log@0.4.33_LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "ripgrep/licenses/log@0.4.33_LICENSE-MIT",
+          "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
+        }
+      ]
+    },
+    {
+      "name": "termcolor",
+      "version": "1.4.1",
+      "declaredLicense": "Unlicense OR MIT",
+      "selectedLicense": "MIT",
+      "repository": "https://github.com/BurntSushi/termcolor",
+      "registryChecksum": null,
+      "source": "crates.io package",
+      "notices": [
+        {
+          "file": "ripgrep/licenses/termcolor@1.4.1_COPYING",
+          "sha256": "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f"
+        },
+        {
+          "file": "ripgrep/licenses/termcolor@1.4.1_LICENSE-MIT",
+          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
+        },
+        {
+          "file": "ripgrep/licenses/termcolor@1.4.1_UNLICENSE",
+          "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+        }
+      ]
+    },
+    {
+      "name": "winapi-util",
+      "version": "0.1.11",
+      "declaredLicense": "Unlicense OR MIT",
+      "selectedLicense": "MIT",
+      "repository": "https://github.com/BurntSushi/winapi-util",
+      "registryChecksum": null,
+      "source": "crates.io package",
+      "notices": [
+        {
+          "file": "ripgrep/licenses/winapi-util@0.1.11_COPYING",
+          "sha256": "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f"
+        },
+        {
+          "file": "ripgrep/licenses/winapi-util@0.1.11_LICENSE-MIT",
+          "sha256": "cb3c929a05e6cbc9de9ab06a4c57eeb60ca8c724bef6c138c87d3a577e27aa14"
+        },
+        {
+          "file": "ripgrep/licenses/winapi-util@0.1.11_UNLICENSE",
+          "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+        }
+      ]
+    },
+    {
+      "name": "windows-sys",
+      "version": "0.61.2",
+      "declaredLicense": "MIT OR Apache-2.0",
+      "selectedLicense": "MIT",
+      "repository": "https://github.com/microsoft/windows-rs",
+      "registryChecksum": null,
+      "source": "crates.io package",
+      "notices": [
+        {
+          "file": "ripgrep/licenses/windows-sys@0.61.2_license-apache-2.0",
+          "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b"
+        },
+        {
+          "file": "ripgrep/licenses/windows-sys@0.61.2_license-mit",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+        }
+      ]
+    },
+    {
+      "name": "windows-link",
+      "version": "0.2.1",
+      "declaredLicense": "MIT OR Apache-2.0",
+      "selectedLicense": "MIT",
+      "repository": "https://github.com/microsoft/windows-rs",
+      "registryChecksum": null,
+      "source": "crates.io package",
+      "notices": [
+        {
+          "file": "ripgrep/licenses/windows-link@0.2.1_license-apache-2.0",
+          "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b"
+        },
+        {
+          "file": "ripgrep/licenses/windows-link@0.2.1_license-mit",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+        }
+      ]
+    },
+    {
+      "name": "grep-matcher",
+      "version": "0.1.9",
+      "declaredLicense": "Unlicense OR MIT",
+      "selectedLicense": "MIT",
+      "repository": "https://github.com/BurntSushi/ripgrep/tree/master/crates/matcher",
+      "registryChecksum": null,
+      "source": "pinned ripgrep source archive",
+      "notices": [
+        {
+          "file": "ripgrep/licenses/grep-matcher@0.1.9_LICENSE-MIT",
+          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
+        },
+        {
+          "file": "ripgrep/licenses/grep-matcher@0.1.9_UNLICENSE",
+          "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+        }
+      ]
+    },
+    {
+      "name": "grep-printer",
+      "version": "0.3.1",
+      "declaredLicense": "Unlicense OR MIT",
+      "selectedLicense": "MIT",
+      "repository": "https://github.com/BurntSushi/ripgrep/tree/master/crates/printer",
+      "registryChecksum": null,
+      "source": "pinned ripgrep source archive",
+      "notices": [
+        {
+          "file": "ripgrep/licenses/grep-printer@0.3.1_LICENSE-MIT",
+          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
+        },
+        {
+          "file": "ripgrep/licenses/grep-printer@0.3.1_UNLICENSE",
+          "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+        }
+      ]
+    },
+    {
+      "name": "grep-searcher",
+      "version": "0.1.17",
+      "declaredLicense": "Unlicense OR MIT",
+      "selectedLicense": "MIT",
+      "repository": "https://github.com/BurntSushi/ripgrep/tree/master/crates/searcher",
+      "registryChecksum": null,
+      "source": "pinned ripgrep source archive",
+      "notices": [
+        {
+          "file": "ripgrep/licenses/grep-searcher@0.1.17_LICENSE-MIT",
+          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
+        },
+        {
+          "file": "ripgrep/licenses/grep-searcher@0.1.17_UNLICENSE",
+          "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+        }
+      ]
+    },
+    {
+      "name": "encoding_rs",
+      "version": "0.8.35",
+      "declaredLicense": "(Apache-2.0 OR MIT) AND BSD-3-Clause",
+      "selectedLicense": "MIT AND BSD-3-Clause",
+      "repository": "https://github.com/hsivonen/encoding_rs",
+      "registryChecksum": null,
+      "source": "crates.io package",
+      "notices": [
+        {
+          "file": "ripgrep/licenses/encoding_rs@0.8.35_COPYRIGHT",
+          "sha256": "11789f45bb180841cd362a5eee6789c68ddb573a11105e30768c308a6add0190"
+        },
+        {
+          "file": "ripgrep/licenses/encoding_rs@0.8.35_LICENSE-APACHE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        },
+        {
+          "file": "ripgrep/licenses/encoding_rs@0.8.35_LICENSE-MIT",
+          "sha256": "3fa4ca83dcc9237839b1bdeb2e6d16bdfb5ec0c5ce42b24694d8bbf0dcbef72c"
+        },
+        {
+          "file": "ripgrep/licenses/encoding_rs@0.8.35_LICENSE-WHATWG",
+          "sha256": "838118388fe5c2e7f1dbbaeed13e1c7f3ebf88be91319c7c1d77c18e987d1a50"
+        }
+      ]
+    },
+    {
+      "name": "cfg-if",
+      "version": "1.0.4",
+      "declaredLicense": "MIT OR Apache-2.0",
+      "selectedLicense": "MIT",
+      "repository": "https://github.com/rust-lang/cfg-if",
+      "registryChecksum": null,
+      "source": "crates.io package",
+      "notices": [
+        {
+          "file": "ripgrep/licenses/cfg-if@1.0.4_LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "ripgrep/licenses/cfg-if@1.0.4_LICENSE-MIT",
+          "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
+        }
+      ]
+    },
+    {
+      "name": "encoding_rs_io",
+      "version": "0.1.7",
+      "declaredLicense": "MIT OR Apache-2.0",
+      "selectedLicense": "MIT",
+      "repository": "https://github.com/BurntSushi/encoding_rs_io",
+      "registryChecksum": null,
+      "source": "crates.io package",
+      "notices": [
+        {
+          "file": "ripgrep/licenses/encoding_rs_io@0.1.7_COPYING",
+          "sha256": "13361f93b3db60ddb43f8fdc97ba469461019bbf7589f6bde833eb3d995d2497"
+        },
+        {
+          "file": "ripgrep/licenses/encoding_rs_io@0.1.7_LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "ripgrep/licenses/encoding_rs_io@0.1.7_LICENSE-MIT",
+          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
+        }
+      ]
+    },
+    {
+      "name": "memmap2",
+      "version": "0.9.11",
+      "declaredLicense": "MIT OR Apache-2.0",
+      "selectedLicense": "MIT",
+      "repository": "https://github.com/RazrFalcon/memmap2-rs",
+      "registryChecksum": null,
+      "source": "crates.io package",
+      "notices": [
+        {
+          "file": "ripgrep/licenses/memmap2@0.9.11_LICENSE-APACHE",
+          "sha256": "04ea4849dba9dcae07113850c6f1b1a69052c625210639914eee352023f750ad"
+        },
+        {
+          "file": "ripgrep/licenses/memmap2@0.9.11_LICENSE-MIT",
+          "sha256": "0d25d03b5ab49576178ad0cae7a2648d12c17ad0452fe49c07e55e4b59aa5257"
+        }
+      ]
+    },
+    {
+      "name": "serde",
+      "version": "1.0.228",
+      "declaredLicense": "MIT OR Apache-2.0",
+      "selectedLicense": "MIT",
+      "repository": "https://github.com/serde-rs/serde",
+      "registryChecksum": null,
+      "source": "crates.io package",
+      "notices": [
+        {
+          "file": "ripgrep/licenses/serde@1.0.228_LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "file": "ripgrep/licenses/serde@1.0.228_LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "serde_core",
+      "version": "1.0.228",
+      "declaredLicense": "MIT OR Apache-2.0",
+      "selectedLicense": "MIT",
+      "repository": "https://github.com/serde-rs/serde",
+      "registryChecksum": null,
+      "source": "crates.io package",
+      "notices": [
+        {
+          "file": "ripgrep/licenses/serde_core@1.0.228_LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "file": "ripgrep/licenses/serde_core@1.0.228_LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "serde_json",
+      "version": "1.0.150",
+      "declaredLicense": "MIT OR Apache-2.0",
+      "selectedLicense": "MIT",
+      "repository": "https://github.com/serde-rs/json",
+      "registryChecksum": null,
+      "source": "crates.io package",
+      "notices": [
+        {
+          "file": "ripgrep/licenses/serde_json@1.0.150_LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "file": "ripgrep/licenses/serde_json@1.0.150_LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "itoa",
+      "version": "1.0.18",
+      "declaredLicense": "MIT OR Apache-2.0",
+      "selectedLicense": "MIT",
+      "repository": "https://github.com/dtolnay/itoa",
+      "registryChecksum": null,
+      "source": "crates.io package",
+      "notices": [
+        {
+          "file": "ripgrep/licenses/itoa@1.0.18_LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "file": "ripgrep/licenses/itoa@1.0.18_LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "zmij",
+      "version": "1.0.23",
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "repository": "https://github.com/dtolnay/zmij",
+      "registryChecksum": null,
+      "source": "crates.io package",
+      "notices": [
+        {
+          "file": "ripgrep/licenses/zmij@1.0.23_LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "grep-regex",
+      "version": "0.1.14",
+      "declaredLicense": "Unlicense OR MIT",
+      "selectedLicense": "MIT",
+      "repository": "https://github.com/BurntSushi/ripgrep/tree/master/crates/regex",
+      "registryChecksum": null,
+      "source": "pinned ripgrep source archive",
+      "notices": [
+        {
+          "file": "ripgrep/licenses/grep-regex@0.1.14_LICENSE-MIT",
+          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
+        },
+        {
+          "file": "ripgrep/licenses/grep-regex@0.1.14_UNLICENSE",
+          "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+        }
+      ]
+    },
+    {
+      "name": "ignore",
+      "version": "0.4.29",
+      "declaredLicense": "Unlicense OR MIT",
+      "selectedLicense": "MIT",
+      "repository": "https://github.com/BurntSushi/ripgrep/tree/master/crates/ignore",
+      "registryChecksum": null,
+      "source": "pinned ripgrep source archive",
+      "notices": [
+        {
+          "file": "ripgrep/licenses/ignore@0.4.29_COPYING",
+          "sha256": "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f"
+        },
+        {
+          "file": "ripgrep/licenses/ignore@0.4.29_LICENSE-MIT",
+          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
+        },
+        {
+          "file": "ripgrep/licenses/ignore@0.4.29_UNLICENSE",
+          "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+        }
+      ]
+    },
+    {
+      "name": "crossbeam-deque",
+      "version": "0.8.7",
+      "declaredLicense": "MIT OR Apache-2.0",
+      "selectedLicense": "MIT",
+      "repository": "https://github.com/crossbeam-rs/crossbeam",
+      "registryChecksum": null,
+      "source": "crates.io package",
+      "notices": [
+        {
+          "file": "ripgrep/licenses/crossbeam-deque@0.8.7_LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "ripgrep/licenses/crossbeam-deque@0.8.7_LICENSE-MIT",
+          "sha256": "5734ed989dfca1f625b40281ee9f4530f91b2411ec01cb748223e7eb87e201ab"
+        }
+      ]
+    },
+    {
+      "name": "crossbeam-epoch",
+      "version": "0.9.20",
+      "declaredLicense": "MIT OR Apache-2.0",
+      "selectedLicense": "MIT",
+      "repository": "https://github.com/crossbeam-rs/crossbeam",
+      "registryChecksum": null,
+      "source": "crates.io package",
+      "notices": [
+        {
+          "file": "ripgrep/licenses/crossbeam-epoch@0.9.20_LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "ripgrep/licenses/crossbeam-epoch@0.9.20_LICENSE-MIT",
+          "sha256": "5734ed989dfca1f625b40281ee9f4530f91b2411ec01cb748223e7eb87e201ab"
+        }
+      ]
+    },
+    {
+      "name": "crossbeam-utils",
+      "version": "0.8.22",
+      "declaredLicense": "MIT OR Apache-2.0",
+      "selectedLicense": "MIT",
+      "repository": "https://github.com/crossbeam-rs/crossbeam",
+      "registryChecksum": null,
+      "source": "crates.io package",
+      "notices": [
+        {
+          "file": "ripgrep/licenses/crossbeam-utils@0.8.22_LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "ripgrep/licenses/crossbeam-utils@0.8.22_LICENSE-MIT",
+          "sha256": "5734ed989dfca1f625b40281ee9f4530f91b2411ec01cb748223e7eb87e201ab"
+        }
+      ]
+    },
+    {
+      "name": "same-file",
+      "version": "1.0.6",
+      "declaredLicense": "Unlicense/MIT",
+      "selectedLicense": "MIT",
+      "repository": "https://github.com/BurntSushi/same-file",
+      "registryChecksum": null,
+      "source": "crates.io package",
+      "notices": [
+        {
+          "file": "ripgrep/licenses/same-file@1.0.6_COPYING",
+          "sha256": "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f"
+        },
+        {
+          "file": "ripgrep/licenses/same-file@1.0.6_LICENSE-MIT",
+          "sha256": "cb3c929a05e6cbc9de9ab06a4c57eeb60ca8c724bef6c138c87d3a577e27aa14"
+        },
+        {
+          "file": "ripgrep/licenses/same-file@1.0.6_UNLICENSE",
+          "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+        }
+      ]
+    },
+    {
+      "name": "walkdir",
+      "version": "2.5.0",
+      "declaredLicense": "Unlicense/MIT",
+      "selectedLicense": "MIT",
+      "repository": "https://github.com/BurntSushi/walkdir",
+      "registryChecksum": null,
+      "source": "crates.io package",
+      "notices": [
+        {
+          "file": "ripgrep/licenses/walkdir@2.5.0_COPYING",
+          "sha256": "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f"
+        },
+        {
+          "file": "ripgrep/licenses/walkdir@2.5.0_LICENSE-MIT",
+          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
+        },
+        {
+          "file": "ripgrep/licenses/walkdir@2.5.0_UNLICENSE",
+          "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+        }
+      ]
+    },
+    {
+      "name": "lexopt",
+      "version": "0.3.2",
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "repository": "https://github.com/blyxxyz/lexopt",
+      "registryChecksum": null,
+      "source": "crates.io package",
+      "notices": [
+        {
+          "file": "ripgrep/licenses/lexopt@0.3.2_LICENSE",
+          "sha256": "8d43b7fa3b2f928cd4ea6346853b95f1ca5d883f4eaad3a40f8af202bfb45d6f"
+        }
+      ]
+    },
+    {
+      "name": "textwrap",
+      "version": "0.16.2",
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "repository": "https://github.com/mgeisler/textwrap",
+      "registryChecksum": null,
+      "source": "crates.io package",
+      "notices": [
+        {
+          "file": "ripgrep/licenses/textwrap@0.16.2_LICENSE",
+          "sha256": "ce93600c49fbb3e14df32efe752264644f6a2f8e08a735ba981725799e5309ef"
+        }
+      ]
+    }
+  ],
+  "binarySha256": "60a38a0f92481723d0e39cfae0d416670a2e7bd9eb79af28910ebba0697c5f11",
+  "version": "ripgrep 15.2.0 (rev 138e1017f9)\n\nfeatures:-pcre2\nsimd(compile):+SSE2,-SSSE3,-AVX2\nsimd(runtime):+SSE2,+SSSE3,+AVX2\n\nPCRE2 is not available in this build of ripgrep."
+}

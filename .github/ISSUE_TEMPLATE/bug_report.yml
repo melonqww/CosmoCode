@@ -1,0 +1,38 @@
+name: Bug report
+description: Report a reproducible application problem.
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: "For vulnerabilities, follow SECURITY.md. Remove API keys, private paths, chats, and personal documents from all examples."
+  - type: input
+    id: version
+    attributes:
+      label: CosmoCode version and Windows version
+      placeholder: "0.1.0, Windows 11 x64"
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Model, provider, or integration
+      description: Include the local quantization or API model ID if relevant. Do not include a key.
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Use a small synthetic example.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior and redacted error
+    validations:
+      required: true

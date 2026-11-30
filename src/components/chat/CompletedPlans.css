@@ -1,0 +1,29 @@
+.completed-plan-control{position:relative}
+.completed-plan-trigger svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.35;stroke-linecap:round;stroke-linejoin:round}
+.completed-plans-menu{position:fixed;z-index:120;display:flex;flex-direction:column;overflow:hidden;background:var(--raised);color:var(--text);border:1px solid var(--line);border-radius:13px;box-shadow:0 12px 38px #0005;animation:completed-plans-in .15s ease-out}
+.completed-plans-menu>header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:none;padding:13px 14px;border-bottom:1px solid var(--line)}
+.completed-plans-menu header strong{display:block;font-size:13px;font-weight:600}
+.completed-plans-menu header small{display:block;color:var(--muted);font-size:11px;margin-top:3px}
+.completed-plans-close{display:grid;place-items:center;width:25px;height:25px;border:0;border-radius:5px;background:transparent;color:var(--muted);cursor:pointer}
+.completed-plans-close:hover{background:var(--hover);color:var(--text)}
+.completed-plans-close svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round}
+.completed-plans-list{min-height:0;overflow-y:auto;scrollbar-width:thin;padding:0 14px}
+.completed-plan-record+ .completed-plan-record{border-top:1px solid var(--line)}
+.completed-plan-record summary{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;list-style:none;padding:12px 0;cursor:pointer}
+.completed-plan-record summary::-webkit-details-marker{display:none}
+.completed-plan-record summary>div{min-width:0}
+.completed-plan-record summary strong{display:block;font-size:12px;font-weight:500;overflow-wrap:anywhere}
+.completed-plan-record time{display:block;font-size:11px;color:var(--subtle);margin-top:5px}
+.completed-plan-reason{display:block;font-size:10px;color:var(--muted);margin-top:3px}
+.completed-plan-record summary>svg{flex:none;width:15px;height:15px;fill:none;stroke:var(--muted);stroke-width:1.3;transition:transform .15s}
+.completed-plan-record[open] summary>svg{transform:rotate(180deg)}
+.completed-plan-record ol{margin:0;padding:0 0 12px;list-style:none;display:flex;flex-direction:column;gap:9px}
+.completed-plan-record li{display:flex;align-items:flex-start;gap:8px;font-size:12px;line-height:1.5}
+.completed-plan-record li>div{min-width:0;overflow-wrap:anywhere}
+.completed-plan-record li small{display:block;font-size:10px;color:var(--muted);white-space:pre-wrap;margin-top:2px}
+.completed-plan-step-mark{color:var(--muted);flex:none}
+.completed-plan-step-mark svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round}
+.completed-plan-step-mark.completed{color:#81bd98}
+.completed-plan-step-mark.failed{color:#dc8585}
+@keyframes completed-plans-in{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.completed-plans-menu{animation:none}.completed-plan-record summary>svg{transition:none}}

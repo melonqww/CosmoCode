@@ -1,0 +1,133 @@
+.fork-tabs {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+}
+
+.fork-tab {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 176px;
+  height: 30px;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  padding: 0 9px;
+  color: var(--muted);
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.fork-tab:hover {
+  color: var(--subtle);
+  background: var(--hover);
+}
+
+.fork-tab.active {
+  color: var(--text);
+  background: var(--raised);
+  border-color: var(--line-strong);
+}
+
+.fork-tab-label {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fork-tab-input {
+  min-width: 0;
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  padding: 0;
+}
+
+.fork-tab-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--muted);
+  opacity: 0.6;
+}
+
+.fork-tab.active .fork-tab-dot {
+  background: var(--skill-command-default, #8ab5ee);
+  opacity: 1;
+}
+
+.header-right-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.fork-chat-button {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  place-items: center;
+  border: 0;
+  border-radius: 7px;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+  transition: color 0.15s, background-color 0.15s;
+}
+
+.fork-chat-button:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--hover);
+}
+
+.fork-chat-button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.fork-chat-button svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.main-header.has-fork-tabs > span.chat-header-title {
+  flex: 0 1 auto;
+  max-width: clamp(100px, 18vw, 210px);
+}
+
+.fork-tab-menu-origin {
+  padding: 5px 10px 6px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: 11px;
+  max-width: 210px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

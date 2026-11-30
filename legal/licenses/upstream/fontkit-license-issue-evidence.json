@@ -1,0 +1,25 @@
+[
+  {
+    "url": "https://api.github.com/repos/foliojs/fontkit/issues/255",
+    "retrievedAt": "2026-10-07T08:22:17.108Z",
+    "state": "open",
+    "body": "I know fontkit is provided under MIT license.\r\nbut there is not LICENSE file and copyright notice and permission notice.\r\n\r\nI want LICENSE file because some tool like a yarn pick licenses from LICENSE file.\r\n\r\nyou can add LICENSE file in 3 minutes. see below URL.\r\nhttps://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/adding-a-license-to-a-repository"
+  },
+  {
+    "url": "https://api.github.com/repos/foliojs/fontkit/pulls/300",
+    "retrievedAt": "2026-10-07T08:22:18.946Z",
+    "state": "open",
+    "merged": false,
+    "body": "Fixes https://github.com/foliojs/fontkit/issues/255\r\n\r\nThank you for the great library! pdfkit is very useful to us, and I am just wondering why there is no LICENSE file in this repo. Actually, it might be better for you to commit the file to master and close this PR.\r\n\r\n(the LICENSE file is copied from https://github.com/foliojs/linebreak/blob/master/LICENSE)"
+  },
+  {
+    "url": "https://api.github.com/repos/foliojs/fontkit/issues/255/comments",
+    "retrievedAt": "2026-10-07T08:22:20.766Z",
+    "comments": [
+      {
+        "author": "syns1234",
+        "body": "Could you provide or point to the full copyright and license notice applicable to fontkit 2.0.4, corresponding to commit fbf3b9ef21eebd219eb73e666faed573af0fba09?\n\nThe package metadata identifies MIT. A complete notice, including the applicable copyright holder(s), would help downstream users preserve the required attribution in distributions. Could the notice also be included in future published packages, with clarification of its applicability to 2.0.4?\n\nIf bundled or inherited source files have separate notices, please identify those separately. Thank you."
+      }
+    ]
+  }
+]

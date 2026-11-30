@@ -1,0 +1,29 @@
+[
+  {
+    "id": "create-skill",
+    "name": "Создать свой скилл",
+    "description": "Создание личного навыка из ваших задач и примеров.",
+    "details": "Расскажите, какую задачу нужно повторять и какой результат вы хотите получить. Агент уточнит недостающие сведения, создаст инструкции и сохранит навык в «Мои скиллы».",
+    "capabilities": [
+      "Уточнение задачи и ожидаемого результата",
+      "Создание инструкций SKILL.md",
+      "Сохранение личного навыка и slash-команды"
+    ],
+    "author": "CosmoCode",
+    "license": "MIT",
+    "repository": "",
+    "revision": "02b26db908ca2517cbba5e0cdb13f2d8b7f5325b164278d0fec10101b4b766f3",
+    "folder": "",
+    "licenseSource": "",
+    "keywords": "create skill создать навык скилл инструкции personal workflow",
+    "origin": "builtin",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "source": "",
+        "bytes": 2913,
+        "sha256": "02b26db908ca2517cbba5e0cdb13f2d8b7f5325b164278d0fec10101b4b766f3"
+      }
+    ]
+  }
+]

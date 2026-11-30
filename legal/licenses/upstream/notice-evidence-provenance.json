@@ -1,0 +1,17 @@
+[
+  {
+    "file": "HarfBuzz-1.0.0-fallback-header.txt",
+    "url": "https://raw.githubusercontent.com/harfbuzz/harfbuzz/1.0.0/src/hb-ot-shape-fallback.cc",
+    "retrievedAt": "2026-10-07T08:07:55.643Z"
+  },
+  {
+    "file": "HarfBuzz-1.0.0-complex-arabic-header.txt",
+    "url": "https://raw.githubusercontent.com/harfbuzz/harfbuzz/1.0.0/src/hb-ot-shape-complex-arabic.cc",
+    "retrievedAt": "2026-10-07T08:07:57.695Z"
+  },
+  {
+    "file": "HarfBuzz-1.0.0-complex-indic-header.txt",
+    "url": "https://raw.githubusercontent.com/harfbuzz/harfbuzz/1.0.0/src/hb-ot-shape-complex-indic.cc",
+    "retrievedAt": "2026-10-07T08:07:58.406Z"
+  }
+]

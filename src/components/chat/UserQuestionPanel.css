@@ -1,0 +1,14 @@
+.user-question-panel{padding:16px;border:1px solid var(--line-strong);border-radius:15px;background:var(--composer);animation:menu-rise .18s ease-out;max-height:min(65vh,570px);overflow-y:auto}
+.user-question-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:12px;color:var(--muted);margin-bottom:9px}.user-question-heading small{font-size:11px;color:var(--accent-secondary,#8ab5ee)}
+.user-question-panel h2{font-size:14px;line-height:1.5;font-weight:550;margin:0 0 12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.user-question-panel fieldset{border:0;padding:0;margin:0;display:grid;gap:6px}
+.user-question-option{display:flex;align-items:flex-start;gap:9px;padding:9px 11px;border:1px solid var(--line);border-radius:9px;font-size:13px;cursor:pointer;transition:background .15s,border-color .15s}.user-question-option:hover{background:var(--hover)}.user-question-option.selected{border-color:var(--line);background:transparent}
+.user-question-option input{margin:2px 0 0;flex:none;accent-color:var(--subtle)}.user-question-option span{white-space:pre-wrap;overflow-wrap:anywhere}
+.user-question-panel textarea{box-sizing:border-box;width:100%;resize:vertical;min-height:64px;max-height:150px;font:inherit;font-size:13px;line-height:1.5;color:var(--text);background:var(--input);border:1px solid var(--line);border-radius:9px;padding:9px 11px}
+.user-question-actions{display:flex;justify-content:space-between;gap:10px;margin-top:12px}.user-question-actions button{font:inherit;font-size:12px;border:1px solid var(--line);color:var(--muted);background:transparent;padding:7px 12px;border-radius:8px;cursor:pointer}.user-question-actions .question-submit{color:var(--text);background:var(--raised)}.user-question-actions button:disabled{opacity:.4;cursor:default}
+.user-question-panel :focus-visible{outline:2px solid var(--accent-secondary,#8ab5ee);outline-offset:2px}
+.user-question-history{margin:8px 0;font-size:12px;color:var(--muted)}.user-question-history details{margin:5px 0;border-left:1px solid var(--line);padding-left:10px}.user-question-history summary{cursor:pointer}.user-question-history summary span{margin-left:10px;font-size:11px}.user-question-history p{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}.question-history-answer{color:var(--text)}
+@media(prefers-reduced-motion:reduce){.user-question-panel{animation:none}.user-question-option{transition:none}}
+
+.user-question-panel .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+

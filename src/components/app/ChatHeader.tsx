@@ -1,0 +1,180 @@
+import type { Dispatch, SetStateAction } from "react";
+import { t } from "../../i18n";
+import { MAX_FORKS_PER_CHAT, type getForkFamily } from "../../lib/chatFork";
+import type { Chat, Project, Settings } from "../../types/workspace";
+import { ForkTabs } from "../chat/ForkTabs";
+import { HeaderUtilityIcons } from "../ui/HeaderUtilityIcons";
+import { FilesPanelIcon, SidebarIcon } from "./AppIcons";
+
+type ChatHeaderProps = {
+  sidebarCollapsed: boolean;
+  setSidebarCollapsed: Dispatch<SetStateAction<boolean>>;
+  composerKey: string;
+  selectedProject: Project | null;
+  selectedChat: Chat | null;
+  chats: Chat[];
+  setChats: Dispatch<SetStateAction<Chat[]>>;
+  settings: Settings;
+  pendingLinksCount: number;
+  forkFamily: ReturnType<typeof getForkFamily>;
+  forkBusy: boolean;
+  editingChatId: string | null;
+  setEditingChatId: Dispatch<SetStateAction<string | null>>;
+  editingTitle: string;
+  setEditingTitle: Dispatch<SetStateAction<string>>;
+  projectPanelOpen: boolean;
+  setProjectPanelOpen: Dispatch<SetStateAction<boolean>>;
+  onOpenGithub: () => void;
+  onOpenTokens: () => void;
+  onOpenLinks: () => void;
+  saveChatName: (id: string) => void;
+  beginRenameChat: (chat: Chat) => void;
+  selectChat: (chat: Chat) => void;
+  deleteFork: (forkId: string) => Promise<void>;
+  forkCurrentChat: () => Promise<void>;
+};
+
+export function ChatHeader({
+  sidebarCollapsed,
+  setSidebarCollapsed,
+  composerKey,
+  selectedProject,
+  selectedChat,
+  chats,
+  setChats,
+  settings,
+  pendingLinksCount,
+  forkFamily,
+  forkBusy,
+  editingChatId,
+  setEditingChatId,
+  editingTitle,
+  setEditingTitle,
+  projectPanelOpen,
+  setProjectPanelOpen,
+  onOpenGithub,
+  onOpenTokens,
+  onOpenLinks,
+  saveChatName,
+  beginRenameChat,
+  selectChat,
+  deleteFork,
+  forkCurrentChat,
+}: ChatHeaderProps) {
+  return (
+    <header
+      className={`main-header${forkFamily && forkFamily.tabs.length > 1 ? " has-fork-tabs" : ""}`}
+    >
+      <div className="header-sidebar-controls">
+        <button
+          className="collapse-button main-collapse-button"
+          onClick={() => setSidebarCollapsed((value) => !value)}
+          aria-label={
+            sidebarCollapsed ? t("Развернуть боковую панель") : t("Свернуть боковую панель")
+          }
+          data-tooltip={sidebarCollapsed ? t("Показать чаты") : t("Скрыть чаты")}
+        >
+          <SidebarIcon />
+        </button>
+        <HeaderUtilityIcons
+          key={composerKey}
+          scope={composerKey}
+          githubAvailable={!!selectedProject}
+          tokensAvailable={!!selectedChat?.tokenUsage?.length}
+          onGithub={onOpenGithub}
+          onTokens={onOpenTokens}
+          plans={selectedChat?.executionPlans}
+          linksAvailable={pendingLinksCount > 0 && settings.linkHelpEnabled !== false}
+          onLinks={onOpenLinks}
+        />
+      </div>
+      {selectedChat && editingChatId === selectedChat.id ? (
+        <input
+          className="header-rename"
+          autoFocus
+          maxLength={64}
+          value={editingTitle}
+          onChange={(event) => setEditingTitle(event.target.value)}
+          onBlur={() => saveChatName(selectedChat.id)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") saveChatName(selectedChat.id);
+            if (event.key === "Escape") setEditingChatId(null);
+          }}
+        />
+      ) : (
+        <span
+          className="chat-header-title"
+          onDoubleClick={() => {
+            if (selectedChat) beginRenameChat(forkFamily?.root ?? selectedChat);
+          }}
+        >
+          {selectedProject ? `${selectedProject.emoji} ${selectedProject.name}  /  ` : ""}
+          {(forkFamily?.root ?? selectedChat)?.title ?? t("Новый чат")}
+        </span>
+      )}
+      {selectedChat && forkFamily && forkFamily.tabs.length > 1 && (
+        <ForkTabs
+          tabs={forkFamily.tabs.map((tab) => {
+            const isRoot = tab.id === forkFamily.root.id;
+            const parentId = tab.forkedFrom?.chatId;
+            const parentChat = parentId
+              ? forkFamily.tabs.find((item) => item.id === parentId)
+              : undefined;
+            const parentTitle = !isRoot
+              ? parentChat
+                ? parentChat.id === forkFamily.root.id
+                  ? t("Основной")
+                  : parentChat.title
+                : t("Основной")
+              : undefined;
+            return { id: tab.id, title: tab.title, isRoot, parentTitle };
+          })}
+          activeId={selectedChat.id}
+          onSelect={(id) => {
+            const target = chats.find((item) => item.id === id);
+            if (target) selectChat(target);
+          }}
+          onRename={(id, nextTitle) =>
+            setChats((current) =>
+              current.map((item) => (item.id === id ? { ...item, title: nextTitle } : item)),
+            )
+          }
+          onDelete={(id) => void deleteFork(id)}
+        />
+      )}
+      <div className="header-right-actions">
+        {selectedChat && selectedChat.messages.length > 0 && (
+          <button
+            type="button"
+            className="fork-chat-button"
+            disabled={forkBusy || (forkFamily?.forks.length ?? 0) >= MAX_FORKS_PER_CHAT}
+            onClick={() => void forkCurrentChat()}
+            aria-label={t("Создать ветку чата")}
+            data-tooltip={
+              (forkFamily?.forks.length ?? 0) >= MAX_FORKS_PER_CHAT
+                ? t("Максимум {{count}} веток для одного чата", { count: MAX_FORKS_PER_CHAT })
+                : t("Создать ветку (форк)")
+            }
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="6" cy="6" r="2.5" />
+              <circle cx="18" cy="6" r="2.5" />
+              <circle cx="6" cy="18" r="2.5" />
+              <path d="M6 8.5v7M18 8.5c0 4-3 5.5-12 5.5" />
+            </svg>
+          </button>
+        )}
+        {selectedProject && (
+          <button
+            className={`project-panel-toggle ${projectPanelOpen ? "active" : ""}`}
+            onClick={() => setProjectPanelOpen((open) => !open)}
+            aria-label={projectPanelOpen ? t("Скрыть файлы проекта") : t("Показать файлы проекта")}
+            data-tooltip={projectPanelOpen ? t("Скрыть файлы проекта") : t("Показать файлы проекта")}
+          >
+            <FilesPanelIcon />
+          </button>
+        )}
+      </div>
+    </header>
+  );
+}

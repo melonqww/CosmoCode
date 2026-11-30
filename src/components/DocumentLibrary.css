@@ -1,0 +1,123 @@
+.document-library .library-feed{padding-top:6px}
+.library-entry{padding:4px 0 22px;min-width:0}
+.library-day{font-size:11px;color:var(--subtle);margin:14px 0 16px}
+.library-source{display:flex;align-items:center;flex-wrap:wrap;gap:12px;font-size:11px;color:var(--subtle);margin-bottom:10px}
+.document-library .library-source button{display:flex;align-items:center;gap:6px;min-width:0;max-width:350px;padding:0;font-size:11px}
+.library-source button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.library-source svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linejoin:round;flex:none}
+.document-library .library-file{display:flex;align-items:center;gap:12px;text-align:left;width:min(100%,420px);padding:13px 16px;border:1px solid var(--line-strong);border-radius:10px;background:var(--raised)}
+.library-file-symbol{display:grid;place-items:center;flex:none;color:var(--subtle)}
+.library-file-symbol svg{width:26px;height:26px}
+.library-file-info{display:flex;flex-direction:column;gap:6px;min-width:0}
+.library-file-info strong{font-size:13px;font-weight:500;overflow-wrap:anywhere}
+.library-file-info small{font-size:11px;color:var(--subtle)}
+.library-progress{color:var(--subtle);font-size:12px;margin:0;padding:8px 24px}
+.document-library .library-empty-add{margin-top:18px;border-color:var(--line-strong);padding:8px 14px;font-size:12px}
+.library-drop-active:after{content:"";position:absolute;inset:3px 6px;border:1px dashed var(--subtle);border-radius:12px;pointer-events:none;z-index:20}
+
+.library-entry{padding:12px 0 28px;margin-bottom:22px;border-bottom:1px solid var(--line)}
+.library-entry:last-child{border-bottom:0}
+.library-group-header{display:flex;align-items:flex-start;gap:12px;margin-bottom:12px}
+.library-group-header .library-source{flex:1;min-width:0;margin:0;gap:10px}
+.library-source time{color:var(--subtle);font-size:11px}
+.library-group-actions{display:flex;align-items:center;gap:7px;margin-left:auto;opacity:0;visibility:hidden;pointer-events:none;transform:translateY(3px);transition:opacity .16s,transform .16s,visibility .16s}
+.library-entry:hover .library-group-actions,.library-entry:focus-within .library-group-actions{opacity:1;visibility:visible;pointer-events:auto;transform:translateY(0)}
+.library-group-actions button,.library-download,.library-edit-file button{display:grid;place-items:center;width:30px;height:30px;padding:6px;flex:none}
+.library-group-actions svg,.library-download svg,.library-edit-file button svg,.library-add-to-group svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.library-group-title{font-size:18px;line-height:1.4;margin:12px 0;font-weight:550;overflow-wrap:anywhere}
+.library-group-text{font-size:13px;line-height:1.7;margin:0 0 15px;white-space:pre-wrap;overflow-wrap:anywhere}
+.library-group-files{display:flex;flex-direction:column;gap:8px}
+.library-file-row{display:flex;align-items:center;gap:8px}
+.document-library .library-file{width:min(calc(100% - 38px),420px)}
+.document-library .library-download{border-color:var(--line);color:var(--subtle)}
+.library-edit-dialog{width:min(720px,calc(100vw - 48px));max-height:calc(100vh - 64px);display:flex;flex-direction:column}
+.library-edit-dialog header{display:flex;align-items:center;justify-content:space-between}
+.library-edit-content{overflow:auto;min-height:0;padding:6px 0 16px}
+.library-edit-content>label{display:flex;flex-direction:column;gap:8px;color:var(--subtle);font-size:12px;margin:14px 0}
+.library-edit-content input:not([hidden]),.library-edit-content textarea{box-sizing:border-box;width:100%;padding:10px 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--main);color:var(--text);font:inherit;font-size:13px}
+.library-edit-content textarea{resize:vertical;min-height:90px}
+.library-edit-files{display:flex;flex-direction:column;gap:7px;margin:18px 0 12px}
+.library-edit-file{display:flex;align-items:center;gap:9px;padding:9px 10px;border:1px solid var(--line);border-radius:9px;font-size:12px}
+.library-edit-file>svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.4;flex:none}
+.library-edit-file>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.document-library .library-add-to-group{display:flex;align-items:center;gap:7px;padding:8px 10px;border-color:var(--line-strong);font-size:12px}
+.library-edit-dialog footer,.library-delete-dialog footer{display:flex;justify-content:flex-end;gap:8px}
+.library-delete-dialog{width:min(430px,calc(100vw - 48px))}
+.library-delete-dialog p{font-size:13px;line-height:1.7;color:var(--subtle)}
+@media(hover:none){.library-group-actions{opacity:1;visibility:visible;pointer-events:auto;transform:none}}
+@media(prefers-reduced-motion:reduce){.library-group-actions{transition:none}}
+
+.document-library .library-source .note-source{display:grid;place-items:center;width:28px;height:28px;padding:4px;flex:none;color:var(--subtle)}
+.document-library .library-source .note-source svg{width:18px;height:18px;stroke-width:1.45;stroke-linecap:round;stroke-linejoin:round}
+
+.document-library .library-group-actions{justify-content:flex-end;margin:17px 0 0;min-width:0}
+.library-group-header{margin-bottom:12px}
+.library-edit-dialog{width:min(760px,calc(100vw - 48px));padding:24px;border-radius:16px;background:var(--raised);border:1px solid var(--line-strong);box-shadow:0 24px 90px #0006}
+.library-edit-dialog header{padding-bottom:16px;border-bottom:1px solid var(--line);gap:18px}
+.library-edit-dialog header h2{font-size:18px;font-weight:550;margin:0}
+.library-edit-dialog header>button{width:30px;height:30px;font-size:20px;color:var(--subtle)}
+.library-edit-content{padding:6px 0 20px}
+.library-edit-content>label{position:relative;gap:8px;margin:18px 0;font-size:12px}
+.library-edit-content input:not([hidden]){height:44px;font-size:15px;padding:10px 13px;border-radius:9px}
+.library-edit-content textarea{resize:none;height:112px;min-height:112px;max-height:112px;overflow-y:auto;padding:11px 13px;line-height:1.6;border-radius:9px}
+.library-edit-content input:focus-visible,.library-edit-content textarea:focus-visible{outline:1px solid var(--subtle);outline-offset:0}
+.library-field-count{align-self:flex-end;font-size:10px;color:var(--muted);line-height:1}
+.library-edit-files{margin:20px 0 12px;gap:8px}
+.library-edit-file{padding:10px 12px;background:var(--main);border-radius:10px}
+.document-library .library-add-to-group{padding:9px 12px;border-style:dashed;border-radius:9px}
+.library-editor-footer{padding-top:16px;border-top:1px solid var(--line)}
+.library-editor-footer>button{padding:9px 16px;font-size:12px;border-color:var(--line-strong)!important}
+.document-library .library-save-button{background:var(--text);color:var(--main);border-color:var(--text)}
+.document-library .library-save-button:hover:not(:disabled){background:var(--text);color:var(--main);filter:brightness(.9)}
+@media(max-width:600px){.library-edit-dialog{padding:18px;width:calc(100vw - 24px)}}
+
+.document-library .library-edit-dialog header>.library-editor-close{display:grid;place-items:center;flex:none;width:30px;height:30px;padding:0;line-height:1;box-sizing:border-box}
+.library-editor-close svg{display:block;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
+
+.library-navigation{gap:8px;min-width:0}
+.library-navigation-arrows{display:flex;align-items:center;gap:2px}
+.library-navigation-arrows button{display:grid;place-items:center;width:27px;height:27px;padding:4px}
+.library-navigation-arrows svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.library-current-folder{font-size:11px;color:var(--subtle);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.library-folder-link{display:flex!important;align-items:center;gap:9px;padding:10px 12px!important;border:1px solid var(--line-strong)!important;border-radius:9px;background:var(--raised)!important;text-align:left;font-size:12px!important;min-width:0;max-width:420px}
+.library-folder-link>svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.library-folder-link>span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.library-folder-link small{font-size:11px;color:var(--subtle)}
+.library-linked-folders,.library-subfolders{display:flex;flex-direction:column;gap:8px;margin:14px 0}
+.library-editor-folders{display:flex;flex-direction:column;gap:10px;margin:18px 0;padding-top:15px;border-top:1px solid var(--line)}
+.library-editor-folders .note-choice-options{top:auto;bottom:100%;background:var(--raised)}
+.library-editor-folders .library-edit-file{margin:0}
+.library-folder-dialog{width:min(430px,calc(100vw - 40px));padding:24px}
+.library-folder-dialog h2{font-size:18px;font-weight:550;margin:0 0 18px}
+.library-folder-dialog>input{width:100%;box-sizing:border-box;border:1px solid var(--line-strong);border-radius:8px;background:var(--main);color:var(--text);font:inherit;font-size:13px;padding:11px 12px}
+.library-folder-dialog>p{font-size:13px;color:var(--subtle);line-height:1.7}
+.library-folder-dialog footer{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
+.library-folder-dialog footer>button{padding:8px 14px;border-color:var(--line-strong)}
+.document-library .library-group-actions button{width:30px;height:30px;padding:5px;color:var(--muted);font-size:16px}
+.document-library .library-group-actions button.active{color:var(--text)}
+.document-library .library-group-actions svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+
+.document-library .library-group-actions svg.pinned-star-icon{width:19px;height:19px}
+
+.library-edit-dialog{width:min(980px,calc(100vw - 56px));height:min(860px,calc(100vh - 64px));max-height:calc(100vh - 64px);padding:28px 32px}
+.library-edit-content{flex:1;min-height:0;padding:0 10px 22px 0}
+.library-edit-dialog header{padding-bottom:20px}
+.library-editor-footer{flex:none;margin-top:4px}
+.library-group-title p,.library-group-text p{margin:0}
+@media(max-width:600px){.library-edit-dialog{width:calc(100vw - 24px);height:calc(100vh - 32px);max-height:calc(100vh - 32px);padding:18px}.library-edit-content{padding-right:4px}}
+
+/* Match the personal-note compose surface. */
+.library-edit-dialog{width:min(940px,calc(100vw - 48px));height:min(740px,calc(100vh - 70px));padding:22px}
+.library-edit-dialog header{border-bottom:0;padding-bottom:0;margin-bottom:18px}
+.library-edit-dialog header h2{font-size:17px;font-weight:600}
+.library-edit-content{padding:0 5px 12px 0;direction:ltr}
+.library-footer-folder{margin-right:auto;min-width:0}
+.library-footer-folder .note-choice>span{display:none}
+.library-footer-folder .note-choice>button{width:auto;max-width:230px;padding:8px 12px;border-color:var(--line);font-size:12px}
+.library-footer-folder .note-choice-options{top:auto;bottom:100%;min-width:180px;max-width:260px}
+.library-editor-footer{border:0;margin-top:18px;padding-top:0}
+@media(max-width:600px){.library-edit-dialog{width:calc(100vw - 20px);height:calc(100vh - 30px);max-height:calc(100vh - 30px);padding:16px}.library-editor-footer{flex-wrap:wrap}.library-footer-folder{flex-basis:100%}}
+
+/* Override the small generic notes-dialog cap for the file composer. */
+.notes-dialog.library-edit-dialog{max-width:940px;width:min(940px,calc(100vw - 48px));flex-shrink:0}
+@media(max-width:600px){.notes-dialog.library-edit-dialog{width:calc(100vw - 20px);max-width:calc(100vw - 20px)}}
