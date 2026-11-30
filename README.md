@@ -30,7 +30,7 @@
 
 CosmoCode is an open-source Windows desktop workspace for everyday thinking, research, writing, documents, notes, and software work. Run local models through Ollama or connect your own cloud API keys — all in one quiet interface that keeps your projects, files, and Obsidian vault close at hand.
 
-https://github.com/user-attachments/assets/43244bbf-8a09-4304-bd4d-6d29f17c5c48
+https://github.com/user-attachments/assets/3afd367c-2689-47bc-bca4-0f52862e1fdf
 
 <p align="center">
   <img src="assets/screenshots/workspace-en.png" alt="CosmoCode main workspace" width="100%">
