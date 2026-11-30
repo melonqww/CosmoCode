@@ -30,7 +30,7 @@
 
 CosmoCode — открытое приложение для Windows для повседневных задач, работы с информацией, документами, заметками, кодом и локальными или облачными моделями. Запускайте модели локально через Ollama или подключайте собственные API-ключи — в одном спокойном интерфейсе, где ваши проекты, файлы и хранилище Obsidian всегда под рукой.
 
-https://github.com/user-attachments/assets/43244bbf-8a09-4304-bd4d-6d29f17c5c48
+https://github.com/user-attachments/assets/08c7e8d6-d93f-49d9-808a-31effd88856a
 
 <p align="center">
   <img src="assets/screenshots/workspace-ru.png" alt="Главный экран CosmoCode" width="100%">
