@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import {mkdir,readFile} from 'node:fs/promises';
+import {mkdir,readFile,writeFile,mkdtemp,rm,access} from 'node:fs/promises';
+import path from 'node:path';
 import {build} from 'esbuild';
 const dir='tests/.task-runtime/recovery';await mkdir(dir,{recursive:true});
 const mock=await readFile('tools/mock-ipc.mjs','utf8');
@@ -119,5 +120,22 @@ await check('A new question and changed metadata preconditions do not retain sta
 });
 await check('A deferred over-sized batch call can execute in a smaller following batch',async()=>{
  const r=await run([{toolCalls:[1,2,3].map(n=>call('read_text_file',{path:`${n}.md`}))},{toolCalls:[call('read_text_file',{path:'3.md'})]},{content:'Read'}]);assert.equal(r.mock.executed,3);assert.equal(r.outputs[2].recovery.kind,'batch_limit');assert.equal(r.outputs[3].recovery,undefined);
+});
+await check('Missing-parent preflight recovers after real directory creation without weakening uncertain-write guards',async()=>{
+ process.argv[2]='--library';const {runAdapter}=await import('../../src-tauri/resources/adapters/adapter.mjs');
+ const parent=path.resolve(dir),fixture=await mkdtemp(path.join(parent,'parent-recovery-'));
+ try{
+  const root=path.join(fixture,'project');await mkdir(root);await writeFile(path.join(root,'canary.txt'),'KEEP');
+  const input={roots:[root],config:{files:true,code:true},mode:'auto',checkpointDir:path.join(fixture,'checkpoints'),requestId:'parent-recovery'};
+  const args={path:'vault/Projects/Orion.md',content:'# Orion\n'},g=new ToolLoopGuard();
+  g.begin('write_file',args);const missing=await runAdapter({...input,action:'execute',name:'write_file',args});assert.equal(missing.executed,false);assert.equal(missing.verification.changed,false);assert.equal(missing.error.code,'ENOENT');
+  g.complete('write_file',args,missing);const recovery=toolRecovery('write_file',missing);assert.equal(recovery.kind,'not_found');g.recordFailure('write_file',args,recovery);assert(g.check('write_file',args));
+  await assert.rejects(()=>access(input.checkpointDir));
+  const folder={path:'vault/Projects'};g.begin('create_directory',folder);const made=await runAdapter({...input,action:'execute',name:'create_directory',args:folder});assert.equal(made.verification.status,'verified');g.complete('create_directory',folder,made);assert.equal(g.check('write_file',args),null);
+  const saved=await runAdapter({...input,action:'execute',name:'write_file',args});assert.equal(saved.verification.status,'verified');assert.equal(await readFile(path.join(root,args.path),'utf8'),args.content);assert.equal(await readFile(path.join(root,'canary.txt'),'utf8'),'KEEP');
+  await assert.rejects(()=>runAdapter({...input,action:'execute',name:'write_file',args:{path:path.join(fixture,'outside/new.md'),content:'NO'}}));await assert.rejects(()=>access(path.join(fixture,'outside')));
+  await writeFile(path.join(root,'not-a-directory'),'file');const invalid=await runAdapter({...input,action:'execute',name:'write_file',args:{path:'not-a-directory/note.md',content:'NO'}});assert.equal(invalid.executed,false);assert.equal(invalid.error.code,'ENOTDIR');
+  const uncertain=new ToolLoopGuard();uncertain.markUncertain('write_file',args);uncertain.complete('create_directory',folder,made);assert(uncertain.check('write_file',args));
+ }finally{assert(path.dirname(fixture)===parent);await rm(fixture,{recursive:true,force:true});}
 });
 console.log(`${checks.length} tool recovery checks passed`);

@@ -31,7 +31,11 @@ export async function readCodeSection(file, { startLine = 1, lineCount = 120, he
         reader.close();
         stream.destroy();
     }
-    return { path: file, startLine, endLine: selected.length ? startLine + selected.length - 1 : null, text: selected.join('\n'), partial: startLine > 1 || truncated, truncated, note: 'Actual file line numbers, starting at 1. Read the relevant range before editing.' };
+    return { path: file, startLine, endLine: selected.length ? startLine + selected.length - 1 : null, text: selected.join('\n'), partial: startLine > 1 || truncated, truncated,
+        nextStartLine: truncated && selected.length ? startLine + selected.length : null,
+        note: truncated
+            ? selected.length ? 'Partial file read. Unread lines remain; continue at nextStartLine or use code_search. Missing text in this range is not proof of absence in the file.' : 'The requested line exceeds the text budget. Use code_search to locate relevant text; repeating this range will not progress.'
+            : startLine > 1 ? 'End of file reached for this range; earlier lines were not included.' : 'Complete file read. Line numbers start at 1.' };
 }
 const escape = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Literal project search. Definitions are line heuristics, not semantic analysis. */

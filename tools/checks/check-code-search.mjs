@@ -20,6 +20,13 @@ try{
   const input={config:{files:true,code:true},roots:[root],projectRoots:[root],mode:'auto'};
   const catalog=await runAdapter({...input,action:'catalog'});assert(catalog.tools.find(tool=>tool.function.name==='read_text_file').function.parameters.properties.startLine);assert(catalog.tools.find(tool=>tool.function.name==='code_search').function.parameters.properties.mode);
   const section=await runAdapter({...input,action:'execute',name:'read_text_file',args:{path:'src/alpha.ts',startLine:3,lineCount:1}});assert.equal(section.text,'  return 1;');
+  const large=Array.from({length:5400},(_,i)=>`строка ${i+1}`);large[2700]='MIDDLE';large[5399]='END';await writeFile(path.join(root,'large.txt'),large.join('\r\n'));
+  const first=await runAdapter({...input,action:'execute',name:'read_text_file',args:{path:'large.txt'}});
+  assert.equal(first.startLine,1);assert.equal(first.endLine,200);assert.equal(first.partial,true);assert.equal(first.truncated,true);assert.equal(first.nextStartLine,201);assert(!first.text.includes('MIDDLE'));
+  const middle=await runAdapter({...input,action:'execute',name:'read_text_file',args:{path:'large.txt',startLine:2701,lineCount:1}});assert.equal(middle.text,'MIDDLE');assert.equal(middle.nextStartLine,2702);
+  const end=await runAdapter({...input,action:'execute',name:'read_text_file',args:{path:'large.txt',startLine:5400,lineCount:1}});assert.equal(end.text,'END');assert.equal(end.truncated,false);assert.equal(end.nextStartLine,null);assert.equal(end.partial,true);
+  const small=await runAdapter({...input,action:'execute',name:'read_text_file',args:{path:'src/alpha.ts'}});assert.equal(small.partial,false);assert.equal(small.nextStartLine,null);
+  await writeFile(path.join(root,'long-line.txt'),'x'.repeat(25000));const long=await readCodeSection(path.join(root,'long-line.txt'),{lineCount:1});assert(long.truncated);assert.equal(long.nextStartLine,null);assert(long.note.includes('will not progress'));
   await assert.rejects(()=>runAdapter({...input,action:'execute',name:'read_text_file',args:{path:path.resolve('README.md'),startLine:1,lineCount:1}}));
  });
  console.log(`${count} real ripgrep checks passed`);

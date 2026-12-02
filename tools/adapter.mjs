@@ -246,7 +246,7 @@ async function executeAdapter(input) {
         }
         const read = tools.find(tool => tool.function.name === 'read_text_file');
         if (read) {
-            read.function.description = 'Read a UTF-8 file. For a code_search match, use startLine and lineCount (1–400) to read its actual file lines without head/tail. ' + read.function.description;
+            read.function.description = 'Read a UTF-8 file in bounded line ranges (up to 16 MiB). Default: first 200 lines, NOT necessarily the whole file. Returns text, startLine, endLine, partial, truncated and nextStartLine. If partial/truncated, do not conclude that unread content is absent: continue with startLine=nextStartLine and lineCount (1–400), or use code_search for targeted matches. Explicit head/tail select only that portion. Do not combine head/tail with startLine/lineCount.';
             read.function.parameters = { ...read.function.parameters, properties: { ...read.function.parameters.properties, startLine: { type: 'integer', minimum: 1 }, lineCount: { type: 'integer', minimum: 1, maximum: 400 } } };
         }
         if (input.config.files && input.roots.length)
@@ -331,10 +331,8 @@ async function executeAdapter(input) {
         }
         else
             parameters.path = await checkedPath(input, args.path, ["write_file", "create_directory"].includes(name));
-        if (name === 'read_text_file' && (args.startLine !== undefined || args.lineCount !== undefined))
-            return readCodeSection(parameters.path, args);
-        if (name === "read_text_file" && parameters.head === undefined && parameters.tail === undefined)
-            parameters.head = 200;
+        if (name === 'read_text_file' && (args.startLine !== undefined || args.lineCount !== undefined || parameters.head === undefined && parameters.tail === undefined))
+            return readCodeSection(parameters.path, { ...args, startLine: args.startLine ?? 1, lineCount: args.lineCount ?? 200 });
         return await withServer("files", input, c => c.callTool({ name, arguments: parameters }));
     }
     if (name === "code_search") {
@@ -381,6 +379,19 @@ export async function runAdapter(input) {
         return accessPolicy(input);
     if (input.action === 'execute')
         input = await authorize(input);
+    // A missing parent is a known pre-dispatch failure, not an uncertain write.
+    // Keep this before checkpoints and before contacting the filesystem server.
+    if (input.action === 'execute' && input.name === 'write_file') {
+        const target = await checkedPath(input, input.args.path, true);
+        try {
+            if (!(await lstat(path.dirname(target))).isDirectory()) {
+                return { isError: true, executed: false, error: { code: 'ENOTDIR', message: 'The parent path is not a directory.' }, verification: { status: 'failed', kind: 'preflight', changed: false } };
+            }
+        } catch (error) {
+            if (error.code !== 'ENOENT') throw error;
+            return { isError: true, executed: false, error: { code: 'ENOENT', message: 'Parent directory does not exist. Create the requested parent directory inside the authorized project, then retry this write.' }, verification: { status: 'failed', kind: 'preflight', changed: false } };
+        }
+    }
     if (input.action === 'execute' && input.name === 'apply_patch') {
         try {
             input.preparedPatch = await prepareMultiPatch(input);
