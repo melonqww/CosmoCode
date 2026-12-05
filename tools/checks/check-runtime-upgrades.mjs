@@ -24,7 +24,7 @@ await check('Core capabilities do not depend on wording or language; advanced to
  const base=selected('Найди определение функции в проекте');
  for(const query of ['Исправь код в проекте','Пусть тут появится assets','Prepara un directorio vacío','Прочитай README.md'])assert.deepEqual(selected(query),base);
  for(const name of ['code_search','read_text_file','write_file','create_directory','web_search'])assert(base.includes(name));
- assert(!base.includes('create_document'));assert(api.discoveryTool(catalog).function.parameters.properties.groups.items.enum.includes('documents'));
+ assert(base.includes('create_document'));assert(base.includes('read_document'));assert(api.discoveryTool(catalog).function.parameters.properties.groups.items.enum.includes('documents'));
  for(const name of ['read_multiple_files','news_search','image_search','delete_path'])assert(!base.includes(name));
 });
 await check('Every enabled media/document/web capability is advertised by discovery',()=>{

@@ -3,6 +3,7 @@ import {InstallCancelled} from "../lib/extensionTransfers";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { translateGithubText } from "../lib/githubImportI18n";
 import {
   localSkills,
   skillCatalog,
@@ -42,7 +43,8 @@ export function SkillsCatalog({
 }) {
   const { t } = useTranslation();
   const notices = useCatalogNotices("skill");
-  const label = (skill: Skill, text: string) => (skill.origin === "user" ? text : t(text));
+  const label = (skill: Skill, text: string) =>
+    skill.origin === "user" ? translateGithubText(text, t) : t(text);
   const [state, setState] = useState<SkillState>({ installed: [], damaged: [] });
   const [availability, setAvailability] = useState<Record<string, boolean>>({});
   const [ready, setReady] = useState(false),
@@ -117,7 +119,7 @@ export function SkillsCatalog({
   function readableError(reason: unknown) {
     return /not found|unknown command/i.test(String(reason))
       ? t("Для установки скиллов нужна новая сборка приложения.")
-      : String(reason);
+      : translateGithubText(String(reason), t);
   }
   function dismiss() {
     if (busy && !progress) return;
@@ -168,9 +170,20 @@ export function SkillsCatalog({
       totalBytes: skill.files.reduce((sum, file) => sum + file.bytes, 0),
     });
     try {
-      const installed = await localSkills.install(skill.id, (value) => {
-        if (alive.current && operation.current===skill.id) setProgress(value);
-      }, state.installed.some(item=>item.id===skill.id));
+      const installed =
+        skill.origin === "user" && skill.repository
+          ? await localSkills.updateGithub(skill.id).then((updated) => ({
+              id: updated.id,
+              revision: updated.revision,
+              installedAt: Math.floor(Date.now() / 1000),
+            }))
+          : await localSkills.install(
+              skill.id,
+              (value) => {
+                if (alive.current && operation.current === skill.id) setProgress(value);
+              },
+              state.installed.some((item) => item.id === skill.id),
+            );
       skillsChanged();
       if (alive.current && operation.current===skill.id) {
         setState((current) => ({

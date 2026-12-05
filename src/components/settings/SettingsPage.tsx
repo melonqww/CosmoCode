@@ -24,6 +24,7 @@ import { ModelTuning } from "../models/ModelTuning";
 import { SettingsHeader } from "../SettingsHeader";
 import { SnapSlider } from "../ui/SnapSlider";
 import { StorageSettings } from "../StorageSettings";
+import { MemorySettings } from "../MemorySettings";
 import { ThemeSelect } from "../ThemeSelect";
 import { ChevronIcon } from "../app/AppIcons";
 
@@ -205,6 +206,26 @@ export function SettingsPage({
               </section>
               <section className="setting-row">
                 <div>
+                  <h2>{t("Сворачивать в трей при закрытии")}</h2>
+                  <p>
+                    {t(
+                      "При нажатии на крестик окно скрывается в область уведомлений, чтобы автоматизации и фоновые задачи продолжали работать.",
+                    )}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-label={t("Сворачивать в трей при закрытии")}
+                  aria-checked={settings.minimizeToTray !== false}
+                  className={`toggle ${settings.minimizeToTray !== false ? "on" : ""}`}
+                  onClick={() => patchSettings({ minimizeToTray: settings.minimizeToTray === false })}
+                >
+                  <span />
+                </button>
+              </section>
+              <section className="setting-row">
+                <div>
                   <h2>{t("Подсказка о ссылках")}</h2>
                   <p>{t("Показывать справку при добавлении ссылок.")}</p>
                 </div>
@@ -219,6 +240,7 @@ export function SettingsPage({
                   <span />
                 </button>
               </section>
+              <MemorySettings settings={settings} patchSettings={patchSettings} />
               <section className="setting-row">
                 <div>
                   <h2>{t("Память Obsidian")}</h2>

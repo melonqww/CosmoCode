@@ -232,7 +232,7 @@ export async function compactMemory(options: {
   previousVersion?: MemoryVersion;
   previousVersionId?: string;
   canceled: () => boolean;
-  onProgress: (detail: string) => void;
+  onProgress?: (detail: string) => void;
 }): Promise<MemoryVersion> {
   const { requestId, model, limit, previous, current } = options;
   const summaryModel = options.compactionModel?.trim() || model;
@@ -439,7 +439,7 @@ export async function compactMemory(options: {
     let lastReason = "";
     for (let attempt = 0; attempt < 2; attempt++) {
       if (options.canceled()) throw new Error("Генерация остановлена");
-      options.onProgress(
+      options.onProgress?.(
         `Сводка ${label}${attempt ? `: исправление ${attempt}/1` : ": сохранение ключевых сведений"}…${lastReason ? " " + lastReason : ""}`,
       );
       const sourceMessages: InferenceMessage[] = [
@@ -551,7 +551,7 @@ export async function compactMemory(options: {
         if (record.text.length < 2048) {
           if (allowFallback) {
             usedFallback = true;
-            options.onProgress(`Сводка ${label}: применяю быстрое локальное сокращение…`);
+            options.onProgress?.(`Сводка ${label}: применяю быстрое локальное сокращение…`);
             candidate = safeSummary(
               buildDeterministicSummary({
                 previousSummary: candidate,
@@ -584,7 +584,7 @@ export async function compactMemory(options: {
           },
         ];
       }
-      options.onProgress(
+      options.onProgress?.(
         `Сводка ${label}: разделяю источник на меньшие части для сохранения важных сведений…`,
       );
       await summarizeGroup(left, label + ".1", depth + 1);
@@ -593,7 +593,7 @@ export async function compactMemory(options: {
     }
     if (allowFallback) {
       usedFallback = true;
-      options.onProgress(`Сводка ${label}: применяю быстрое локальное сокращение…`);
+      options.onProgress?.(`Сводка ${label}: применяю быстрое локальное сокращение…`);
       candidate = safeSummary(
         buildDeterministicSummary({
           previousSummary: candidate,

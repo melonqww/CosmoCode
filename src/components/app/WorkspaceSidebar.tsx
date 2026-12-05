@@ -17,6 +17,8 @@ type WorkspaceSidebarProps = {
   sidebarCollapsed: boolean;
   storageOpen: boolean;
   integrationsOpen: boolean;
+  automationsOpen: boolean;
+  activeAutomationsCount: number;
   settingsOpen: boolean;
   hasCatalogUpdates: boolean;
   search: string;
@@ -46,6 +48,7 @@ type WorkspaceSidebarProps = {
   openRowMenu: (event: ReactMouseEvent, kind: "project" | "folder", id: string) => void;
   onOpenStorage: () => void;
   onOpenIntegrations: () => void;
+  onOpenAutomations: () => void;
   onCreateProject: () => void;
   onOpenSettings: () => void;
 };
@@ -54,6 +57,8 @@ export function WorkspaceSidebar({
   sidebarCollapsed,
   storageOpen,
   integrationsOpen,
+  automationsOpen,
+  activeAutomationsCount,
   settingsOpen,
   hasCatalogUpdates,
   search,
@@ -83,6 +88,7 @@ export function WorkspaceSidebar({
   openRowMenu,
   onOpenStorage,
   onOpenIntegrations,
+  onOpenAutomations,
   onCreateProject,
   onOpenSettings,
 }: WorkspaceSidebarProps) {
@@ -240,6 +246,18 @@ export function WorkspaceSidebar({
         </div>
       </div>
       <div className="sidebar-actions">
+        <button
+          type="button"
+          className={`new-chat sidebar-automations-btn${automationsOpen && !settingsOpen && !storageOpen ? " active" : ""}`}
+          onClick={onOpenAutomations}
+        >
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 7v5l3 2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          <span>{t("Автоматизации")}</span>
+          {activeAutomationsCount > 0 && <span className="sidebar-auto-badge">{activeAutomationsCount}</span>}
+        </button>
         <button className="new-chat" onClick={() => startChat()}>
           <PlusIcon />
           {t("Новый чат")}

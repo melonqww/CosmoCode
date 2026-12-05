@@ -7,6 +7,7 @@ const keys = [
   "photon-project-modes-v1",
   "cosmocode-hardware-warning-dismissals-v1",
   "cosmocode.skill-commands.v1",
+  "cosmocode.automations.v1",
   "cosmocode-language-v1",
 ];
 let cache: Record<string, unknown> = {},

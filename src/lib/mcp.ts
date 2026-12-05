@@ -16,7 +16,26 @@ export type LocalMcpConfig = {
 export type McpTool = { name: string; description?: string; inputSchema: Record<string, unknown> };
 export type McpCatalog = { transport: "stdio"; tools: McpTool[]; checkedAt: string };
 export type McpConnection = { config: LocalMcpConfig; catalog: McpCatalog | null; needsInstall?: boolean };
+export type GithubMcpInspectResult = {
+  repository: string;
+  author: string;
+  branch: string;
+  revision: string;
+  license: string;
+  stars: number;
+  suggestedId: string;
+  name: string;
+  description: string;
+  kind: string;
+  packageName: string;
+  command: string;
+  args: string[];
+  preview: string;
+  riskLevel: "clean" | "caution" | "warning";
+  warnings: string[];
+};
 export const localMcp = {
+  inspectGithub: (url: string) => invoke<GithubMcpInspectResult>("mcp_inspect_github", { url }),
   blenderAddon: () => invoke<void>("mcp_open_blender_addon"),
   install: (id: string, onProgress: (event: McpProgress) => void = () => {}, update = false) => runExtensionInstall({
     kind:"mcp",id,name:id,operation:update?"update":"install",onProgress,

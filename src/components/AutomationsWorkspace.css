@@ -1,0 +1,615 @@
+.automations-workspace {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding: 24px 32px 32px;
+  gap: 20px;
+  overflow: auto;
+  box-sizing: border-box;
+  color: var(--text);
+}
+
+.automations-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.automations-header-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.automations-header-left h1 {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 650;
+  color: var(--text);
+}
+
+.automations-header-left p {
+  margin: 5px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.automations-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.automations-btn {
+  padding: 8px 14px;
+  border-radius: 9px;
+  border: 1px solid var(--line-strong);
+  background: var(--input);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, opacity 150ms ease;
+}
+
+.automations-btn:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.automations-btn.primary {
+  background: var(--accent, #2f7df6);
+  border-color: transparent;
+  color: #fff;
+}
+
+.automations-btn.primary:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
+.automations-btn.danger:hover:not(:disabled) {
+  border-color: #d9534f;
+  color: #f27470;
+}
+
+.automations-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.automations-empty {
+  margin-top: 20px;
+  padding: 36px 24px;
+  border-radius: 14px;
+  border: 1px dashed var(--line-strong);
+  background: var(--raised);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+}
+
+.automations-empty h2 {
+  margin: 0;
+  font-size: 16px;
+  color: var(--text);
+}
+
+.automations-empty p {
+  margin: 0;
+  max-width: 480px;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.automations-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.automation-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  background: var(--raised);
+}
+
+.automation-card.disabled {
+  opacity: 0.72;
+}
+
+.automation-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.automation-card-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.automation-card-title-row h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.automation-badge {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--input);
+  color: var(--subtle);
+}
+
+.automation-badge.goal {
+  border-color: rgba(88, 166, 255, 0.45);
+  color: #7cc0ff;
+}
+
+.automation-prompt {
+  margin: 0;
+  font-size: 13px;
+  color: var(--subtle);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.automation-meta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.automation-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.automation-history {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.automation-history-pill {
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--input);
+  color: var(--subtle);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.automation-history-pill:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+
+/* Native-styled Automation Create/Edit Dialog */
+.automation-dialog {
+  width: min(620px, calc(100vw - 40px));
+  max-height: calc(100vh - 40px);
+  display: flex;
+  flex-direction: column;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 20px 80px rgba(0, 0, 0, 0.45);
+  color: var(--text);
+  overflow: hidden;
+}
+
+.automation-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 22px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.automation-dialog-header h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.automation-dialog-close {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.automation-dialog-close:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.automation-dialog-body {
+  padding: 18px 22px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.automation-dialog-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 14px 22px;
+  border-top: 1px solid var(--line);
+}
+
+.automation-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.automation-field > label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--subtle);
+}
+
+.automation-input,
+.automation-textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--line-strong);
+  background: var(--input);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  transition: border-color 150ms ease;
+}
+
+.automation-input:focus,
+.automation-textarea:focus {
+  outline: none;
+  border-color: var(--subtle);
+}
+
+.automation-textarea {
+  min-height: 88px;
+  resize: vertical;
+}
+
+.automation-field .catalog-select {
+  width: 100%;
+}
+
+.automation-field .catalog-select-trigger {
+  width: 100%;
+  min-height: 38px;
+  justify-content: space-between;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid var(--line-strong);
+  background: var(--input);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.automation-field .catalog-select-trigger > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.automation-field .catalog-select-menu {
+  width: 100%;
+  max-height: 220px;
+  overflow-y: auto;
+  z-index: 40;
+}
+
+.automation-form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+@media (max-width: 560px) {
+  .automation-form-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.automation-days {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.automation-day-btn {
+  padding: 6px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: var(--input);
+  color: var(--subtle);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.automation-day-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.automation-day-btn.active {
+  background: var(--hover);
+  border-color: var(--text);
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* Segmented model mode & thinking card */
+.automation-model-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 13px 14px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: var(--input);
+}
+
+.automation-model-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.automation-model-top > span {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--subtle);
+}
+
+.automation-segment {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--raised);
+  gap: 2px;
+}
+
+.automation-segment button {
+  padding: 5px 11px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.automation-segment button:hover {
+  color: var(--text);
+}
+
+.automation-segment button.active {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.automation-model-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.automation-thinking-wrap {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.automation-goal-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: var(--input);
+}
+
+.automation-goal-row strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.automation-goal-row small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.automation-form-error {
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(217, 83, 79, 0.5);
+  background: rgba(217, 83, 79, 0.1);
+  color: #f27470;
+  font-size: 12px;
+}
+
+.automation-card-description {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.automation-card-error {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(217, 83, 79, 0.45);
+  background: rgba(217, 83, 79, 0.08);
+  color: #f27470;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.automation-card-error button {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(217, 83, 79, 0.45);
+  background: transparent;
+  color: #f27470;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.automation-card-error button:hover {
+  background: rgba(217, 83, 79, 0.15);
+}
+
+.automation-history-pill.error {
+  border-color: rgba(217, 83, 79, 0.5);
+  color: #f27470;
+}
+
+.automation-prompt-editor {
+  position: relative;
+}
+
+.automation-prompt-surface {
+  position: relative;
+  border-radius: 9px;
+  border: 1px solid var(--line-strong);
+  background: var(--input);
+  transition: border-color 150ms ease;
+}
+
+.automation-prompt-surface:focus-within {
+  border-color: var(--subtle);
+}
+
+.automation-prompt-surface .automation-textarea {
+  position: relative;
+  z-index: 1;
+  border: 0;
+  background: transparent;
+  min-height: 96px;
+}
+
+.automation-prompt-surface .automation-textarea.has-highlight {
+  color: transparent;
+  caret-color: var(--text);
+}
+
+.automation-prompt-surface .composer-skill-highlight {
+  padding: 9px 12px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.automation-field-hint {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.message-automation-tag {
+  font-size: 11px;
+  color: var(--muted);
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--input);
+  margin-right: 4px;
+}
+
+.sidebar-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sidebar-automations-btn {
+  justify-content: flex-start;
+  position: relative;
+}
+
+.sidebar-automations-btn.active {
+  border-color: var(--line-strong);
+  background: var(--hover);
+}
+
+.sidebar-auto-badge {
+  margin-left: auto;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--hover);
+  border: 1px solid var(--line-strong);
+  color: var(--text);
+}

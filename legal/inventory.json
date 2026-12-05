@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-30T06:15:00.431Z",
+  "generatedAt": "2026-12-03T14:39:43.623Z",
   "application": {
     "name": "CosmoCode",
     "license": "MIT",
@@ -13595,8 +13595,8 @@
     },
     {
       "file": "rg.exe",
-      "sha256": "60a38a0f92481723d0e39cfae0d416670a2e7bd9eb79af28910ebba0697c5f11",
-      "version": "ripgrep 15.2.0 (rev 138e1017f9)\n\nfeatures:-pcre2\nsimd(compile):+SSE2,-SSSE3,-AVX2\nsimd(runtime):+SSE2,+SSSE3,+AVX2\n\nPCRE2 is not available in this build of ripgrep.",
+      "sha256": "e5dd8157f7f8774beebdcb3f57dda2bc57f4611827ef236e7974bb0a56c0dd19",
+      "version": "ripgrep 15.2.0 (rev 9702f70ea6)\n\nfeatures:-pcre2\nsimd(compile):+SSE2,-SSSE3,-AVX2\nsimd(runtime):+SSE2,+SSSE3,+AVX2\n\nPCRE2 is not available in this build of ripgrep.",
       "provenance": {
         "version": "15.2.0",
         "platform": "x86_64-pc-windows-msvc",
@@ -13609,9 +13609,9 @@
           "features": "default; PCRE2 disabled",
           "retrievedAt": "2026-10-07T08:16:33.146Z"
         },
-        "binarySha256": "60a38a0f92481723d0e39cfae0d416670a2e7bd9eb79af28910ebba0697c5f11",
+        "binarySha256": "e5dd8157f7f8774beebdcb3f57dda2bc57f4611827ef236e7974bb0a56c0dd19",
         "inventory": "ripgrep/inventory.json",
-        "inventorySha256": "298199e3b5adf8b64c4766afe1e0e2fa098a166c692df917a5ef21f052a439ff",
+        "inventorySha256": "388c4d259be1bf993bc73ecd2ccfef1bf15064502ac4244ae3202c25c97dfbe0",
         "toolchain": "rustc 1.98.1 (48a229cea 2026-09-01)\nbinary: rustc\ncommit-hash: 48a229ceaefd4985c50990b14116b6d856af0985\ncommit-date: 2026-09-01\nhost: x86_64-pc-windows-msvc\nrelease: 1.98.1\nLLVM version: 22.1.8\n",
         "embeddedDependencyInventory": "Active Cargo normal/build closure with copied full notices; PCRE2 disabled"
       },
@@ -14549,6 +14549,8 @@
   "futureRequirements": [
     "Before offering a hosted service, shared search credentials, centralized result redistribution, or a paid contractual product, review provider contracts, seller/contact information and applicable terms."
   ],
-  "releaseReady": true,
-  "releaseQuestions": []
+  "releaseReady": false,
+  "releaseQuestions": [
+    "Search service review: Reviewed search file changed: tools/search-api.mjs"
+  ]
 }

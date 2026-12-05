@@ -47,3 +47,27 @@
 .skill-card{align-items:flex-start}.skill-card .mcp-card-copy{gap:7px}.skill-details-dialog{width:min(600px,calc(100vw - 48px))}.skill-description{margin:0;font-size:13px;line-height:1.7;color:var(--subtle)}.skill-metadata{display:flex;flex-wrap:wrap;gap:18px 32px;margin:0;font-size:12px}.skill-metadata div{display:flex;flex-direction:column;gap:5px}.skill-metadata dt{color:var(--muted)}.skill-metadata dd{margin:0;color:var(--text)}.skill-source-link{align-self:flex-start;color:var(--subtle);font-size:12px;text-underline-offset:3px}.skill-source-link:hover{color:var(--text)}.skill-source-link:focus-visible{outline:2px solid var(--subtle);outline-offset:4px}.skill-capabilities h3{font-size:13px;margin:0 0 10px}.skill-capabilities ul{margin:0;padding-left:19px;font-size:12px;line-height:1.8;color:var(--subtle)}.skill-install-progress{display:flex;flex-direction:column;gap:9px;font-size:12px;color:var(--subtle)}.skill-install-progress progress{width:100%;height:6px;accent-color:var(--subtle)}.mcp-config-dialog footer .skill-install-button{background:var(--hover);border-color:var(--line-strong)}
 .skill-card-shell{position:relative;min-width:0}.skill-card-shell>.skill-card{width:100%}.skill-card-shell:has(.skill-settings-button) .mcp-card-copy{padding-right:34px}.skill-card-shell:has(.model-folder-button) .mcp-card-copy{padding-right:68px}.skill-card-shell>.model-folder-button{position:absolute;right:42px;top:12px;width:30px;height:30px;padding:0;display:grid;place-items:center}.skill-settings-button{position:absolute;right:8px;top:12px;display:grid;place-items:center;width:30px;height:30px;border:0;border-radius:7px;background:transparent;color:var(--muted);cursor:pointer;transition:background-color 160ms ease,color 160ms ease}.skill-settings-button:hover{background:var(--hover);color:var(--text)}.skill-settings-button svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linejoin:round}.skill-command-settings{display:flex;flex-direction:column;gap:9px;padding:14px;border:1px solid var(--line);border-radius:10px}.skill-command-settings>label{font-size:12px}.skill-command-field{display:flex;align-items:center;gap:8px}.skill-command-field>span{font-size:16px;color:var(--muted)}.skill-command-settings .mcp-error{margin:0}@media(prefers-reduced-motion:reduce){.skill-settings-button{transition:none}}
 .skill-create-hint{font-size:11px;line-height:1.6;color:var(--muted);margin:0 12px 16px;opacity:.8}.skill-create-hint code{font-family:var(--font-mono,monospace);font-size:11px}.mcp-card.skill-card .mcp-card-copy{padding-left:0}.skill-install-progress progress:not([value]){width:100%;height:4px}
+
+.mcp-search-row{display:flex;align-items:stretch;gap:10px;margin:0 0 18px}
+.mcp-search-row .mcp-search{flex:1;margin:0}
+.skill-github-import-button{flex:none;padding:0 14px;min-height:40px;border:1px solid var(--line-strong);border-radius:9px;background:var(--input);color:var(--text);font:inherit;font-size:13px;cursor:pointer;white-space:nowrap;transition:background-color 160ms ease,border-color 160ms ease}
+.skill-github-import-button:hover{background:var(--hover);border-color:var(--subtle)}
+.github-import-dialog{width:min(680px,calc(100vw - 48px))}
+.github-import-list{flex:none;display:flex;flex-direction:column;gap:6px;max-height:170px;overflow-y:auto}
+.github-import-list-item{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;cursor:pointer;background:transparent;transition:background-color 140ms ease,border-color 140ms ease}
+.github-import-list-item:hover,.github-import-list-item.active{border-color:var(--line-strong);background:var(--hover)}
+.github-import-list-name{flex:1;min-width:0;display:flex;align-items:center;gap:8px;font-size:12px}
+.github-import-list-name code{font-size:11px;color:var(--muted)}
+.github-import-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.github-import-fields label{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--subtle)}
+.github-import-warnings{flex:none;padding:10px 12px;border-radius:8px;font-size:12px;line-height:1.5;border:1px solid var(--line-strong);color:var(--subtle)}
+.github-import-warnings.warning{border-color:#d97706}
+.github-import-warnings ul{margin:6px 0 0;padding-left:18px}
+.github-import-preview-block{flex:none;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.github-import-preview-head{flex:none;display:flex;align-items:center;justify-content:space-between;padding:8px 12px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--line)}
+.github-import-preview{margin:0;padding:12px;min-height:160px;max-height:320px;resize:vertical;overflow:auto;font-size:12px;line-height:1.55;white-space:pre-wrap;word-break:break-word;background:var(--input);color:var(--text)}
+.github-risk-badge{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--line-strong);color:var(--muted)}
+.github-risk-badge.clean{color:#22c55e;border-color:rgba(34,197,94,.35)}
+.github-risk-badge.caution{color:#eab308;border-color:rgba(234,179,8,.35)}
+.github-risk-badge.warning{color:#f97316;border-color:rgba(249,115,22,.45)}
+@media(max-width:600px){.github-import-fields{grid-template-columns:1fr}}

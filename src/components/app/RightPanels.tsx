@@ -9,6 +9,7 @@ import { InsightDialog } from "../ui/InsightDialog";
 import { PlanPreviewPanel, type PlanArtifact } from "../chat/PlanCard";
 import { ProjectGithubPanel, ProjectTokensPanel } from "../ProjectInsights";
 import { ResizablePanel } from "../ui/ResizablePanel";
+import { ProjectContextPanel } from "./ProjectContextPanel";
 import { ProjectFilesPanel } from "./ProjectFilesPanel";
 
 type RightPanelsProps = {
@@ -27,8 +28,9 @@ type RightPanelsProps = {
   chats: Chat[];
   setChats: Dispatch<SetStateAction<Chat[]>>;
   setProjects: Dispatch<SetStateAction<Project[]>>;
-  projectTab: "files" | "diff";
-  setProjectTab: Dispatch<SetStateAction<"files" | "diff">>;
+  projectTab: "files" | "context" | "diff";
+  setProjectTab: Dispatch<SetStateAction<"files" | "context" | "diff">>;
+  projectMemoryEnabled: boolean;
   diffTarget: { requestId: string; path?: string } | null;
   changesRevision: number;
   setChangesRevision: Dispatch<SetStateAction<number>>;
@@ -62,6 +64,7 @@ export function RightPanels({
   setProjects,
   projectTab,
   setProjectTab,
+  projectMemoryEnabled,
   diffTarget,
   changesRevision,
   setChangesRevision,
@@ -121,7 +124,7 @@ export function RightPanels({
               onKeyDown={(event) => {
                 if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
                 event.preventDefault();
-                const tabs = ["files", ...(diffTarget ? ["diff"] : [])] as const;
+                const tabs = ["files", "context", ...(diffTarget ? ["diff"] : [])] as const;
                 const index = tabs.indexOf(projectTab);
                 const next =
                   tabs[
@@ -135,7 +138,7 @@ export function RightPanels({
                 document.getElementById("project-" + next + "-tab")?.focus();
               }}
             >
-              {(["files", ...(diffTarget ? ["diff"] : [])] as const).map((tab) => (
+              {(["files", "context", ...(diffTarget ? ["diff"] : [])] as const).map((tab) => (
                 <button
                   key={tab}
                   id={"project-" + tab + "-tab"}
@@ -148,11 +151,13 @@ export function RightPanels({
                   {t(
                     tab === "files"
                       ? "Файлы"
-                      : tab === "diff"
-                        ? "Изменения"
-                        : tab === "github"
-                          ? "GitHub"
-                          : "Токены",
+                      : tab === "context"
+                        ? "Контекст проекта"
+                        : tab === "diff"
+                          ? "Изменения"
+                          : tab === "github"
+                            ? "GitHub"
+                            : "Токены",
                   )}
                 </button>
               ))}
@@ -192,6 +197,20 @@ export function RightPanels({
                       ),
                     );
                   }}
+                />
+              </div>
+            ) : projectTab === "context" ? (
+              <div
+                id="project-context-content"
+                role="tabpanel"
+                aria-labelledby="project-context-tab"
+                className="project-tab-content"
+              >
+                <ProjectContextPanel
+                  key={selectedProject.id}
+                  project={selectedProject}
+                  projectMemoryEnabled={projectMemoryEnabled}
+                  onClose={() => setProjectPanelOpen(false)}
                 />
               </div>
             ) : (

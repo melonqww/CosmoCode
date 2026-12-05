@@ -1,0 +1,157 @@
+.app-update-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 24px;
+  min-width: 24px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--input);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  flex: none;
+  overflow: hidden;
+  transition:
+    padding 200ms ease,
+    min-width 200ms ease,
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease;
+}
+
+.app-update-pill:hover:not(:disabled) {
+  background: var(--hover);
+  border-color: #4c9fff;
+}
+
+.app-update-pill svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  position: relative;
+  z-index: 1;
+}
+
+.app-update-pill.available {
+  width: 24px;
+  border-color: rgba(76, 159, 255, 0.55);
+  color: #4c9fff;
+}
+
+.app-update-pill.downloading {
+  padding: 0 9px;
+  min-width: 58px;
+  border-color: rgba(76, 159, 255, 0.55);
+  color: var(--text);
+  cursor: default;
+}
+
+.app-update-pill-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: rgba(76, 159, 255, 0.24);
+  transition: width 160ms linear;
+  pointer-events: none;
+}
+
+.app-update-pill-label {
+  position: relative;
+  z-index: 1;
+  white-space: nowrap;
+}
+
+.app-update-pill.ready,
+.app-update-pill.installing {
+  padding: 0 10px;
+  background: #2f7df6;
+  border-color: #2f7df6;
+  color: #ffffff;
+}
+
+.app-update-pill.ready:hover:not(:disabled) {
+  background: #3d89ff;
+  border-color: #3d89ff;
+}
+
+.app-update-pill:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+
+.app-update-download-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--input);
+  margin-bottom: 10px;
+}
+
+.app-update-download-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.app-update-download-top strong {
+  font-size: 13px;
+  color: var(--text);
+}
+
+.app-update-download-top span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.app-update-download-bar {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.app-update-download-bar > span {
+  display: block;
+  height: 100%;
+  background: #4c9fff;
+  transition: width 160ms linear;
+}
+
+.app-update-download-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.app-update-download-actions button {
+  padding: 5px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.app-update-download-actions button.install-blue {
+  background: #2f7df6;
+  border-color: #2f7df6;
+  color: #fff;
+}

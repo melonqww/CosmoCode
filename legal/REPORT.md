@@ -1,16 +1,16 @@
 # License audit
 
-Generated: 2026-11-30T06:15:00.431Z
+Generated: 2026-12-03T14:39:43.623Z
 
 npm lock entries: 401; Rust packages: 339.
 
-Free MIT desktop distribution checks: **PASS**.
+Free MIT desktop distribution checks: **FAIL — unresolved items**.
 
 Scope: dependency notices, pinned binary/source hashes, required source archives, and the documented search-service review. This conservative inventory includes development and other-platform packages. It does not certify code signing, clean-machine installation, all application functions, or every use of external content.
 
 ## Unresolved distribution checks
 
-None in this audit scope.
+- Search service review: Reviewed search file changed: tools/search-api.mjs
 
 ## Search-service review
 

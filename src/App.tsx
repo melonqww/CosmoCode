@@ -62,6 +62,15 @@ import { useChatDrafts } from "./lib/chatDrafts";
 import { useFileDrop } from "./lib/fileDrop";
 import { useChatHistory } from "./lib/chatHistory";
 import { ToolApprovalDialog } from "./components/ToolApprovalDialog";
+import { AutomationsWorkspace } from "./components/AutomationsWorkspace";
+import { AppTitlebar } from "./components/AppTitlebar";
+import {
+  AUTOMATIONS_CHANGED_EVENT,
+  loadAutomations,
+  markAutomationError,
+  markAutomationTriggered,
+  type Automation,
+} from "./lib/automations";
 import { type ToolApproval } from "./lib/agentTools";
 import {
   useEffect,
@@ -161,6 +170,7 @@ function App() {
   useEffect(() => {
     void invoke("set_interface_labels", {
       openLabel: t("Открыть CosmoCode"),
+      automationsLabel: t("Автоматизации"),
       quitLabel: t("Выход"),
       tooltip: t("CosmoCode"),
     }).catch(() => {
@@ -191,6 +201,29 @@ function App() {
   useEffect(() => {
     setActiveApiProvider(settings.apiProvider ?? null);
   }, [settings.apiProvider]);
+  useEffect(() => {
+    void invoke("set_minimize_to_tray", {
+      enabled: settings.minimizeToTray !== false,
+    }).catch(() => {});
+  }, [settings.minimizeToTray]);
+  useEffect(() => {
+    let active = true;
+    let unlisten: (() => void) | null = null;
+    void listen("cosmocode-open-automations", () => {
+      if (!active) return;
+      setAutomationsOpen(true);
+      setSettingsOpen(false);
+      setStorageOpen(false);
+      setIntegrationsOpen(false);
+    }).then((fn) => {
+      if (active) unlisten = fn;
+      else fn();
+    }).catch(() => {});
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, []);
   const resourceScheduler = useResourceScheduler(settings.reserveRAMGB ?? 7);
   const notificationSettings = useRef(settings);
   notificationSettings.current = settings;
@@ -232,6 +265,14 @@ function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [storageOpen, setStorageOpen] = useState(false);
   const [integrationsOpen, setIntegrationsOpen] = useState(false);
+  const [automationsOpen, setAutomationsOpen] = useState(false);
+  const [automations, setAutomations] = useState<Automation[]>(() => loadAutomations());
+  useEffect(() => {
+    const refresh = () => setAutomations(loadAutomations());
+    refresh();
+    window.addEventListener(AUTOMATIONS_CHANGED_EVENT, refresh);
+    return () => window.removeEventListener(AUTOMATIONS_CHANGED_EVENT, refresh);
+  }, []);
   const [storageTab, setStorageTab] = useState<"documents" | "notes" | "obsidian">("documents");
   const [obsidianMounted, setObsidianMounted] = useState(false);
   const obsidianVisible = !settingsOpen && storageOpen && !integrationsOpen && storageTab === "obsidian";
@@ -298,7 +339,7 @@ function App() {
   useEffect(() => {
     if (documentPreview) setPlanPreview(null);
   }, [documentPreview]);
-  const [projectTab, setProjectTab] = useState<"files" | "diff">("files");
+  const [projectTab, setProjectTab] = useState<"files" | "context" | "diff">("files");
   const [changesRevision, setChangesRevision] = useState(0);
   useEffect(() => {
     setDocumentPreview(null);
@@ -1317,6 +1358,7 @@ function App() {
     setSelectedChatId(id);
     setSettingsOpen(false);
     setStorageOpen(false);
+    setAutomationsOpen(false);
     if (!projectId) setProjectPanelOpen(false);
     window.setTimeout(() => messageInput.current?.focus(), 0);
   }
@@ -1337,6 +1379,7 @@ function App() {
     setProjectFoldersDraft([]);
     setSettingsOpen(false);
     setStorageOpen(false);
+    setAutomationsOpen(false);
   }
   function beginRenameChat(chat: Chat) {
     setEditingChatId(chat.id);
@@ -1373,11 +1416,11 @@ function App() {
     if (!projectEditor) return;
     const name = projectEditor.name.trim();
     const folders = [...new Set(projectEditor.folders.filter(Boolean))];
-    if (!name || folders.length === 0) return;
+    if (!name) return;
     setProjects((current) =>
       current.map((project) =>
         project.id === projectEditor.id
-          ? { ...project, name, emoji: projectEditor.emoji, rootPath: folders[0], folderPaths: folders }
+          ? { ...project, name, emoji: projectEditor.emoji, rootPath: folders[0] ?? null, folderPaths: folders }
           : project,
       ),
     );
@@ -1577,6 +1620,7 @@ function App() {
     setSelectedChatId(chat.id);
     setSettingsOpen(false);
     setStorageOpen(false);
+    setAutomationsOpen(false);
   }
   function showContextMenu(event: ReactMouseEvent, kind: ContextMenu["kind"], id: string) {
     event.preventDefault();
@@ -1670,6 +1714,7 @@ function App() {
     setSelectedChatId(chat.id);
     setSettingsOpen(false);
     setStorageOpen(false);
+    setAutomationsOpen(false);
     if (!chat.projectId) setProjectPanelOpen(false);
   }
   const notificationSelectChat = useRef(selectChat);
@@ -1877,6 +1922,7 @@ function App() {
     hardwareApproved = false,
     revision?: MessageRevision,
     resume?: QuestionResume,
+    overrides?: Partial<Parameters<typeof runChatSend>[0]>,
   ) {
     return runChatSend(
       {
@@ -1934,6 +1980,7 @@ function App() {
         resolveToolApproval,
         announceChatFinished,
         setNotice,
+        ...overrides,
       },
       event,
       hardwareApproved,
@@ -1941,6 +1988,88 @@ function App() {
       resume,
     );
   }
+  const anyChatRunning = chats.some((chat) => chat.messages.some((message) => isRunActive(message.run)));
+  function triggerAutomation(item: Automation) {
+    const failAutomation = (reason: string) => {
+      markAutomationError(item.id, reason);
+      if (item.notifyOnStart !== false) {
+        setNotice(t("Ошибка автоматизации «{{name}}»: {{reason}}", { name: item.name, reason }));
+      }
+    };
+    const rawPrompt = item.prompt.trim();
+    if (!rawPrompt) {
+      failAutomation(t("Инструкция автоматизации пуста."));
+      return;
+    }
+    const fullPrompt =
+      item.goalMode && !/(?:^|\s)\/goal(?:\s|$)/i.test(rawPrompt) ? `/goal ${rawPrompt}` : rawPrompt;
+    if (item.projectId && !projects.some((project) => project.id === item.projectId)) {
+      failAutomation(t("Привязанный проект был удалён. Обновите настройки автоматизации."));
+      return;
+    }
+    const mode = item.chatMode ?? (item.targetChatId ? "existing" : "new_each_run");
+    const existingChat =
+      (mode === "existing" || mode === "reuse_new") && item.targetChatId
+        ? chats.find((chat) => chat.id === item.targetChatId && !chat.archived)
+        : undefined;
+    if (mode === "existing" && !existingChat) {
+      failAutomation(
+        t("Выбранный чат не найден или находится в архиве. Выберите другой чат в настройках автоматизации."),
+      );
+      return;
+    }
+    const targetChatId = existingChat?.id ?? crypto.randomUUID();
+    const targetProjectId = existingChat?.projectId ?? item.projectId ?? null;
+    const targetProject = targetProjectId
+      ? projects.find((project) => project.id === targetProjectId) ?? null
+      : null;
+    const cleanSnippet = rawPrompt.replace(/\s+/g, " ").trim();
+    const autoChatTitle = `${t("Автоматизация")} — ${cleanSnippet}`.slice(0, 64);
+    markAutomationTriggered(item.id, targetChatId);
+    if (item.notifyOnStart !== false) {
+      setNotice(t("Запущена автоматизация «{{name}}»", { name: item.name }));
+      if (notificationSettings.current.notifications) {
+        void notifyChatFinished(item.name, t("Автоматизация запущена в фоне."), false, "auto:" + item.id).catch(
+          () => {},
+        );
+      }
+    }
+    void send(undefined, true, undefined, undefined, {
+      draft: fullPrompt,
+      setDraft: () => {},
+      files: [],
+      setFiles: () => {},
+      pendingLinks: [],
+      setPendingLinks: () => {},
+      selectedChat: existingChat ?? null,
+      selectedChatId: targetChatId,
+      selectedProject: targetProject,
+      pendingChat: existingChat ? null : { id: targetChatId, projectId: targetProjectId, folderId: null },
+      isCurrentChatRunning: false,
+      composerMode: "send",
+      setSelectedChatId: () => {},
+      setDiffTarget: () => {},
+      setProjectTab: () => {},
+      planningEnabled: false,
+      visualEnabled: false,
+      documentEnabled: false,
+      automationName: item.name,
+      automationTitle: existingChat ? undefined : autoChatTitle,
+      onAutomationError: (reason) => markAutomationError(item.id, reason),
+    });
+  }
+  useEffect(() => {
+    const checkDue = () => {
+      if (shuttingDown || !draftsReady || !historyReady || anyChatRunning) return;
+      const now = Date.now();
+      const due = loadAutomations()
+        .filter((item) => item.enabled && item.nextRunAt && new Date(item.nextRunAt).getTime() <= now)
+        .sort((a, b) => new Date(a.nextRunAt!).getTime() - new Date(b.nextRunAt!).getTime())[0];
+      if (due) triggerAutomation(due);
+    };
+    const timer = window.setInterval(checkDue, 20_000);
+    return () => window.clearInterval(timer);
+  }, [shuttingDown, draftsReady, historyReady, anyChatRunning]);
   function onInputKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.nativeEvent.isComposing || draftUndo.onKeyDown(event) || skillCommands.onKeyDown(event)) return;
     if (event.key === "Enter" && !event.shiftKey) {
@@ -1984,8 +2113,10 @@ function App() {
   }
 
   return (
-    <div
-      inert={shuttingDown || profileBackingUp}
+    <div className="app-frame">
+      <AppTitlebar />
+      <div
+        inert={shuttingDown || profileBackingUp}
       aria-busy={shuttingDown || profileBackingUp}
       className={`app-shell ${sidebarCollapsed && !settingsOpen ? "sidebar-collapsed" : ""} ${projectPanelOpen && !settingsOpen && !storageOpen && (selectedProject || documentPreview || planPreview) ? "project-panel-open" : ""}`}
     >
@@ -2014,6 +2145,8 @@ function App() {
           sidebarCollapsed={sidebarCollapsed}
           storageOpen={storageOpen}
           integrationsOpen={integrationsOpen}
+          automationsOpen={automationsOpen}
+          activeAutomationsCount={automations.filter((item) => item.enabled).length}
           settingsOpen={settingsOpen}
           hasCatalogUpdates={mcpNotices.unread.length > 0 || skillNotices.unread.length > 0}
           search={search}
@@ -2044,6 +2177,7 @@ function App() {
           onOpenStorage={() => {
             setSettingsOpen(false);
             setStorageOpen(true);
+            setAutomationsOpen(false);
             setIntegrationsOpen(false);
             setContextMenuOpen(false);
             setModelMenuOpen(false);
@@ -2051,7 +2185,16 @@ function App() {
           onOpenIntegrations={() => {
             setSettingsOpen(false);
             setStorageOpen(true);
+            setAutomationsOpen(false);
             setIntegrationsOpen(true);
+            setContextMenuOpen(false);
+            setModelMenuOpen(false);
+          }}
+          onOpenAutomations={() => {
+            setSettingsOpen(false);
+            setStorageOpen(false);
+            setIntegrationsOpen(false);
+            setAutomationsOpen(true);
             setContextMenuOpen(false);
             setModelMenuOpen(false);
           }}
@@ -2152,6 +2295,39 @@ function App() {
             archivedChats={chats.filter((chat) => chat.archived)}
             onRestore={restoreChat}
             onDeleteArchived={(chat) => setChats((current) => current.filter((item) => item.id !== chat.id))}
+          />
+        ) : automationsOpen ? (
+          <AutomationsWorkspace
+            sidebarControl={
+              <button
+                className="collapse-button main-collapse-button"
+                onClick={() => setSidebarCollapsed((value) => !value)}
+                aria-label={sidebarCollapsed ? t("Развернуть боковую панель") : t("Свернуть боковую панель")}
+                data-tooltip={sidebarCollapsed ? t("Показать чаты") : t("Скрыть чаты")}
+              >
+                <SidebarIcon />
+              </button>
+            }
+            automations={automations}
+            projects={projects}
+            chats={chats}
+            busyRunning={anyChatRunning}
+            onCreateWithAi={() => {
+              startChat();
+              setDraft("/automation ");
+              window.setTimeout(() => {
+                const input = messageInput.current;
+                if (input) {
+                  input.focus();
+                  input.setSelectionRange(input.value.length, input.value.length);
+                }
+              }, 20);
+            }}
+            onRunNow={(item) => triggerAutomation(item)}
+            onOpenChat={(chatId) => {
+              const found = chats.find((c) => c.id === chatId);
+              if (found) selectChat(found);
+            }}
           />
         ) : storageOpen && integrationsOpen ? (
           <McpWorkspace
@@ -2494,6 +2670,7 @@ function App() {
         setProjects={setProjects}
         projectTab={projectTab}
         setProjectTab={setProjectTab}
+        projectMemoryEnabled={settings.projectMemoryEnabled !== false}
         diffTarget={diffTarget}
         changesRevision={changesRevision}
         setChangesRevision={setChangesRevision}
@@ -2625,6 +2802,7 @@ function App() {
           onSubmit={addProject}
         />
       )}
+      </div>
     </div>
   );
 }

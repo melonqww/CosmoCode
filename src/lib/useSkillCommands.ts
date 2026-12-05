@@ -42,11 +42,49 @@ export function useSkillCommands(
     .map((item) => item.id);
   async function refresh() {
     const sequence = ++request.current;
+    const goalEntry: Skill = {
+      id: "goal",
+      name: "Режим марафона (/goal)",
+      description: "Автономное выполнение задачи до полного результата без ограничений по шагам и времени.",
+      details: "Запускает автономный режим /goal с защитой от сна и автовосстановлением.",
+      capabilities: [],
+      author: "CosmoCode",
+      license: "MIT",
+      repository: "",
+      revision: "builtin",
+      folder: "",
+      licenseSource: "",
+      keywords: "goal marathon autonomous марафон цель автономно",
+      files: [],
+      origin: "builtin",
+    };
+    const automationEntry: Skill = {
+      id: "automation",
+      name: "Создать автоматизацию (/automation)",
+      description: "Настроить задачу по расписанию (ежедневно, по дням недели, по интервалу или одноразово) с помощью ИИ.",
+      details: "Агент уточнит задачу и расписание и создаст готовую автоматизацию.",
+      capabilities: [],
+      author: "CosmoCode",
+      license: "MIT",
+      repository: "",
+      revision: "builtin",
+      folder: "",
+      licenseSource: "",
+      keywords: "automation schedule cron timer автоматизация расписание таймер",
+      files: [],
+      origin: "builtin",
+    };
     try {
       const entries = await installedSkillIndex();
-      if (alive.current && sequence === request.current) setSkills(entries);
+      if (alive.current && sequence === request.current) {
+        setSkills([
+          goalEntry,
+          automationEntry,
+          ...entries.filter((s) => s.id !== "goal" && s.id !== "automation"),
+        ]);
+      }
     } catch {
-      if (alive.current && sequence === request.current) setSkills([]);
+      if (alive.current && sequence === request.current) setSkills([goalEntry, automationEntry]);
     }
   }
   useEffect(() => {

@@ -12,6 +12,8 @@ import { CatalogUpdateDot } from "./CatalogUpdateDot";
 import { ModelFolderButton } from "./models/RepositoryDownload";
 import { markUpdateSeen, useCatalogNotices } from "../lib/catalogNotices";
 import { SkillsCatalog } from "./SkillsCatalog";
+import { GithubSkillImportModal } from "./GithubSkillImportModal";
+import { GithubMcpImportModal } from "./GithubMcpImportModal";
 import {
   localMcp,
   type LocalMcpConfig,
@@ -66,7 +68,13 @@ export function McpWorkspace({ sidebarControl }: { sidebarControl: ReactNode }) 
     [view, setView] = useState<"library" | "installed">("library"),
     [skillView, setSkillView] = useState<"library" | "installed">("library");
   const [query, setQuery] = useState(""),
-    [skillQuery, setSkillQuery] = useState("");
+    [skillQuery, setSkillQuery] = useState(""),
+    [githubImportOpen, setGithubImportOpen] = useState(false),
+    [mcpGithubImportOpen, setMcpGithubImportOpen] = useState(false);
+  useEffect(() => {
+    setGithubImportOpen(false);
+    setMcpGithubImportOpen(false);
+  }, [tab]);
   const [connections, setConnections] = useState<McpConnection[]>([]),
     [selected, setSelected] = useState<Entry | null>(null),
     [draft, setDraft] = useState<LocalMcpConfig | null>(null),
@@ -384,15 +392,45 @@ export function McpWorkspace({ sidebarControl }: { sidebarControl: ReactNode }) 
             <code>create skill</code> {t("в чате.")}
           </p>
         )}
-        <div className="mcp-search" role="search">
-          <input
-            type="search"
-            value={pageQuery}
-            onChange={(event) => (skills ? setSkillQuery(event.target.value) : setQuery(event.target.value))}
-            placeholder={t(skills ? "Поиск скиллов" : "Поиск MCP")}
-            aria-label={t(skills ? "Поиск скиллов" : "Поиск MCP")}
-          />
+        <div className="mcp-search-row">
+          <div className="mcp-search" role="search">
+            <input
+              type="search"
+              value={pageQuery}
+              onChange={(event) => (skills ? setSkillQuery(event.target.value) : setQuery(event.target.value))}
+              placeholder={t(skills ? "Поиск скиллов" : "Поиск MCP")}
+              aria-label={t(skills ? "Поиск скиллов" : "Поиск MCP")}
+            />
+          </div>
+          <button
+            type="button"
+            className="skill-github-import-button"
+            onClick={() => (skills ? setGithubImportOpen(true) : setMcpGithubImportOpen(true))}
+          >
+            {t("Импорт с GitHub")}
+          </button>
         </div>
+        {skills && (
+          <GithubSkillImportModal
+            open={githubImportOpen}
+            onClose={() => setGithubImportOpen(false)}
+            onImported={() => {
+              setSkillView("installed");
+              setSkillQuery("");
+            }}
+          />
+        )}
+        {!skills && (
+          <GithubMcpImportModal
+            open={mcpGithubImportOpen}
+            onClose={() => setMcpGithubImportOpen(false)}
+            onImported={() => {
+              setView("installed");
+              setQuery("");
+              void refresh().catch((reason) => setPageError(String(reason)));
+            }}
+          />
+        )}
         {skills ? (
           <SkillsCatalog
             view={skillView}

@@ -28,6 +28,11 @@ import { useTransferRates } from "../../lib/useTransferRates";
 import type { TransferRate } from "../../lib/transferSpeed";
 import { localMcp } from "../../lib/mcp";
 import { localSkills, skillCatalog } from "../../lib/skills";
+import {
+  cancelAppUpdateDownload,
+  installAppUpdate,
+  useAppUpdater,
+} from "../../lib/appUpdater";
 import "./DownloadsCenter.css";
 
 function DownloadIcon() {
@@ -42,11 +47,13 @@ type InstalledExtension = { id: string; name: string; kind: "mcp" | "skill"; ins
 export function DownloadsCenter({ setup }: { setup: ModelSetupState }) {
   useTranslation();
   const records = useTransferActivity();
+  const appUpdate = useAppUpdater();
   const [open, setOpen] = useState(false);
   const active = records.filter((record) => record.status === "running" || (record.status === "paused" && ["skill","mcp"].includes(record.kind)));
   const activeModels = setup.downloads.filter((job) => ["running", "pausing", "cancelling"].includes(job.state));
   const count =
     active.length +
+    (appUpdate.status === "downloading" ? 1 : 0) +
     activeModels.filter(
       (job) => !active.some((record) => record.kind === "model" && record.resourceId === job.model),
     ).length;
@@ -71,6 +78,8 @@ export function DownloadsCenter({ setup }: { setup: ModelSetupState }) {
 
 function DownloadsDialog({ setup, onClose }: { setup: ModelSetupState; onClose: () => void }) {
   const records = useTransferActivity();
+  const appUpdate = useAppUpdater();
+  const hasAppUpdateCard = appUpdate.status === "downloading" || appUpdate.status === "ready" || appUpdate.status === "installing";
   const library = useLibraryModels();
   const pendingLibrary = usePendingLibraryDownloads();
   const root = useRef<HTMLDivElement>(null);
@@ -285,7 +294,7 @@ function DownloadsDialog({ setup, onClose }: { setup: ModelSetupState; onClose: 
             onClick={() => setTab("active")}
           >
             {t("Активные")}
-            <span>{active.length + fallbackJobs.length}</span>
+            <span>{active.length + fallbackJobs.length + (hasAppUpdateCard ? 1 : 0)}</span>
           </button>
           <button
             type="button"
@@ -309,7 +318,42 @@ function DownloadsDialog({ setup, onClose }: { setup: ModelSetupState; onClose: 
         >
           {tab === "active" ? (
             <>
-              {!active.length && !fallbackJobs.length && !pausedLibrary.length && !pausedModels.length && (
+              {hasAppUpdateCard && (
+                <article className="app-update-download-card">
+                  <div className="app-update-download-top">
+                    <strong>
+                      {t("Обновление CosmoCode {{version}}", { version: appUpdate.latestVersion })}
+                    </strong>
+                    <span>
+                      {appUpdate.status === "ready"
+                        ? t("Готово к установке")
+                        : appUpdate.status === "installing"
+                          ? t("Установка…")
+                          : `${appUpdate.percent}%${appUpdate.total > 0 ? ` · ${bytes(appUpdate.downloaded)} / ${bytes(appUpdate.total)}` : ""}`}
+                    </span>
+                  </div>
+                  <div className="app-update-download-bar">
+                    <span style={{ width: `${appUpdate.percent}%` }} />
+                  </div>
+                  <div className="app-update-download-actions">
+                    {appUpdate.status === "downloading" ? (
+                      <button type="button" onClick={() => void cancelAppUpdateDownload()}>
+                        {t("Отменить")}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="install-blue"
+                        disabled={appUpdate.status === "installing"}
+                        onClick={() => void installAppUpdate()}
+                      >
+                        {appUpdate.status === "installing" ? t("Установка…") : t("Установить")}
+                      </button>
+                    )}
+                  </div>
+                </article>
+              )}
+              {!hasAppUpdateCard && !active.length && !fallbackJobs.length && !pausedLibrary.length && !pausedModels.length && (
                 <div className="downloads-empty">
                   <DownloadIcon />
                   <h3>{t("Сейчас ничего не скачивается")}</h3>

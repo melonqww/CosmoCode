@@ -1,4 +1,5 @@
 mod api_inference;
+mod app_updater;
 mod completion;
 #[cfg(windows)]
 mod completion_activation;
@@ -24,6 +25,7 @@ mod model_speed;
 mod models_registry;
 mod obsidian;
 mod pdf;
+mod persistent_memory;
 mod personal_notes;
 mod planning;
 mod repo_map;
@@ -267,6 +269,7 @@ pub fn run() {
         .manage(resource_scheduler::ResourceScheduler::default())
         .manage(inference::ModelResidencyState::default())
         .manage(lifecycle::ShutdownState::default())
+        .manage(lifecycle::TrayBehavior::default())
         .manage(model_setup::ModelDownloads::default())
         .manage(speech::SpeechState::default())
         .manage(model_library::LibraryDownloads::default())
@@ -312,7 +315,16 @@ pub fn run() {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if storage::root(window.app_handle()).is_ok() {
                     api.prevent_close();
-                    let _ = window.hide();
+                    let minimize_to_tray = window
+                        .app_handle()
+                        .state::<lifecycle::TrayBehavior>()
+                        .0
+                        .load(std::sync::atomic::Ordering::SeqCst);
+                    if minimize_to_tray {
+                        let _ = window.hide();
+                    } else {
+                        lifecycle::request_exit(window.app_handle());
+                    }
                 }
             }
         })
@@ -359,6 +371,11 @@ pub fn run() {
             skills::skills_cancel,
             skills::skills_remove,
             skills::skills_read,
+            skills::skills_github::skills_inspect_github,
+            skills::skills_github::skills_import_github,
+            skills::skills_github::skills_check_github_updates,
+            skills::skills_github::skills_update_github,
+            skills::skills_github::mcp_inspect_github,
             mcp::mcp_open_blender_addon,
             mcp::mcp_install_package,
             mcp::mcp_uninstall_package,
@@ -491,10 +508,80 @@ pub fn run() {
             api_inference::api_stream_chat,
             api_inference::api_stop_chat,
             api_inference::api_transcribe_speech,
-            open_attachment_in_default_app
+            open_attachment_in_default_app,
+            set_keep_awake,
+            ensure_ollama_running,
+            persistent_memory::memory_get_state,
+            persistent_memory::memory_save_content,
+            persistent_memory::memory_update_entry,
+            persistent_memory::memory_open_file,
+            persistent_memory::memory_open_folder,
+            app_updater::app_update_check,
+            app_updater::app_update_download,
+            app_updater::app_update_cancel,
+            app_updater::app_update_install,
+            lifecycle::set_minimize_to_tray
         ])
         .run(tauri::generate_context!())
         .expect("error while running CosmoCode");
+}
+
+#[tauri::command]
+fn set_keep_awake(enabled: bool) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        const ES_CONTINUOUS: u32 = 0x80000000;
+        const ES_SYSTEM_REQUIRED: u32 = 0x00000001;
+        extern "system" {
+            fn SetThreadExecutionState(es_flags: u32) -> u32;
+        }
+        let flags = if enabled {
+            ES_CONTINUOUS | ES_SYSTEM_REQUIRED
+        } else {
+            ES_CONTINUOUS
+        };
+        unsafe {
+            SetThreadExecutionState(flags);
+        }
+    }
+    let _ = enabled;
+    Ok(())
+}
+
+#[tauri::command]
+async fn ensure_ollama_running() -> Result<bool, String> {
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(2))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let is_up = || async {
+        client
+            .get("http://127.0.0.1:11434/api/tags")
+            .send()
+            .await
+            .is_ok_and(|r| r.status().is_success())
+    };
+    if is_up().await {
+        return Ok(true);
+    }
+    let mut cmd = std::process::Command::new("ollama");
+    cmd.arg("serve")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000);
+    }
+    let _ = cmd.spawn();
+    for _ in 0..15 {
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        if is_up().await {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 #[tauri::command]

@@ -52,6 +52,7 @@ export type Message = {
   role: "user" | "assistant";
   text: string;
   sentAt?: number;
+  automationName?: string;
   attachments?: Attachment[];
   errorDetails?: string;
   error?: string;
@@ -152,6 +153,8 @@ export type ApiProviderConfig = {
 export type Settings = {
   obsidianVaultPath?: string | null;
   obsidianMemoryEnabled?: boolean;
+  userMemoryEnabled?: boolean;
+  projectMemoryEnabled?: boolean;
   apiProvider?: ApiProviderConfig;
   responseStyle?: ResponseStyle;
   hotkeys?: HotkeyMap;
@@ -165,6 +168,7 @@ export type Settings = {
   skillAccentColor?: string;
   theme: "dark" | "light" | "system";
   notifications: boolean;
+  minimizeToTray?: boolean;
   prompt: string;
   model: string;
   effort: string;

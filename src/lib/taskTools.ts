@@ -60,6 +60,7 @@ export function selectTaskTools(
   const core = new Set([
     "list_directory", "read_text_file", "write_file", "edit_file", "create_directory",
     "code_search", "run_command", "web_search", "read_web_page",
+    "read_document", "create_document",
   ]);
   // With attached source material keep the initial catalog focused on answering
   // from it. Saving a note remains discoverable and directly callable either way.
@@ -93,13 +94,13 @@ export function discoveryTool(catalog: ToolCatalog): ToolDefinition {
     function: {
       name: "request_tools",
       description:
-        'Enable only the capability needed for the user request, e.g. groups:["documents"] for Word/PDF/PPTX. personal_notes saves built-in notes; obsidian uses the separate vault. Questions about supplied text need no saving tool. This only loads schemas; no action or extra permission.',
+        'Enable additional tools when needed. documents reads PDF/DOCX/PPTX and creates downloadable documents; visuals renders inline charts/tables. personal_notes and obsidian are separate stores. This only loads schemas; no action or extra permission.',
       parameters: {
         type: "object",
         properties: {
           groups: {
             type: "array",
-            description: "Choose the relevant task capability, not every group. documents=downloadable Word/PDF/PPTX, visuals=inline charts/tables, personal_notes=built-in saved notes, obsidian=separate knowledge vault.",
+            description: "Choose the needed capability. documents=read and create PDF/DOCX/PPTX, visuals=inline charts/tables, personal_notes=built-in notes, obsidian=separate vault.",
             items: { type: "string", enum: groups },
             minItems: 1,
             maxItems: 3,

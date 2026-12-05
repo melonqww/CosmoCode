@@ -235,7 +235,7 @@ export function ProjectEditorModal({
             <button
               type="submit"
               className="create-button"
-              disabled={!editor.name.trim() || editor.folders.length === 0}
+              disabled={!editor.name.trim()}
             >
               {t("Сохранить")}
             </button>

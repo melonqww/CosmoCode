@@ -35,6 +35,43 @@ export type SkillInstruction = {
 export function skillsChanged() {
   window.dispatchEvent(new Event("cosmocode-skills-changed"));
 }
+export type GithubSkillFileCandidate = {
+  path: string;
+  source: string;
+  bytes: number;
+};
+export type GithubSkillCandidate = {
+  suggestedId: string;
+  name: string;
+  description: string;
+  folder: string;
+  preview: string;
+  files: GithubSkillFileCandidate[];
+  totalBytes: number;
+  riskLevel: "clean" | "caution" | "warning";
+  warnings: string[];
+};
+export type GithubInspectResult = {
+  repository: string;
+  author: string;
+  branch: string;
+  revision: string;
+  license: string;
+  stars: number;
+  skills: GithubSkillCandidate[];
+};
+export type GithubImportRequest = {
+  id: string;
+  name: string;
+  description: string;
+  author: string;
+  license: string;
+  repository: string;
+  revision: string;
+  folder: string;
+  files: GithubSkillFileCandidate[];
+  overwrite?: boolean;
+};
 export const localSkills = {
   list: async () => {
     const state = await invoke<SkillState>("skills_list");
@@ -43,6 +80,12 @@ export const localSkills = {
   },
   create: (requestId: string, input: Record<string, unknown>, approved: boolean) =>
     invoke<Record<string, unknown>>("skills_create", { requestId, input, approved }),
+  inspectGithub: (url: string) =>
+    invoke<GithubInspectResult>("skills_inspect_github", { url }),
+  importGithub: (input: GithubImportRequest) =>
+    invoke<Skill>("skills_import_github", { input }),
+  updateGithub: (id: string) =>
+    invoke<Skill>("skills_update_github", { id }),
   availability: () => invoke<Record<string, boolean>>("skills_availability"),
   install: (id: string, onProgress: (progress: SkillProgress) => void, update=false) => runExtensionInstall({
     kind: "skill",id,name:skillCatalog.find(skill=>skill.id===id)?.name??id,operation:update?"update":"install",onProgress,

@@ -61,7 +61,7 @@ type ConversationMessagesProps = {
   openChanges: (requestId: string, path?: string) => void;
   latestReplyId: string | undefined;
   setDiffTarget: Dispatch<SetStateAction<{ requestId: string; path?: string } | null>>;
-  setProjectTab: Dispatch<SetStateAction<"files" | "diff">>;
+  setProjectTab: Dispatch<SetStateAction<"files" | "context" | "diff">>;
   copiedMessage: number | null;
   copyMessage: (text: string, index: number) => Promise<void>;
   selectRevision: (pager: RevisionPager, next: number) => Promise<void>;
@@ -332,6 +332,14 @@ export function ConversationMessages({
                   ) : null}
                   {
                     <div className="message-actions">
+                      {message.role === "user" && message.automationName && (
+                        <span
+                          className="message-automation-tag"
+                          data-tooltip={t("Отправлено автоматизацией: {{name}}", { name: message.automationName })}
+                        >
+                          {t("Автоматизация")}
+                        </span>
+                      )}
                       {message.role === "user" && message.sentAt && (
                         <time>
                           {new Date(message.sentAt).toLocaleTimeString([], {

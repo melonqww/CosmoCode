@@ -13,7 +13,7 @@ const ipc=mock.replace(' const mock=globalThis.agentMock;',` const mock=globalTh
 await build({stdin:{contents:"export {runWithTools} from './src/lib/agentTools';export {ToolLoopGuard} from './src/lib/toolLoopGuard';export * from './src/lib/toolRecovery';export {mcpFunctionName} from './src/lib/mcpAgent';",resolveDir:process.cwd()},outfile:dir+'/check.mjs',bundle:true,platform:'node',format:'esm',packages:'external',plugins:[{name:'fixture',setup(b){b.onResolve({filter:/(^|\/)i18n$/},()=>({path:'labels',namespace:'labels'}));b.onLoad({filter:/.*/,namespace:'labels'},()=>({contents:'export const t=s=>s',loader:'js'}));b.onResolve({filter:/^@tauri-apps\/api\/core$/},()=>({path:'ipc',namespace:'ipc'}));b.onLoad({filter:/.*/,namespace:'ipc'},()=>({contents:ipc,loader:'js'}));}}]});
 const {runWithTools,ToolLoopGuard,toolRecovery,mcpFunctionName}=await import('../../'+dir+'/check.mjs');
 const call=(name,args={})=>({function:{name,arguments:args}});
-const tools=['read_text_file','write_file','edit_file','get_file_info','list_directory','run_command'].map(name=>({type:'function',function:{name,parameters:{type:'object',properties:{path:{type:'string'},command:{type:'string'},content:{type:'string'}},required:name==='run_command'?['path','command']:['path'],additionalProperties:false}}}));
+const tools=['read_text_file','write_file','edit_file','create_directory','get_file_info','list_directory','run_command'].map(name=>({type:'function',function:{name,parameters:{type:'object',properties:{path:{type:'string'},command:{type:'string'},content:{type:'string'}},required:name==='run_command'?['path','command']:['path'],additionalProperties:false}}}));
 const checks=[];async function check(name,fn){await fn();checks.push(name);console.log('PASS '+name);}
 async function run(responses,extra={},mockExtra={}){
  const mock=globalThis.agentMock={responses:[...responses],log:[],executed:0,result:{verification:{status:'verified'},content:'fixture'},...mockExtra};
@@ -137,5 +137,23 @@ await check('Missing-parent preflight recovers after real directory creation wit
   await writeFile(path.join(root,'not-a-directory'),'file');const invalid=await runAdapter({...input,action:'execute',name:'write_file',args:{path:'not-a-directory/note.md',content:'NO'}});assert.equal(invalid.executed,false);assert.equal(invalid.error.code,'ENOTDIR');
   const uncertain=new ToolLoopGuard();uncertain.markUncertain('write_file',args);uncertain.complete('create_directory',folder,made);assert(uncertain.check('write_file',args));
  }finally{assert(path.dirname(fixture)===parent);await rm(fixture,{recursive:true,force:true});}
+});
+await check('Known failed writes stay visible after parent creation and clear only after verified saving',async()=>{
+ let writes=0;
+ const r=await run([{toolCalls:[call('write_file',{path:'result/report.json',content:'{}'})]},{toolCalls:[call('create_directory',{path:'result'})]},{toolCalls:[call('write_file',{path:'result/report.json',content:'{}'})]},{content:'Saved'}],{}, {result:({name})=>{
+  if(name==='write_file'&&++writes===1)return {isError:true,executed:false,error:{code:'ENOENT',message:'Parent missing'},verification:{status:'failed',kind:'preflight',changed:false}};
+  return {verification:{status:'verified'},checkpointEffect:{changedPaths:1,fingerprint:name}};
+ }});
+ assert.equal(writes,2);assert(!r.error);assert(r.calls[1].args.request.messages[0].content.includes('Known non-executed file writes remain pending'));
+ assert(r.calls[2].args.request.messages[0].content.includes('result/report.json'));assert(r.calls[2].args.request.messages[0].content.includes('Creating a directory alone does not save the file'));
+ assert(!r.calls[3].args.request.messages[0].content.includes('Known non-executed file writes remain pending'));
+});
+await check('Uncertain writes never become known safe retries',async()=>{
+ const r=await run([{toolCalls:[call('write_file',{path:'result/report.json',content:'{}'})]},{content:'Failed; result is uncertain.'}],{}, {result:{isError:true,error:'Lost connection',resultMayHaveChanged:true,verification:{status:'failed'}}});
+ assert(!r.calls[1].args.request.messages[0].content.includes('Known non-executed file writes remain pending'));assert(r.guard.check('write_file',{path:'result/report.json',content:'{}'}));
+});
+await check('Refusing parent creation removes the pending-write reminder without replaying the write',async()=>{
+ const r=await run([{toolCalls:[call('write_file',{path:'result/report.json',content:'{}'})]},{toolCalls:[call('create_directory',{path:'result'})]},{content:'Cannot save: user refused directory creation.'}],{approve:async()=>false},{policy:({name,args})=>({requiresApproval:name==='create_directory',reason:'fixture',paths:[args.path],outsidePaths:[]}),result:{isError:true,executed:false,error:{code:'ENOENT',message:'Parent missing'},verification:{status:'failed',kind:'preflight',changed:false}}});
+ assert.equal(r.mock.executed,1);assert(!r.calls[2].args.request.messages[0].content.includes('Known non-executed file writes remain pending'));assert(r.events.some(e=>e.toolName==='create_directory'&&e.actionState==='denied'));
 });
 console.log(`${checks.length} tool recovery checks passed`);

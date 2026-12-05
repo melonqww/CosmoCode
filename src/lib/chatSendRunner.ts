@@ -55,6 +55,14 @@ import {
 } from "./skillCommands";
 import { skillCatalog, type SkillInstruction } from "./skills";
 import { buildSystemPrompt, buildObsidianReference } from "./systemPrompt";
+import { GOAL_MODE_SYSTEM_INSTRUCTION, parseGoalCommand } from "./goalMode";
+import { AUTOMATION_MODE_SYSTEM_INSTRUCTION, parseAutomationCommand } from "./automations";
+import {
+  buildPersistentMemoryPrompt,
+  getPersistentMemory,
+  resolveProjectMemoryTarget,
+  type PersistentMemoryState,
+} from "./persistentMemory";
 import {
   collectTaskMemory,
   loadTaskMemorySources,
@@ -125,7 +133,7 @@ export type ChatSendContext = {
   setMessageEdit: Dispatch<SetStateAction<MessageRevision | null>>;
   setRevisionSelection: Dispatch<SetStateAction<Record<string, string>>>;
   setDiffTarget: Dispatch<SetStateAction<{ requestId: string; path?: string } | null>>;
-  setProjectTab: Dispatch<SetStateAction<"files" | "diff">>;
+  setProjectTab: Dispatch<SetStateAction<"files" | "context" | "diff">>;
   planningEnabled: boolean;
   visualEnabled?: boolean;
   documentEnabled?: boolean;
@@ -149,6 +157,9 @@ export type ChatSendContext = {
     title: string,
   ) => void;
   setNotice: Dispatch<SetStateAction<string>>;
+  automationName?: string;
+  automationTitle?: string;
+  onAutomationError?: (message: string) => void;
 };
 
 export async function runChatSend(
@@ -383,6 +394,8 @@ export async function runChatSend(
   let phase: AgentRun["status"] = "running";
   let stage: "thinking" | "answer" = "thinking";
   let compactionAttempts = 0;
+  let consecutiveZeroCompactions = 0;
+  let keepAwakeActive = false;
   let summary = selectedChat?.contextSummary ?? "";
   let memoryVersions = selectedChat?.memoryVersions ?? [];
   let taskMemory = selectedChat?.taskMemory;
@@ -521,8 +534,11 @@ export async function runChatSend(
         attachments.push(await fileToAttachment(file, true));
       }
     let userMessage: Message = resume?.original ?? {
-      skillTextRanges: skillInvocations(text).filter((item) =>
-        skillInstructions.some((skill) => skill.id === item.id),
+      skillTextRanges: skillInvocations(text).filter(
+        (item) =>
+          item.id === "goal" ||
+          item.id === "automation" ||
+          skillInstructions.some((skill) => skill.id === item.id),
       ),
       skillInstructions: skillInstructions.length ? skillInstructions : undefined,
       planning: planningTask,
@@ -532,6 +548,7 @@ export async function runChatSend(
       role: "user",
       text,
       sentAt: startedAt,
+      automationName: !revision && !resume ? ctx.automationName : undefined,
       revisesMessageId: revision?.id,
       attachments,
       webPages: links.map((url) => ({
@@ -548,7 +565,7 @@ export async function runChatSend(
       setChats((current) => [
         {
           id: targetId,
-          title: titleFrom(text || attachments[0]?.name || t("Новый чат")),
+          title: ctx.automationTitle ?? titleFrom(text || attachments[0]?.name || t("Новый чат")),
           projectId: selectedProject?.id ?? null,
           folderId: pendingChat?.id === targetId ? (pendingChat.folderId ?? null) : null,
           contextLimit: limit,
@@ -803,6 +820,25 @@ export async function runChatSend(
         description: "Freely edit and delete project files. Actions outside project folders and unconfined commands still require approval.",
       },
     };
+    const userMemoryEnabled = settings.userMemoryEnabled !== false;
+    const projectMemoryEnabled = settings.projectMemoryEnabled !== false;
+    const memoryTarget = resolveProjectMemoryTarget(selectedProject, projectRoots[0]);
+    let persistentMemoryState: PersistentMemoryState | null = null;
+    if (userMemoryEnabled || (projectMemoryEnabled && memoryTarget.projectKey)) {
+      try {
+        persistentMemoryState = await getPersistentMemory(memoryTarget.projectKey, memoryTarget.projectName);
+      } catch {
+        persistentMemoryState = null;
+      }
+    }
+    const memoryInstruction = buildPersistentMemoryPrompt({
+      userMemoryEnabled,
+      projectMemoryEnabled,
+      hasProject: Boolean(memoryTarget.projectKey),
+      projectName: memoryTarget.projectName,
+      state: persistentMemoryState,
+    });
+    const automationParsed = parseAutomationCommand(text);
     const systemPrompt = buildSystemPrompt({
       model,
       dateInstruction: computerDateInstruction(),
@@ -833,6 +869,15 @@ export async function runChatSend(
         !planningTask && userMessage.document
           ? "The user enabled document creation mode. Use the create_document tool to produce the requested PDF, DOCX, or PPTX file (default to DOCX if no format is specified). Do not merely write the document text in chat without calling create_document."
           : undefined,
+      goalInstruction:
+        !planningTask && parseGoalCommand(text).isGoal
+          ? GOAL_MODE_SYSTEM_INSTRUCTION
+          : undefined,
+      automationInstruction:
+        !planningTask && automationParsed.isAutomation
+          ? AUTOMATION_MODE_SYSTEM_INSTRUCTION
+          : undefined,
+      memoryInstruction: memoryInstruction || undefined,
       userPrompt: settings.prompt,
       stylePrompt,
     });
@@ -883,14 +928,14 @@ export async function runChatSend(
         referenceMessages,
       });
     };
+    const goalMode = !planningTask && parseGoalCommand(text).isGoal;
+    if (goalMode) {
+      keepAwakeActive = true;
+      void invoke("set_keep_awake", { enabled: true }).catch(() => {});
+    }
     const compact = async (interrupted?: { answer: string; reasoning: string }) => {
       if (run.cancel) throw new Error(t("Генерация остановлена"));
-      if (++compactionAttempts > 3)
-        throw new Error(
-          t(
-            "Не удалось освободить достаточно места в контексте. Переписка сохранена. Увеличьте контекст или сократите запрос.",
-          ),
-        );
+      compactionAttempts++;
       compactionContext = liveContext;
       phase = "compacting";
       if (reasoning) reasoningFinishedAt ??= Date.now();
@@ -984,11 +1029,15 @@ export async function runChatSend(
         await compact();
         const afterCompact = await assemble();
         if (afterCompact.requiresCompaction && historyStart === beforeStart && afterCompact.tokens >= beforeTokens) {
-          throw new Error(
-            t(
-              "Не удалось освободить достаточно места в контексте. Переписка сохранена. Увеличьте контекст или сократите запрос.",
-            ),
-          );
+          if (++consecutiveZeroCompactions >= 2) {
+            throw new Error(
+              t(
+                "Не удалось освободить достаточно места в контексте. Переписка сохранена. Увеличьте контекст или сократите запрос.",
+              ),
+            );
+          }
+        } else {
+          consecutiveZeroCompactions = 0;
         }
         continue;
       }
@@ -1008,8 +1057,26 @@ export async function runChatSend(
       }
       const toolBase = messages.length;
       messages.push(...toolHistory);
-      const update = await runWithTools({
-        onModelRequest: async (requestMessages, requestTools) => {
+      const isRecoverableOllamaError = (err: unknown) =>
+        !model.startsWith("api:") &&
+        !run.cancel &&
+        /ollama|127\.0\.0\.1:11434|connection refused|ECONNREFUSED|reset by peer|broken pipe|channel closed|error sending request|timed out|timeout|unexpected eof/i.test(
+          String(err),
+        );
+      let update!: Awaited<ReturnType<typeof streamLocalChat>>;
+      for (let recoveryAttempt = 0; ; recoveryAttempt++) {
+        try {
+          update = await runWithTools({
+            goalMode,
+            persistentMemory: {
+              userEnabled: userMemoryEnabled,
+              projectEnabled: projectMemoryEnabled,
+              projectKey: memoryTarget.projectKey,
+              projectName: memoryTarget.projectName,
+            },
+            automationMode: !planningTask && automationParsed.isAutomation,
+            automationProjectId: selectedProject?.id ?? null,
+            onModelRequest: async (requestMessages, requestTools) => {
           try {
             contextBreakdown = await measureContextBreakdown(model, messageId, requestMessages, requestTools, memorySuffix);
             flush();
@@ -1151,6 +1218,31 @@ export async function runChatSend(
           if (!pendingFlush) pendingFlush = window.setTimeout(flush, 60);
         },
       });
+          break;
+        } catch (err) {
+          if (!isRecoverableOllamaError(err) || recoveryAttempt >= 5) throw err;
+          const waitMs = [5000, 15000, 30000, 30000, 45000][recoveryAttempt] ?? 30000;
+          const recoverEvent: AgentEvent = {
+            id: crypto.randomUUID(),
+            kind: "text",
+            title: t("Восстановление подключения к Ollama"),
+            detail: t("Попытка перезапуска и продолжения ({{attempt}}/5)…", {
+              attempt: recoveryAttempt + 1,
+            }),
+            status: "running",
+            startedAt: Date.now(),
+          };
+          activity.push(recoverEvent);
+          flush();
+          await new Promise((resolve) => setTimeout(resolve, waitMs));
+          if (run.cancel) throw new Error(t("Генерация остановлена"));
+          const ready = await invoke<boolean>("ensure_ollama_running").catch(() => false);
+          recoverEvent.status = ready ? "completed" : "failed";
+          recoverEvent.finishedAt = Date.now();
+          flush();
+          if (!ready && recoveryAttempt >= 4) throw err;
+        }
+      }
       toolHistory.splice(0, toolHistory.length, ...messages.slice(toolBase));
       if (run.cancel) throw new Error(t("Генерация остановлена"));
       answer = answerPrefix + update.content;
@@ -1309,12 +1401,19 @@ export async function runChatSend(
               },
         ),
       );
-      if (!run.cancel)
+      if (!run.cancel) {
+        ctx.onAutomationError?.(error instanceof Error ? error.message : String(error));
         announceChatFinished(targetId, String(error), true, true, selectedChat?.title ?? titleFrom(text));
+      }
     } else {
+      ctx.onAutomationError?.(error instanceof Error ? error.message : String(error));
       setNotice(String(error));
     }
   } finally {
+    if (keepAwakeActive) {
+      keepAwakeActive = false;
+      void invoke("set_keep_awake", { enabled: false }).catch(() => {});
+    }
     executionPlans = pauseExecutionPlans(executionPlans, messageId);
     if (executionPlans.length)
       setChats((current) =>

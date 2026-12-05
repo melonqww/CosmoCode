@@ -22,6 +22,9 @@ export type SystemPromptInput = {
   projectRules?: string;
   visualBlocksInstruction?: string;
   documentInstruction?: string;
+  goalInstruction?: string;
+  automationInstruction?: string;
+  memoryInstruction?: string;
   userPrompt?: string;
   stylePrompt?: string;
 };
@@ -115,6 +118,18 @@ export function buildSystemPrompt(input: SystemPromptInput): string {
 
   if (input.documentInstruction?.trim()) {
     sections.push(input.documentInstruction.trim());
+  }
+
+  if (input.goalInstruction?.trim()) {
+    sections.push(input.goalInstruction.trim());
+  }
+
+  if (input.automationInstruction?.trim()) {
+    sections.push(input.automationInstruction.trim());
+  }
+
+  if (input.memoryInstruction?.trim()) {
+    sections.push(`## Persistent Memory\n${input.memoryInstruction.trim()}`);
   }
 
   if (input.planningTask && input.planningModeInstruction?.trim()) {

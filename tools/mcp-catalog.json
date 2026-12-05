@@ -245,5 +245,44 @@
     "license": "MIT",
     "version": "2.6.1",
     "integrity": "sha512-CJ83Z6o93d85RbQnJWYlKTdY2vplU02yvHCSIRSGcuQppzeV3roaiuj3yM28v85mOUr6aQgsUR9CrxxTvO62jQ=="
+  },
+  {
+    "id": "figma",
+    "name": "Figma",
+    "repository": "GLips/Figma-Context-MCP",
+    "description": "Чтение макетов, слоёв и стилей Figma для вёрстки интерфейсов.",
+    "requirements": "Нужен персональный API-токен Figma.",
+    "kind": "npm",
+    "package": "figma-developer-mcp",
+    "bin": "figma-developer-mcp",
+    "license": "MIT",
+    "version": "0.13.2",
+    "integrity": "sha512-7Flx0S/3gI7dIm+9G6BCogwne0o9LdYaCxtDLappiZZUZgqoNiXws/T1kn2R2tqr1iRzFPStqlwf+bPrcscQ0Q=="
+  },
+  {
+    "id": "stripe",
+    "name": "Stripe",
+    "repository": "stripe/ai",
+    "description": "Работа с продуктами, клиентами, счетами и документацией Stripe.",
+    "requirements": "Нужен API-ключ Stripe (для тестов используйте тестовый ключ).",
+    "kind": "npm",
+    "package": "@stripe/mcp",
+    "bin": "mcp",
+    "license": "MIT",
+    "version": "0.3.4",
+    "integrity": "sha512-wR1nyL7AQwjgMv2UBi0/4XMQ6IruCC1WmBDHjVHAbrhDk4U6XTmaShw6qr+XXm/DBL8oKoXmqLHTjSgCwWjDzg=="
+  },
+  {
+    "id": "youtube-transcript",
+    "name": "YouTube Transcript",
+    "repository": "kimtaeyoon83/mcp-server-youtube-transcript",
+    "description": "Извлечение субтитров и расшифровок видео с YouTube для анализа и конспектов.",
+    "requirements": "Нужен доступ в интернет.",
+    "kind": "npm",
+    "package": "@kimtaeyoon83/mcp-server-youtube-transcript",
+    "bin": "mcp-server-youtube-transcript",
+    "license": "MIT",
+    "version": "0.1.1",
+    "integrity": "sha512-hJtIUAdCr+MVHki21//hBUrwEnQueS1XvA41BXe3E7zEE1ZXN7FhLKxMA9v4P72tcqDhbKjx+3TT3urAHncAdA=="
   }
 ]

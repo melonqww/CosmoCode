@@ -88,6 +88,8 @@ export function insertSkillCommand(text: string, range: { start: number; end: nu
     cursor: range.start + command.length + 1,
   };
 }
+const BUILTIN_SLASH_COMMANDS = new Set(["goal", "automation"]);
+
 export function skillInvocations(text: string) {
   const commands = skillCommandOverrides();
   const result: { id: string; command: string; start: number; end: number }[] = [];
@@ -99,6 +101,10 @@ export function skillInvocations(text: string) {
     const start = match.index + match[0].length - match[1].length - 1;
     if (excluded.some((range) => start >= range.start && start < range.end)) continue;
     const command = match[1].toLowerCase();
+    if (BUILTIN_SLASH_COMMANDS.has(command)) {
+      result.push({ id: command, command, start, end: start + match[1].length + 1 });
+      continue;
+    }
     const skill = skillCatalog.find((item) => skillCommand(item, commands) === command);
     if (!skill) continue;
     result.push({ id: skill.id, command, start, end: start + match[1].length + 1 });
@@ -114,7 +120,13 @@ export function duplicateSkillCommand(text: string) {
   return null;
 }
 export function requestedSkillIds(text: string) {
-  return [...new Set(skillInvocations(text).map((skill) => skill.id))];
+  return [
+    ...new Set(
+      skillInvocations(text)
+        .filter((skill) => !BUILTIN_SLASH_COMMANDS.has(skill.id))
+        .map((skill) => skill.id),
+    ),
+  ];
 }
 export async function loadRequestedSkillInstructions(text: string): Promise<SkillInstruction[]> {
   // Ordinary messages do not need the skill catalogue. Refresh first only when

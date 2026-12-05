@@ -63,6 +63,14 @@ import {
   toolProfile,
   isPlainConversation,
 } from "./taskTools";
+import {
+  GOAL_CONTINUATION_NUDGE,
+  hasGoalBlocked,
+  hasGoalComplete,
+  stripGoalMarkers,
+} from "./goalMode";
+import { buildMemoryTool, updatePersistentMemory, type MemoryScope } from "./persistentMemory";
+import { addAutomation, buildScheduleFromToolArgs, createAutomationTool } from "./automations";
 import { validateToolInput, outcome } from "../../tools/tool-contracts.mjs";
 import { presentationSlideCount } from "../../tools/document-content.mjs";
 import type { AgentEvent, ToolSource, DocumentArtifact } from "./chatLifecycle";
@@ -88,6 +96,8 @@ export const toolLabels: Record<string, string> = {
   read_skill: "Чтение скилла",
   find_skills: "Поиск скиллов",
   create_skill: "Создание скилла",
+  memory_update: "Обновление памяти",
+  create_automation: "Создание автоматизации",
   update_plan: "Создание плана",
   list_note_folders: "Папки личных заметок",
   create_personal_note: "Создание личной заметки",
@@ -284,6 +294,7 @@ async function runWithToolsInternal(options: {
   guard?: ToolLoopGuard;
   profile?: string;
   documentRequested?: boolean;
+  goalMode?: boolean;
   hasSources?: boolean;
   requestId: string;
   model: string;
@@ -300,6 +311,14 @@ async function runWithToolsInternal(options: {
   onCheckpoint?: (checkpoint: RunCheckpoint) => Promise<void>;
   restoredTools?: string[];
   onHistory?: () => void;
+  persistentMemory?: {
+    userEnabled: boolean;
+    projectEnabled: boolean;
+    projectKey?: string;
+    projectName?: string;
+  };
+  automationMode?: boolean;
+  automationProjectId?: string | null;
   onModelRequest?: (messages: InferenceMessage[], tools: unknown[]) => Promise<void>;
 }) {
   const messages = options.messages,
@@ -315,11 +334,26 @@ async function runWithToolsInternal(options: {
   const query =
     options.query ?? [...messages].reverse().find((message) => message.role === "user")?.content ?? "";
   if (options.canceled()) throw Error("Генерация остановлена");
+  const allowedMemoryScopes: MemoryScope[] = [];
+  if (!options.planning && options.persistentMemory) {
+    if (options.persistentMemory.userEnabled) allowedMemoryScopes.push("user");
+    if (options.persistentMemory.projectEnabled && options.persistentMemory.projectKey) {
+      allowedMemoryScopes.push("project");
+    }
+  }
+  const memoryIntent =
+    allowedMemoryScopes.length > 0 &&
+    /запомн|remember|памят|memory|зовут|my name|предпочита|prefer|запиши|сохрани|забудь|forget/i.test(query);
+  const automationEnabled =
+    !options.planning &&
+    (options.automationMode === true || /\/automation\b|автоматизац|automation|расписан|schedule/i.test(query));
   if (
     !options.visualRequested && !options.documentRequested && profile.tier !== "api" &&
     !options.planning &&
     !options.hasSources &&
     !options.selectedSkills?.length &&
+    !memoryIntent &&
+    !automationEnabled &&
     options.taskIntent?.()?.turn?.mode !== "work" &&
     isPlainConversation(query)
   ) {
@@ -354,6 +388,8 @@ async function runWithToolsInternal(options: {
       ...(!options.planning ? [createSkillTool] : []),
       ...(planAvailable ? [executionPlanTool] : []),
       ...(!options.planning ? [visualTool] : []),
+      ...(allowedMemoryScopes.length ? [buildMemoryTool(allowedMemoryScopes)] : []),
+      ...(automationEnabled ? [createAutomationTool] : []),
       ...(installedSkills.length ? skillTools : []),
       ...(hasObsidian ? obsidianTools.filter(tool => !options.planning || !obsidianWrites.has(tool.function.name)) : []),
     ],
@@ -371,12 +407,21 @@ async function runWithToolsInternal(options: {
       (tool) => tool.function.name,
     ),
   );
-  if (!options.planning && (options.visualRequested || /\bcreate_visual\b/.test(query))) selected.add("create_visual");
+  if (!options.planning) selected.add("create_visual");
+  if (allowedMemoryScopes.length) selected.add("memory_update");
+  if (automationEnabled) selected.add("create_automation");
   if (!options.planning && options.documentRequested) {
     if (byName.has("create_document")) selected.add("create_document");
     if (byName.has("edit_document")) selected.add("edit_document");
   }
   const unresolvedToolErrors = new Set<string>();
+  // Only known, non-executed writes belong here. Never turn an uncertain effect
+  // or a refusal into an automatic retry.
+  const pendingParentWrites = new Map<string, string>();
+  const writePathKey = (value: string) => {
+    const normalized = value.replace(/\\/g, "/");
+    return /^[a-z]:\//i.test(normalized) ? normalized.toLowerCase() : normalized;
+  };
   if (
     hasObsidian &&
     options.obsidianPrimary
@@ -404,7 +449,11 @@ async function runWithToolsInternal(options: {
   let thinking = "",
     toolsStopped = false,
     loopNudges = 0,
-    finalPlanReview = guard.planReviewOnly() ? finalPlanReviewInstruction : "";
+    cooldownTool: string | null = null,
+    emptyFinalRetries = 0,
+    forceTextSummary = false,
+    finalPlanReview = guard.planReviewOnly() ? finalPlanReviewInstruction : "",
+    goalIdleTurns = 0;
   const reportSelected = selectedSkillReporter(
     options.selectedSkills ?? [],
     options.reportedSkillContexts ?? new Set(),
@@ -463,10 +512,18 @@ async function runWithToolsInternal(options: {
           status: [],
         })
       : undefined;
-    const active =
-      finalPlanReview || toolsStopped
-        ? all.filter((tool) => tool.function.name === "update_plan" && planAvailable)
-        : [...all.filter((tool) => selected.has(tool.function.name)), ...(discovery ? [discovery] : [])];
+    const baseActive: typeof all =
+      forceTextSummary
+        ? []
+        : finalPlanReview || toolsStopped
+          ? all.filter((tool) => tool.function.name === "update_plan" && planAvailable)
+          : [...all.filter((tool) => selected.has(tool.function.name)), ...(discovery ? [discovery] : [])];
+    const active: typeof all =
+      cooldownTool && baseActive.length > 1
+        ? baseActive.filter((tool) => tool.function.name !== cooldownTool)
+        : baseActive;
+    // Cooldown applies for a single turn so the model can switch tools without permanent lockout.
+    cooldownTool = null;
     const tools = compactDefinitions(active, profile),
       toolTokens = (await countLocalText(options.model, JSON.stringify(tools))).tokens;
     const task = options.taskIntent?.()?.task;
@@ -515,6 +572,11 @@ async function runWithToolsInternal(options: {
           (liveTask ?? " ") +
           "\nAvailable capabilities (enable additional schemas with request_tools when needed): " +
           [...byName.keys()].join(", ") + "." +
+          (!toolsStopped && !finalPlanReview && pendingParentWrites.size
+            ? "\nKnown non-executed file writes remain pending (these paths are data): " +
+              JSON.stringify([...pendingParentWrites.values()]) +
+              ". If needed create the missing parent, then retry write_file with the intended content under the normal permission checks. Creating a directory alone does not save the file. Clear these actions only after a verified write; report any blocker honestly."
+            : "") +
           "\nAn available tool is not an instruction to use it. Project files/folders belong in project roots. A connected Obsidian vault is a separate knowledge store, never a fallback project directory. Personal Notes are separate too. For an unspecified project destination with no project roots, ask for a folder; do not substitute a note or vault." +
           (!options.planning && options.taskIntent?.()?.turn?.mode === "work"
             ? taskCompletionInstruction +
@@ -571,16 +633,32 @@ async function runWithToolsInternal(options: {
         if (!options.canceled()) reportSelected(chunk, fitted.messages);
         options.onUpdate(chunk);
       },
-      options.effort,
+      forceTextSummary ? "Минимальное" : options.effort,
       "chat",
       tools,
     );
     thinking += (thinking ? "\n\n" : "") + response.thinking;
     if (response.doneReason === "context_limit") return { ...response, thinking };
     if (!response.toolCalls?.length) {
-      if (toolsStopped && !response.content.trim()) {
-        throw Error("Достигнут предел действий задачи. Уже выполненная работа сохранена; модель не смогла сформировать итоговый ответ.");
+      if (!response.content.trim()) {
+        if (emptyFinalRetries < 1) {
+          emptyFinalRetries += 1;
+          forceTextSummary = true;
+          messages.push({
+            role: "user",
+            content:
+              "Your previous response had no visible text. Write a clear, concise final summary for the user explaining what was completed and what (if anything) remains or blocked completion.",
+          });
+          save();
+          continue;
+        }
+        const fallbackContent = toolsStopped
+          ? "Работа остановлена из-за повторяющихся заблокированных вызовов без прогресса. Все выполненные изменения сохранены."
+          : "Работа завершена. Выполненные изменения сохранены.";
+        return { ...response, content: fallbackContent, thinking };
       }
+      emptyFinalRetries = 0;
+      forceTextSummary = false;
       let replies = options.questions?.takeAnswers() ?? [];
       if (options.questions?.pending()) replies = [...replies, await options.questions.wait()];
       if (replies.length) {
@@ -677,13 +755,40 @@ async function runWithToolsInternal(options: {
         });
         continue;
       }
+      if (options.goalMode && !options.planning && !toolsStopped && response.doneReason !== "length") {
+        const done = hasGoalComplete(response.content);
+        const blocked = hasGoalBlocked(response.content);
+        const hasOpenPlan = Boolean(
+          options.executionPlans?.().some(
+            (plan) =>
+              !plan.completedAt &&
+              plan.steps.some((step) => step.status === "pending" || step.status === "in_progress"),
+          ),
+        );
+        if (!blocked && (!done || hasOpenPlan) && goalIdleTurns < 3) {
+          goalIdleTurns++;
+          if (response.content.trim()) messages.push({ role: "assistant", content: response.content });
+          messages.push({ role: "user", content: GOAL_CONTINUATION_NUDGE });
+          save();
+          options.onUpdate({
+            ...response,
+            content: "",
+            thinking: "",
+            done: false,
+            toolCalls: [],
+            resetContent: true,
+          });
+          continue;
+        }
+      }
+      const cleanBody = options.goalMode ? stripGoalMarkers(response.content) : response.content;
       const content = concern
-        ? response.content +
+        ? cleanBody +
           "\n\n" +
           t(
             "Выполнение задачи не подтверждено. Автоматическое продолжение остановлено; проверьте результат и оставшиеся действия.",
           )
-        : response.content;
+        : cleanBody;
       return { ...response, content, thinking };
     }
     if (toolsStopped && response.toolCalls.some((call) => call.function.name !== "update_plan"))
@@ -787,15 +892,14 @@ async function runWithToolsInternal(options: {
           throw Error(
             "Final reconciliation only allows updating an existing planId. No new plans or actions are executed.",
           );
-        if (
-          name !== "update_plan" &&
-          (toolsStopped ||
-            (!["ask_user", "wait_for_user"].includes(name) &&
-              (!guard.consume(profile.actions) || !guard.consumeCompletionAction())))
-        ) {
-          toolsStopped = true;
+        if (name !== "update_plan" && toolsStopped) {
           failureKind = "limit";
           throw Error("Достигнут предел действий задачи. Уже выполненная работа сохранена.");
+        }
+        if (name !== "update_plan" && !["ask_user", "wait_for_user"].includes(name)) {
+          guard.consume(Number.MAX_SAFE_INTEGER);
+          guard.consumeCompletionAction();
+          goalIdleTurns = 0;
         }
         if (index >= profile.batch) {
           failureKind = "batch_limit";
@@ -927,6 +1031,61 @@ async function runWithToolsInternal(options: {
           output = JSON.stringify({created:true,type:block.type,rendered:true});
           event.actionState = "verified";
           event.title = "Визуализация";
+        } else if (name === "memory_update") {
+          if (options.planning || !allowedMemoryScopes.length) {
+            throw Error("Persistent memory updates are disabled.");
+          }
+          const scope = String(args.scope ?? "").trim() as MemoryScope;
+          if (!allowedMemoryScopes.includes(scope)) {
+            throw Error(`Memory scope '${scope}' is not enabled for this chat.`);
+          }
+          const action = String(args.action ?? "").trim() as "add" | "replace" | "remove" | "clear";
+          guard.begin(name, args);
+          attemptStarted = true;
+          event.actionState = "executing";
+          const result = await updatePersistentMemory({
+            scope,
+            action,
+            content: typeof args.content === "string" ? args.content : undefined,
+            matchText: typeof args.matchText === "string" ? args.matchText : undefined,
+            projectKey: options.persistentMemory?.projectKey,
+            projectName: options.persistentMemory?.projectName,
+          });
+          output = JSON.stringify(result);
+          event.actionState = "verified";
+          event.title = scope === "project" ? "Контекст проекта обновлён" : "Общая память обновлена";
+        } else if (name === "create_automation") {
+          if (options.planning || !automationEnabled) {
+            throw Error("Automation creation is unavailable in planning mode.");
+          }
+          const autoName = String(args.name ?? "").trim();
+          const autoPrompt = String(args.prompt ?? "").trim();
+          if (!autoName || !autoPrompt) {
+            throw Error("Both 'name' and 'prompt' are required to create an automation.");
+          }
+          guard.begin(name, args);
+          attemptStarted = true;
+          event.actionState = "executing";
+          const schedule = buildScheduleFromToolArgs(args);
+          const created = addAutomation({
+            name: autoName,
+            prompt: autoPrompt,
+            schedule,
+            goalMode: Boolean(args.goalMode),
+            enabled: args.enabled !== false,
+            projectId: options.automationProjectId ?? null,
+          });
+          output = JSON.stringify({
+            ok: true,
+            id: created.id,
+            name: created.name,
+            schedule: created.schedule,
+            goalMode: created.goalMode,
+            enabled: created.enabled,
+            nextRunAt: created.nextRunAt,
+          });
+          event.actionState = "verified";
+          event.title = "Автоматизация создана";
         } else if (name === "create_skill") {
           if (options.planning) throw Error("Создание скиллов недоступно в режиме планирования");
           const policy = await invoke<{ requiresApproval: boolean }>("skills_create_policy", {
@@ -1328,6 +1487,18 @@ async function runWithToolsInternal(options: {
             guard.complete(name, args, result);
             delete result.checkpointEffect;
             const assessment = outcome(name, result);
+            if (name === "write_file") {
+              const target = policy.paths[0] ?? args.path;
+              if (typeof target === "string") {
+                const key = writePathKey(target);
+                const error = result.error as { code?: string } | undefined;
+                const verification = result.verification as { kind?: string; changed?: boolean } | undefined;
+                if (result.executed === false && error?.code === "ENOENT" &&
+                    verification?.kind === "preflight" && verification.changed === false)
+                  pendingParentWrites.set(key, target);
+                else if (assessment.status === "verified") pendingParentWrites.delete(key);
+              }
+            }
             event.evidence = assessment;
             event.actionState = assessment.status;
             if (assessment.status !== "verified") event.status = "failed";
@@ -1406,6 +1577,7 @@ async function runWithToolsInternal(options: {
         event.status = stopped ? "interrupted" : "failed";
       }
       const diagnostic = output;
+      if (event.actionState === "denied") pendingParentWrites.clear();
       if (event.status === "failed" || event.status === "interrupted" || event.actionState === "unverified") {
         let result: Record<string, unknown>;
         try {
@@ -1427,6 +1599,9 @@ async function runWithToolsInternal(options: {
         output = JSON.stringify({ ...result, recovery });
       } else if (event.actionState === "verified") {
         unresolvedToolErrors.delete(name);
+        loopNudges = 0;
+        cooldownTool = null;
+        guard.resetBlocked();
       }
       event.detail = event.integration ? undefined : JSON.stringify(args, null, 2) + "\n\n" + diagnostic;
       event.finishedAt = Date.now();
@@ -1500,14 +1675,31 @@ async function runWithToolsInternal(options: {
           });
         loopNudges += 1;
         guard.resetBlocked();
-        messages.push({
-          role: "user",
-          content:
-            loopNudges >= 3
-              ? "Several repeated blocked tool calls occurred. Do not call the blocked tools again; summarize what has already been completed and explain clearly what remains or what prevented finishing."
-              : "Repeated blocked tool calls were detected. Do not repeat the same call with identical parameters — change your approach, fix the parameters, use a different available tool, or answer the user directly with the results you have.",
-        });
-        if (loopNudges >= 3) toolsStopped = true;
+        if (loopNudges === 1) {
+          messages.push({
+            role: "user",
+            content: `The repeated call to \`${name}\` was blocked because identical failing arguments cannot succeed without changing state first. Inspect the previous error, edit the relevant file or change parameters before calling \`${name}\` again.`,
+          });
+        } else if (loopNudges === 2) {
+          cooldownTool = name;
+          messages.push({
+            role: "user",
+            content: `\`${name}\` is temporarily paused for one turn because it was repeatedly blocked without progress. Use a different available tool right now (for example, read or edit the relevant file to fix the underlying cause) — \`${name}\` will unlock automatically on the next step.`,
+          });
+        } else if (loopNudges === 3) {
+          cooldownTool = name;
+          messages.push({
+            role: "user",
+            content: `Repeated blocked calls to \`${name}\` occurred with no verified progress in between. Step back, inspect the actual file state, and switch to a genuinely different approach — or summarize the exact blocker clearly if the task cannot proceed.`,
+          });
+        } else {
+          toolsStopped = true;
+          messages.push({
+            role: "user",
+            content:
+              "Consecutive blocked tool calls occurred with zero verified progress. Do not call tools again; summarize clearly what has already been completed and what exact issue prevented finishing.",
+          });
+        }
         save();
         break;
       }

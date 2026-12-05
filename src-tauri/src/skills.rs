@@ -12,6 +12,9 @@ use tokio::sync::Notify;
 #[cfg(test)]
 #[path = "catalog_mini_tests.rs"]
 mod mini_tests;
+#[path = "skills_github.rs"]
+pub mod skills_github;
+pub use skills_github::skills_check_github_updates;
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -150,10 +153,11 @@ fn available_catalog(root: &Path) -> Result<Vec<Skill>, String> {
                         && (s.folder == source.folder
                             || s.folder.split('/').next_back()
                                 == source.folder.split('/').next_back())
-                        && !s
-                            .folder
-                            .split('/')
-                            .any(|part| part.is_empty() || part == ".." || part == ".")
+                        && (s.folder == "."
+                            || !s
+                                .folder
+                                .split('/')
+                                .any(|part| part.is_empty() || part == ".." || part == "."))
                 })
                 .cloned()
                 .unwrap_or(source)
@@ -205,6 +209,9 @@ pub async fn catalog_refresh(
         if let Some(errors) = result["errors"].as_array_mut() {
             errors.push(serde_json::json!({"id":"models.dev","error":error}));
         }
+    }
+    if !cached_only.unwrap_or(false) {
+        let _ = skills_check_github_updates(app.clone()).await;
     }
     Ok(result)
 }
@@ -500,8 +507,26 @@ pub fn skills_list(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
             installed_at: 0,
         });
     }
+    let mut updates: Vec<String> = available
+        .iter()
+        .filter(|s| {
+            installed
+                .iter()
+                .any(|i| i.id == s.id && i.revision != s.revision)
+        })
+        .map(|s| s.id.clone())
+        .collect();
+    for gh_update in skills_github::cached_github_updates(&root) {
+        if installed
+            .iter()
+            .any(|i| i.id == gh_update.id && i.revision != gh_update.latest_revision)
+            && !updates.contains(&gh_update.id)
+        {
+            updates.push(gh_update.id);
+        }
+    }
     Ok(
-        serde_json::json!({"installed":installed,"damaged":damaged,"custom":custom,"catalog":catalog.into_iter().filter(|s|s.origin!="user").collect::<Vec<_>>(),"updates":available.iter().filter(|s|installed.iter().any(|i|i.id==s.id&&i.revision!=s.revision)).map(|s|s.id.clone()).collect::<Vec<_>>()}),
+        serde_json::json!({"installed":installed,"damaged":damaged,"custom":custom,"catalog":catalog.into_iter().filter(|s|s.origin!="user").collect::<Vec<_>>(),"updates":updates}),
     )
 }
 #[tauri::command]

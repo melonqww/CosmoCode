@@ -476,6 +476,7 @@ fn valid_key(key: &str) -> bool {
             | "cosmocode.api-thinking-caps.v2"
             | "cosmocode-language-v1"
             | "cosmocode.project-emojis.v1"
+            | "cosmocode.automations.v1"
             | "cosmocode-demo-rail-seeded-v1"
     )
 }
@@ -495,6 +496,12 @@ fn validate(key: &str, value: &Value) -> Result<(), String> {
         }),
         "cosmocode-language-v1" => matches!(value.as_str(), Some("ru" | "en")),
         "cosmocode.project-emojis.v1" => value.as_array().is_some_and(|items| items.len() <= 16 && items.iter().all(|item|item.as_str().is_some_and(|emoji|!emoji.is_empty() && emoji.len() <= 128))),
+        "cosmocode.automations.v1" => value.as_array().is_some_and(|items| {
+            items.len() <= 100
+                && items
+                    .iter()
+                    .all(|v| v["id"].is_string() && v["name"].is_string() && v["prompt"].is_string())
+        }),
         "cosmocode.catalog-auto-updates.v1" | "cosmocode-demo-rail-seeded-v1" => value.is_boolean(),
         "cosmocode.model-runtime.v1" => crate::model_runtime::validate_profiles(value),
         "cosmocode.speech-settings.v1" => crate::speech::valid_settings(value),
