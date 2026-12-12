@@ -323,6 +323,8 @@ export class ToolLoopGuard {
         "delete_path",
         "create_directory",
         "create_document",
+        "create_spreadsheet", "convert_document",
+        "edit_spreadsheet",
         "edit_document",
         "create_personal_note",
         "create_skill",

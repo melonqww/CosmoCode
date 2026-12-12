@@ -40,6 +40,9 @@ const mutations = new Set([
   "obsidian_attach_image",
 ]);
 export const READ_ONLY_RETRY_TOOLS = new Set([
+  "read_pdf",
+  "read_docx",
+  "read_word_document",
   "read_text_file", "read_multiple_files", "list_directory", "get_file_info", "search_files", "code_search", "read_document",
   "web_search", "news_search", "image_search", "read_web_page", "obsidian_list_notes", "obsidian_search_notes", "obsidian_read_note", "read_skill",
 ]);

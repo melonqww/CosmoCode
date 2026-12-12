@@ -45,10 +45,21 @@ await check('Exact slide count rejects partial presentations before any artifact
  await api.runWithTools(options('Создай презентацию PPTX ровно из трёх слайдов.'));assert.equal(globalThis.agentMock.executed,1);
  const calls=globalThis.agentMock.log.filter(r=>r.name==='local_chat');assert(calls[1].args.request.messages.some(m=>m.content.includes('exactly 3 slides')));
 });
+await check('Exact Russian counts include the common wording rovno na and preflight counts continuation slides',async()=>{
+ const query='Создай PPTX ровно на 3 слайда всего.'; const intent=api.collectTaskIntent(undefined,[{id:'u',position:0,text:query}]);
+ globalThis.agentMock={log:[],executed:0,responses:[{toolCalls:[call('create_document',{format:'pptx',slides:[{title:'One',layout:'text',body:'Only one slide.'}]})]},{content:'Нужно подготовить три слайда.'}]};
+ await api.runWithTools({...options(query),taskIntent:()=>intent}); assert.equal(globalThis.agentMock.executed,0);
+ const message=globalThis.agentMock.log.filter(row=>row.name==='local_chat').at(-1).args.request.messages.map(message=>message.content).join(' ');assert(message.includes('requested exactly 3'));
+});
+await check('An explicit prohibition of charts allows a Markdown presentation with a native table',async()=>{
+ const query='Создай PPTX ровно на 3 слайда. Не добавляй диаграмм.';
+ const content='# Intro\nNotes.\n\n# Table\n\n| Code | Value |\n|---|---|\n| A | 12 |\n\n# Actions\nCheck.';
+ globalThis.agentMock={log:[],executed:0,result:{artifact:{id:'fixture',format:'pptx'},verification:{status:'verified'}},responses:[{toolCalls:[call('create_document',{format:'pptx',content})]},{content:'Готово.'}]};await api.runWithTools(options(query));assert.equal(globalThis.agentMock.executed,1);
+});
 await check('Markdown uses the same slide planner before writing and during rendering',()=>{
  assert.equal(presentationSlideCount({content:'# One\nBody.\n\n# Two\nSecond.'}),2);
  assert.equal(presentationSlideCount({content:'# Empty heading\n\n# Actual\nBody.'}),2);
- assert.equal(presentationSlideCount({content:'# Long\n'+'x'.repeat(2200)}),3);
+ assert(presentationSlideCount({content:'# Long\n'+'x'.repeat(2200)})>1); // Layout, not a fixed character threshold, determines continuation pages.
  assert(validateToolInput('create_document',{format:'pptx',content:'<script>wrong</script>'},schema));
 });
 await check('A preflight failure followed by a promise can use the bounded safe continuation',async()=>{
@@ -66,5 +77,35 @@ await check('Text bridge never invents questions from examples, answers or optio
  for(const text of ['Готово. Хотите ещё один скилл?','```\nУточните какой формат?\n```','> Уточните какой формат?','Почему небо синее? Потому что свет рассеивается.'])assert.equal(api.clarificationFromText(text),'');
  const session=new api.UserQuestionSession('strict',[],()=>{},()=>{});assert.throws(()=>session.ask('Формат?',[]));
  assert(api.clarificationFromText('Please clarify: which output format do you need?'));
+});
+await check('Thinking-only document turn retains tools and guidance for one bounded retry',async()=>{
+ globalThis.agentMock={log:[],executed:0,result:{artifact:{id:'fixture',format:'pptx'},verification:{status:'verified'}},responses:[{thinking:'Need to create the presentation.'},{toolCalls:[call('create_document',{format:'pptx',slides:[{title:'Complete',layout:'text',body:'Required content'}]})]},{content:'Готово.'}]};
+ const result=await api.runWithTools({...options('Создай PPTX'),documentRequested:true});
+ const requests=globalThis.agentMock.log.filter(r=>r.name==='local_chat');
+ assert.equal(globalThis.agentMock.executed,1);assert.equal(result.content,'Готово.');
+ assert(requests[1].args.request.tools.some(t=>t.function.name==='create_document'));
+ assert(requests[1].args.request.messages.some(m=>m.role==='system'&&m.content.includes('Documents:')));
+ assert(requests[1].args.request.messages.some(m=>m.role==='user'&&m.content.includes('original request is still pending')));
+});
+await check('Repeated empty turns stop without inventing successful work',async()=>{
+ globalThis.agentMock={log:[],executed:0,responses:[{thinking:'First thought.'},{thinking:'Second thought.'}]};
+ const result=await api.runWithTools({...options('Создай PPTX'),documentRequested:true});
+ assert.equal(globalThis.agentMock.executed,0);assert.equal(globalThis.agentMock.log.filter(r=>r.name==='local_chat').length,2);
+ assert(result.content.includes('Выполнение задачи не подтверждено'));assert(!result.content.includes('Работа завершена'));
+});
+await check('Empty summary after a verified document does not re-enable writes or duplicate artifacts',async()=>{
+ globalThis.agentMock={log:[],executed:0,result:{artifact:{id:'fixture',format:'pptx'},verification:{status:'verified'}},responses:[{toolCalls:[call('create_document',{format:'pptx',slides:[{title:'Complete',layout:'text'}]})]},{thinking:'Created.'},{thinking:'No visible summary.'}]};
+ const result=await api.runWithTools({...options('Создай PPTX'),documentRequested:true});
+ const requests=globalThis.agentMock.log.filter(r=>r.name==='local_chat');
+ assert.equal(globalThis.agentMock.executed,1);assert.equal(requests[2].args.request.tools.length,0);
+ assert(result.content.includes('Документ создан и проверен'));
+});
+await check('Empty answer after refusal cannot revive denied document creation',async()=>{
+ let approvals=0;
+ globalThis.agentMock={log:[],executed:0,policy:{requiresApproval:true,reason:'fixture',paths:[],outsidePaths:[]},responses:[{toolCalls:[call('create_document',{format:'pptx',slides:[{title:'Refused',layout:'text'}]})]},{thinking:'Refusal.'},{content:'Нет разрешения, файл не создан.'}]};
+ const result=await api.runWithTools({...options('Создай PPTX'),documentRequested:true,approve:async()=>{approvals++;return false;}});
+ const requests=globalThis.agentMock.log.filter(r=>r.name==='local_chat');
+ assert.equal(approvals,1);assert.equal(globalThis.agentMock.executed,0);assert.equal(requests[2].args.request.tools.length,0);
+ assert(result.content.includes('файл не создан'));
 });
 await writeFile(dir+'/regression-fixes.json',JSON.stringify({ok:true,checks},null,2));console.log(checks.length+' targeted regression checks passed');

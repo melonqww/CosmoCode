@@ -29,6 +29,7 @@ pub struct AdapterConfig {
     pub pdf: bool,
     pub docx: bool,
     pub pptx: bool,
+    pub xlsx: bool,
 }
 impl Default for AdapterConfig {
     fn default() -> Self {
@@ -45,6 +46,7 @@ impl Default for AdapterConfig {
             pdf: true,
             docx: true,
             pptx: true,
+            xlsx: true,
         }
     }
 }
@@ -445,7 +447,7 @@ pub(crate) async fn adapter_progress(
     };
     let output = tokio::select! {
         _=cancel.notified()=>None,
-        result=tokio::time::timeout(Duration::from_secs(if input["action"]=="mcp_package_install" {1800} else if input["action"]=="catalog_refresh" {90} else if input["action"]=="mcp_local"&&input["server"]["catalogId"]=="qdrant" {900} else if input["name"]=="run_command"||input["action"]=="project_git" {180} else {45}),read)=>Some(result.map_err(|_|"Превышено время ожидания адаптера")??)
+        result=tokio::time::timeout(Duration::from_secs(if input["action"]=="mcp_package_install" {1800} else if input["action"]=="extract_attachment" {180} else if input["action"]=="catalog_refresh" {90} else if input["action"]=="mcp_local"&&input["server"]["catalogId"]=="qdrant" {900} else if input["name"]=="convert_document"||input["name"]=="run_command"||input["action"]=="project_git" {180} else {45}),read)=>Some(result.map_err(|_|"Превышено время ожидания адаптера")??)
     };
     let Some(output)=output else {
         // Reap the cancelled installer before a paused operation may restart it.
@@ -502,6 +504,7 @@ pub async fn adapter_settings(app: tauri::AppHandle) -> Result<Value, String> {
       "components":[{"name":"Filesystem MCP","purpose":"Чтение и правки файлов проекта","license":"Apache-2.0 / MIT"},
       {"name":"ripgrep","purpose":"Поиск внутри кода","license":"MIT / Unlicense"},
       {"name":"Tavily / Brave Search API","purpose":"Источники поиска в зависимости от режима","license":"Условия веб-сервисов"},
+      {"name":"ExcelJS / fast-formula-parser","purpose":"Чтение, создание Excel и вычисление формул","license":"MIT"},
       {"name":"Mozilla Readability","purpose":"Извлечение текста страниц","license":"Apache-2.0"},{"name":"WebView2 / docx / PptxGenJS / Marked","purpose":"PDF, Word и презентации локально","license":"Системный компонент / MIT"}]}),
     )
 }
@@ -584,6 +587,8 @@ pub async fn prepare_agent_tools(
             "code_search",
             "code_intelligence",
             "read_document",
+            "read_word_document",
+            "read_spreadsheet",
             "read_web_page",
             "web_search",
             "news_search",
@@ -684,7 +689,7 @@ pub async fn execute_agent_tool(
             return crate::personal_notes::agent::execute(app.clone(),name.clone(),args.clone(),note_draft,current,cancel.clone()).await;
         }
         let managed=matches!(name.as_str(),"process_session"|"code_intelligence");
-        let file_tool=matches!(name.as_str(),"read_document"|"read_text_file"|"read_multiple_files"|"list_directory"|"search_files"|"get_file_info"|"code_search"|"code_intelligence"|"apply_patch"|"write_file"|"edit_file"|"create_directory"|"delete_path"|"run_command");
+        let file_tool=(matches!(name.as_str(),"read_word_document"|"edit_document"|"read_spreadsheet"|"edit_spreadsheet"|"convert_document") && args["path"].is_string()) || matches!(name.as_str(),"read_document"|"read_text_file"|"read_multiple_files"|"list_directory"|"search_files"|"get_file_info"|"code_search"|"code_intelligence"|"apply_patch"|"write_file"|"edit_file"|"create_directory"|"delete_path"|"run_command");
         let mut paths=session.roots.clone();paths.extend(approved_paths.clone());
         // Shell scripts cannot be confined to cwd, so they take an exclusive file lease.
         if name=="run_command"{paths.clear();}

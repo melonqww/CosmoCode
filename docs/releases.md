@@ -34,19 +34,19 @@ The active bundle ID is `io.github.melonqww.cosmocode`. The shared `%LOCALAPPDAT
 
 Setup also checks the x64 Visual C++ Runtime and its OpenMP library, required by file search and voice input. If missing or older than the supported toolset baseline, setup downloads a pinned Microsoft package, verifies SHA-256, and invokes Microsoft's installer. Internet access and Windows administrator approval may be required for that system component. Existing suitable runtimes are reused. Setup never forces a restart; Microsoft's restart-required result is passed to the setup wizard. The package is downloaded from Microsoft, not bundled or licensed as MIT. Pin details are in `tools/windows-runtime-provenance.json`; review the minimum when changing MSVC.
 
-The development version remains 0.1.0 until the first official release. Use the artifact hash and build record to identify a particular local build. Before its maintenance page runs, setup restores the previous publisher's installation-location record into the current publisher key. This lets the old uninstaller receive its actual directory; an explicit new installation target remains separate.
+The current application version is 0.1.2. Keep the package, Cargo, Tauri, and public documentation versions consistent when preparing a new version. Use the artifact hash and build record to identify a particular local rebuild. Before its maintenance page runs, setup restores the previous publisher's installation-location record into the current publisher key. This lets the old uninstaller receive its actual directory; an explicit new installation target remains separate.
 
 ## Verify the built runtime
 
 Use an isolated profile and synthetic project folder. Never point diagnostic mode at personal data:
 
 ```powershell
-$env:COSMOCODE_VERIFICATION_PROFILE = Join-Path $PWD 'output/release-verification-profile'
-$env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $PWD 'output/release-verification-webview'
-$env:COSMOCODE_VERIFY_ADAPTER_ROOT = Join-Path $PWD 'output/release-verification-project'
-$env:COSMOCODE_VERIFY_ADAPTER_REPORT = Join-Path $PWD 'output/release-adapter-report.json'
+$env:COSMOCODE_VERIFICATION_PROFILE = Join-Path $PWD 'Architecture/validation/release/profile'
+$env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $PWD 'Architecture/validation/release/webview'
+$env:COSMOCODE_VERIFY_ADAPTER_ROOT = Join-Path $PWD 'Architecture/validation/release/project'
+$env:COSMOCODE_VERIFY_ADAPTER_REPORT = Join-Path $PWD 'Architecture/validation/release/adapter-report.json'
 $env:COSMOCODE_VERIFY_SPEED_MODEL = 'qwen3.5:4b'
-$env:COSMOCODE_VERIFY_SPEED_REPORT = Join-Path $PWD 'output/release-inference-report.json'
+$env:COSMOCODE_VERIFY_SPEED_REPORT = Join-Path $PWD 'Architecture/validation/release/inference-report.json'
 ```
 
 Create the project folder and launch the built EXE with `--verify-runtime` from a directory containing its packaged resources. Check that the catalog includes file access and that inference returns a completed, nonempty answer. The local model must already be installed and Ollama running. Diagnostic mode does not register notification shortcuts or activate a user's existing app. Clear the variables after the check. Running the EXE from a resource-free build directory is not a packaging test.

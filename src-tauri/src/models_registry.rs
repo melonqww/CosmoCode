@@ -73,6 +73,7 @@ fn parse(raw: &str) -> Result<HashMap<String, HashMap<String, Value>>, String> {
                     continue;
                 }
                 let reasoning = &item["capabilities"]["reasoning"];
+                let image_input = crate::model_vision::metadata_image_input(item);
                 let context = item["limit"]["context"]
                     .as_u64()
                     .filter(|value| *value > 0 && *value <= 100_000_000);
@@ -121,7 +122,7 @@ fn parse(raw: &str) -> Result<HashMap<String, HashMap<String, Value>>, String> {
                     && reasoning["toggle"] == true
                     && efforts.is_empty();
                 let toggle = gemma_toggle || router_toggle;
-                if levels.is_empty() && context.is_none() && !toggle {
+                if levels.is_empty() && context.is_none() && !toggle && image_input.is_none() {
                     continue;
                 }
                 let default = reasoning["default"]["value"]
@@ -141,7 +142,7 @@ fn parse(raw: &str) -> Result<HashMap<String, HashMap<String, Value>>, String> {
                 } else {
                     json!(levels)
                 };
-                found.insert(id.to_owned(),json!({"mode":if toggle {"toggle"}else if levels.is_empty(){"unknown"}else{"levels"},"values":values,"default":default,"reason":reason,"canToggle":reasoning["supported"]==true && reasoning["toggle"]==true,"contextWindow":context,"pricing":item.get("cost").filter(|v|v.is_object()).cloned().or_else(||BUNDLED_PRICING.get(provider).and_then(|models|models.get(id)).cloned())}));
+                found.insert(id.to_owned(),json!({"mode":if toggle {"toggle"}else if levels.is_empty(){"unknown"}else{"levels"},"values":values,"default":default,"reason":reason,"canToggle":reasoning["supported"]==true && reasoning["toggle"]==true,"contextWindow":context,"imageInput":image_input,"pricing":item.get("cost").filter(|v|v.is_object()).cloned().or_else(||BUNDLED_PRICING.get(provider).and_then(|models|models.get(id)).cloned())}));
             }
         } else {
             return Err(format!(
@@ -251,7 +252,7 @@ fn store(
         if let Some(entries) = parsed.get(provider) {
             for id in entries.keys() {
                 let item = &root[provider]["models"][id];
-                models.insert(id.clone(),json!({"id":item["id"],"api":{"chat-completions":{"base_url":item["api"]["chat-completions"]["base_url"]}},"capabilities":{"reasoning":item["capabilities"]["reasoning"]},"limit":{"context":entries[id]["contextWindow"]},"cost":entries[id]["pricing"]}));
+                models.insert(id.clone(),json!({"id":item["id"],"api":{"chat-completions":{"base_url":item["api"]["chat-completions"]["base_url"]}},"capabilities":{"reasoning":item["capabilities"]["reasoning"],"vision":{"supported":entries[id]["imageInput"]}},"limit":{"context":entries[id]["contextWindow"]},"cost":entries[id]["pricing"]}));
             }
         }
         compact.insert(provider.into(), json!({"models":models}));
@@ -309,6 +310,18 @@ pub async fn refresh(app: &tauri::AppHandle, force: bool, cached_only: bool) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn image_modalities_survive_registry_cache_without_name_inference() {
+        let mut root:Value=serde_json::from_str(SNAPSHOT).unwrap();
+        root["openai"]["models"]["o3"]["modalities"]=json!({"input":["text","image"]});
+        root["openai"]["models"]["gpt-4.1-nano"]["capabilities"]["vision"]=json!({"supported":false});
+        let db=rusqlite::Connection::open_in_memory().unwrap();prepare(&db).unwrap();
+        store(&db,&root.to_string()).unwrap();
+        let cached=load_cached(&db).unwrap().unwrap().0;
+        assert_eq!(cached["openai"]["o3"]["imageInput"],true);
+        assert_eq!(cached["openai"]["gpt-4.1-nano"]["imageInput"],false);
+        assert!(cached["openai"]["gpt-6.2-sol"]["imageInput"].is_null());
+    }
     #[test]
     fn prices_survive_cache_and_zero_is_valid() {
         let mut root: Value = serde_json::from_str(SNAPSHOT).unwrap();

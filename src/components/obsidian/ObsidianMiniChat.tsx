@@ -63,6 +63,9 @@ const TWO_DAYS_MS = 48 * 60 * 60 * 1000;
 const LAYOUT_STORAGE_KEY = "obsidian-mini-chat-layout-v1";
 
 type MiniAttachment = {
+  xlsxSource?: import('../../../tools/xlsx-contract.mjs').XlsxSource;
+  pdfSource?: import('../../../tools/pdf-contract.mjs').PdfSource;
+  docxSource?: import('../../../tools/docx-contract.mjs').DocxSource;
   name: string;
   type: string;
   size: number;
@@ -731,11 +734,13 @@ export function ObsidianMiniChat({
           query: text,
           obsidianVaultPath: vaultPath,
           obsidianPrimary: true,
+          pdfAttachments: nextMessages.flatMap(message=>message.attachments ?? []),
           obsidianAttachments: currentAttachments
             .filter((a) => a.type.startsWith("image/") && a.dataUrl)
             .map((a) => ({ name: a.name, dataUrl: a.dataUrl })),
           canceled: () => cancelRef.current,
           onUpdate: (update) => {
+            if (update.warning) { setComposerError(update.warning); return; }
             if (update.resetContent) streamRef.current = "";
             if (update.content) streamRef.current += update.content;
             setStreamingText(streamRef.current);
@@ -1026,7 +1031,7 @@ export function ObsidianMiniChat({
             ref={fileInputRef}
             type="file"
             multiple
-            accept="image/png,image/jpeg,image/webp,.md,.txt,.json,.csv,.pdf,.docx,.pptx"
+            accept="image/png,image/jpeg,image/webp,.md,.txt,.json,.csv,.tsv,.pdf,.docx,.pptx,.xlsx"
             style={{ display: "none" }}
             onChange={(e) => void handleAttachFiles(e)}
           />

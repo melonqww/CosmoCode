@@ -8,7 +8,7 @@
   "files": [
     {
       "file": "tools/search-api.mjs",
-      "sha256": "094d8321a7d35bb3fbfd69bfc236c6efcbc65e3d744c7dfbe2855e57b2ec137d"
+      "sha256": "37663b0adde2762bfce0054e70be77a99e15b2874fced6be8293c6192c5fc31c"
     },
     {
       "file": "tools/search-state.mjs",
@@ -18,5 +18,7 @@
       "file": "legal/SEARCH-REPLACEMENT.md",
       "sha256": "5bc6018754262c0229664af2cc0de2a3f36a9a83a4e14c138922f07d6418df57"
     }
-  ]
+  ],
+  "implementationCheckedAt": "2026-12-12",
+  "implementationReview": "Checked desktop endpoints, user-supplied credentials, Brave storage consent, Tavily content flags, attribution and Stack Exchange request controls against SEARCH-REPLACEMENT.md. No new service or distribution scope."
 }

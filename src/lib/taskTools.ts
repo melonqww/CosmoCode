@@ -60,7 +60,7 @@ export function selectTaskTools(
   const core = new Set([
     "list_directory", "read_text_file", "write_file", "edit_file", "create_directory",
     "code_search", "run_command", "web_search", "read_web_page",
-    "read_document", "create_document",
+    "read_document", "create_document", "create_spreadsheet", "convert_document", "edit_spreadsheet",
   ]);
   // With attached source material keep the initial catalog focused on answering
   // from it. Saving a note remains discoverable and directly callable either way.
@@ -73,7 +73,7 @@ export function selectTaskTools(
 const capabilityGroups: Record<string, readonly string[]> = {
   project_files: ["read_text_file", "read_multiple_files", "list_directory", "get_file_info", "search_files", "code_search", "write_file", "edit_file", "create_directory", "delete_path"],
   development: ["run_command", "process_session", "apply_patch", "code_intelligence"],
-  documents: ["create_document", "edit_document", "read_document"],
+  documents: ["create_document", "edit_document", "read_document", "read_word_document", "create_spreadsheet", "convert_document", "edit_spreadsheet", "read_spreadsheet"],
   web: ["web_search", "news_search", "image_search", "read_web_page"],
   personal_notes: ["list_note_folders", "create_personal_note"],
   obsidian: ["obsidian_list_notes", "obsidian_search_notes", "obsidian_read_note", "obsidian_write_note", "obsidian_append_note", "obsidian_create_folder", "obsidian_attach_image"],
@@ -118,12 +118,53 @@ export function discoveryTool(catalog: ToolCatalog): ToolDefinition {
     },
   };
 }
-export function compactDefinitions(tools: ToolDefinition[], profile: ModelToolProfile) {
+export function compactDefinitions(tools: ToolDefinition[], profile: ModelToolProfile, query = "") {
+  const pptxOnly = /pptx|powerpoint|презентаци|слайд|presentation|slides/iu.test(query) &&
+    !/docx|\bpdf\b|\bword\b/iu.test(query);
+  const concise = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(concise);
+    if (!value || typeof value !== "object") return value;
+    return Object.fromEntries(Object.entries(value).map(([key, entry]) =>
+      [key, key === "description" && typeof entry === "string" ? entry.slice(0, 120) : concise(entry)]));
+  };
   return tools.map((tool) => ({
     ...tool,
     function: {
       ...tool.function,
       description: tool.function.description?.slice(0, profile.descriptionChars),
+      ...(profile.tier === "compact" && tool.function.name === "edit_spreadsheet" ? (() => {
+        const schema=structuredClone(tool.function.parameters) as {properties:Record<string,unknown>;required:string[];allOf?:unknown;oneOf?:unknown};
+        const undo=/\bundo\b|\brestore\b|отмен.{0,30}(?:правк|измен)|восстанов.{0,20}верси|откат/iu.test(query);
+        delete schema.allOf;
+        if(undo){delete schema.properties.edits;delete schema.properties.path;schema.required=["documentId","expectedSha256","undo"];schema.properties.undo={type:"boolean",const:true};}
+        else {delete schema.properties.undo;schema.required=["expectedSha256","edits"];schema.oneOf=[{required:["documentId"]},{required:["path"]}];}
+        return {parameters:schema,description:undo?"Restore the saved source snapshot of an edited generated documentId into a NEW XLSX artifact. Read its sha256 first. Use undo:true without cell edits.":"Change exact XLSX cells in a NEW artifact. Read sha256 first, then expectedSha256 and edits:[{sheet:\"Data\",cell:\"B2\",value:7,expected:5}]. Formula edits use formula instead of value. Source unchanged."};
+      })() : {}),
+      ...(profile.tier === "compact" && tool.function.name === "create_spreadsheet" ? (() => {
+        const schema = structuredClone(tool.function.parameters) as {properties:{sheets:{items:{properties:Record<string, unknown>}}}};
+        schema.properties.sheets.items.properties.rows = {type:"array",description:'Row arrays including headers, e.g. [["Item","Total"],["A",{"formula":"SUM(2,3)"}]]. No quoted JSON. Cells: string, number, boolean, null, {value, numFmt?, hyperlink?}, {date: ISO}, or {formula: English Excel expression, numFmt?}.',items:{type:"array",items:{}}};
+        return {parameters:schema};
+      })() : {}),
+      ...(profile.tier === "compact" && pptxOnly && tool.function.name === "create_document" &&
+        (tool.function.parameters as { properties?: { format?: { enum?: string[] } } })?.properties?.format?.enum?.includes("pptx") ? (() => {
+        const schema = structuredClone(tool.function.parameters) as {
+          properties: Record<string, { properties?: Record<string, unknown>; items?: { properties?: Record<string, unknown> }; type?: string; enum?: string[] }>;
+          required?: string[];
+          anyOf?: unknown;
+        };
+        delete schema.properties.word;
+        schema.properties.format = { type: "string", enum: ["pptx"] };
+        if (schema.properties.design?.properties) {
+          delete schema.properties.design.properties.cover;
+          delete schema.properties.design.properties.orientation;
+        }
+        if (schema.properties.slides?.items?.properties) {
+          for (const alias of ["type", "labels", "values", "name"])
+            delete schema.properties.slides.items.properties[alias];
+        }
+        return { parameters: concise(schema), description:
+          "Create one complete PPTX. Use Markdown content (one # heading per slide, no nested headings) OR slides as a real JSON array, never a quoted JSON string. Slides need title/layout; tables use rows, charts use chart, cards/comparison use columns. Use supplied facts only. Optional design, image/process and notes follow the schema. Claim success only after this tool succeeds." };
+      })() : {}),
     },
   }));
 }

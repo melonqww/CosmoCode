@@ -1,0 +1,9 @@
+export type XlsxCell={cell:string;row:number;col:number;type:string;value:unknown;formula?:string;cachedValue?:unknown;calculated?:boolean;error?:string;numFmt?:string};
+export type XlsxSource={version:1;format?:"xlsx"|"csv"|"tsv";id:string;conversionDocumentId?:string;documentId?:string;name:string;sha256:string;sheets:{name:string;rows:number;columns:number;hidden:boolean;formulaCount:number;cells:XlsxCell[]}[];calculation:Record<string,unknown>;warnings:string[]};
+export const XLSX_LIMITS:Record<string,number>;
+export function columnName(value:number):string;
+export function cellPosition(address:string):{row:number;col:number};
+export function cellRange(value:string):{from:{row:number;col:number};to:{row:number;col:number}};
+export function xlsxOverview(source:XlsxSource):Record<string,unknown>;
+export function readXlsxSource(source:XlsxSource,args?:Record<string,unknown>,compact?:boolean):Record<string,unknown>;
+export function xlsxAttachmentTool(sources:XlsxSource[]):{type:'function';function:{name:string;description:string;parameters:Record<string,unknown>}};

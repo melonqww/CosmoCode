@@ -2529,5 +2529,13 @@
   "Развернуть окно": "Maximize window",
   "Закрыть окно": "Close window",
   "Сворачивать в трей при закрытии": "Minimize to tray on close",
-  "При нажатии на крестик окно скрывается в область уведомлений, чтобы автоматизации и фоновые задачи продолжали работать.": "Clicking the close button hides the window to the system tray so automations and background tasks keep running."
+  "При нажатии на крестик окно скрывается в область уведомлений, чтобы автоматизации и фоновые задачи продолжали работать.": "Clicking the close button hides the window to the system tray so automations and background tasks keep running.",
+  "Выбранная модель не поддерживает изображения. Выберите мультимодальную модель.": "The selected model does not support images. Choose a vision-capable model.",
+  "Поддержка изображений у выбранной модели неизвестна. Провайдер может отклонить запрос.": "Image support for the selected model is unknown. The provider may reject the request.",
+  "Не удалось распознать формат изображения. Используйте PNG, JPEG или WebP.": "Could not identify the image format. Use PNG, JPEG, or WebP.",
+  "Документ создан и проверен, но модель не вернула текстовый ответ.": "The document was created and verified, but the model returned no text response.",
+  "Работа остановлена из-за повторяющихся заблокированных вызовов. Выполнение задачи не подтверждено.": "Work stopped after repeated blocked calls. Task completion is not confirmed.",
+  "Модель не вернула текстовый ответ. Выполнение задачи не подтверждено.": "The model returned no text response. Task completion is not confirmed.",
+  "Чтение и создание Excel": "Reading and creating Excel workbooks",
+  "Вычисление формул Excel": "Excel formula calculation"
 }

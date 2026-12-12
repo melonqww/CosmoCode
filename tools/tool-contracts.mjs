@@ -1,12 +1,14 @@
+import {validateWorkbookArgs} from './xlsx-schema.mjs';
 import { designOptions, validateSlides } from './document-validation.mjs';
 import { blocks } from './document-content.mjs';
+import { validateWordEdits, validateWordSource } from './word-edit-contract.mjs';
 // Bounded JSON Schema validation shared by the UI and the native adapter.
 // No coercion: a wrong parameter must be repaired before permissions or execution.
-export function validateArguments(schema, value) {
+export function validateArguments(schema, value, maxVisits = 20000) {
     const root = schema;
     let visits = 0;
     function check(s, v, where, depth = 0) {
-        if (++visits > 20000 || depth > 40)
+        if (++visits > maxVisits || depth > 40)
             return where + ': parameters exceed validation limits';
         if (s === true)
             return null;
@@ -104,6 +106,9 @@ export function validateArguments(schema, value) {
     return check(schema, value, 'args');
 }
 export function validateToolInput(name, args, schema) {
+    if (['read_word_document','edit_document'].includes(name) && args && typeof args === 'object') {
+        try { validateWordSource(args); } catch(error) { return String(error.message ?? error); }
+    }
     // Layout-specific diagnostics must identify rows/chart/columns, rather than
     // asking Mini to repair an irrelevant optional property first. Pure, bounded
     // validation only; no paths, permissions or writes are touched here.
@@ -115,7 +120,10 @@ export function validateToolInput(name, args, schema) {
             return String(error.message ?? error);
         }
     }
-    const error = validateArguments(schema, args);
+    if(name==='edit_spreadsheet'&&args.undo&&args.edits)return 'Choose edits OR undo:true. For normal cell changes OMIT undo; it restores the entire previous snapshot.';
+    if(name==='edit_spreadsheet'&&!args.undo){try{if(!Array.isArray(args.edits)||!args.edits.length||args.edits.length>200)throw Error('edits requires 1–200 changes.');validateWorkbookArgs({sheets:[{name:'Edits',rows:args.edits.map(e=>[e.formula!==undefined?{formula:e.formula}:e.value])}]});}catch(error){return String(error.message??error);}}
+    if(name==='create_spreadsheet'){try{validateWorkbookArgs(args);}catch(error){return String(error.message??error);}}
+    const error = validateArguments(schema, args, name==='create_spreadsheet'?2500000:20000);
     if (error)
         return error;
     for (const key of ['path', 'url', 'query', 'command', 'documentId'])
@@ -151,6 +159,10 @@ export function validateToolInput(name, args, schema) {
     if (name === 'code_intelligence' && ['definition', 'references', 'hover'].includes(args.action) && (args.line === undefined || args.column === undefined))
         return 'line and column are required, starting at 1';
     if (['create_document', 'edit_document', 'create_personal_note'].includes(name)) {
+        if (name === 'edit_document' && args.edits !== undefined) {
+            try { validateWordEdits(args); return null; } catch(error) { return String(error.message ?? error); }
+        }
+        if (name === 'edit_document' && (args.path !== undefined || args.sourceHash !== undefined)) return 'path/sourceHash require native DOCX edits.';
         const slidesOnly = name !== 'create_personal_note' && args.content === undefined && Array.isArray(args.slides) && args.slides.length > 0 && (args.format === undefined || args.format === 'pptx');
         if (!slidesOnly && (typeof args.content !== 'string' || !args.content.trim() || args.content.length > 100000))
             return 'content: provide 1–100000 characters of Markdown, or PPTX slides';
@@ -158,7 +170,7 @@ export function validateToolInput(name, args, schema) {
             try {
                 designOptions(args.design);
                 if (typeof args.content === 'string')
-                    blocks(args.content);
+                    blocks(args.content, { images: args.format === 'docx' || name === 'edit_document' && args.format === undefined });
             }
             catch (error) {
                 return String(error.message ?? error);
@@ -178,7 +190,7 @@ export function outcome(name, result) {
         return { status: 'failed', reason: result.error ?? 'Background command failed or timed out' };
     if (name === 'process_session' && result.status === 'exited' && result.exitCode !== 0)
         return { status: 'failed', reason: 'Background command exited with code ' + result.exitCode };
-    if (['write_file', 'edit_file', 'apply_patch', 'create_directory', 'delete_path', 'create_document', 'edit_document', 'create_personal_note'].includes(name) && result.verification?.status !== 'verified')
+    if (['write_file', 'edit_file', 'apply_patch', 'create_directory', 'delete_path', 'convert_document', 'create_document', 'edit_document', 'create_spreadsheet', 'edit_spreadsheet', 'create_personal_note'].includes(name) && result.verification?.status !== 'verified')
         return { status: 'unverified', reason: 'Action returned, but its result was not verified. Do not repeat the mutation automatically.' };
     if (name === 'process_session' && ['running', 'starting'].includes(result.status))
         return { status: 'verified', reason: 'Session state observed; command result is not yet known. Poll before claiming success.' };

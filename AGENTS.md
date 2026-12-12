@@ -4,7 +4,7 @@ Work inside this repository's checkout. Preserve existing changes, user data, an
 
 ## Build
 
-Keep the development version at 0.1.0 until the maintainer requests an official release or a version change. Identify local rebuilds by their SHA-256 and build record.
+The current version is 0.1.2. Keep it unchanged until the maintainer requests another version change. Identify local rebuilds by their SHA-256 and build record. Keep public documentation consistent with the application manifests.
 
 Prepare dependencies and adapters as described in `CONTRIBUTING.md`. After changes, build the application with this command:
 
@@ -31,6 +31,8 @@ An installed app's Windows startup shortcut must point to its installed EXE. Kee
 
 ## Verify
 
+Keep PDF system instructions, tool descriptions, and model-facing guidance in English. Preserve the original language of source documents and user-facing localization.
+
 Check the adapter catalog with an isolated project folder and obtain a short real response from a local model. Opening a window alone does not verify either operation. If a check fails or cannot run, report that limitation directly.
 
-Keep source files, lockfiles, tests, build provenance, and required third-party notices in Git. Local archives belong in the ignored `Architecture/` directory; generated files and personal data must stay out of the published tree.
+Keep source files, lockfiles, reusable regression tests, build provenance, and required third-party notices in Git. Put personal files, local plans, one-off scripts and tests, diagnostic reports, and archives in the ignored `Architecture/` directory, even when they contain code. Never commit or push that directory. Standard dependency, build, and runtime resource directories retain their required locations and remain ignored. Remove obsolete generated files when safe; preserve user data, backups, and files whose purpose is uncertain.

@@ -77,11 +77,11 @@ export function taskCompletionConcern(
   // Only explicit artifact requests need a save result; ordinary text answers do not.
   const goal = task.goal;
   if (/созда|сохран|запиш|напиш|create|save|write/iu.test(goal)) {
-    const document = /\b(?:pdf|docx|pptx|doc|word)\b|докс|документ|ворд|презентаци|presentation/iu.test(goal);
+    const document = /\b(?:pdf|docx|pptx|xlsx|csv|tsv|excel|doc|word)\b|докс|документ|ворд|презентаци|presentation/iu.test(goal);
     const file = /файл|\bfile\b|\breadme\b|\.(?:md|txt|json|tsx?|py|rs)\b/iu.test(goal);
     const note = /личн.{0,20}замет|personal note/iu.test(goal);
     const expected = document
-      ? ["create_document", "edit_document"]
+      ? ["create_document", "edit_document", "create_spreadsheet", "convert_document", "edit_spreadsheet"]
       : note
         ? ["create_personal_note"]
         : file

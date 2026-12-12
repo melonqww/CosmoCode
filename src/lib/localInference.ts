@@ -1,4 +1,5 @@
 import { readableInferenceError } from "./inferenceErrors";
+import { imagePayload, ImageFormatError } from './imagePayload';
 import { flushPreferences } from "./workspaceStorage";
 import { isTextAttachment, TEXT_ATTACHMENT_CHARS } from "./attachmentPolicy";
 import { t } from "../i18n";
@@ -20,6 +21,7 @@ export type InferenceMessage = {
   tool_name?: string;
 };
 export type StreamUpdate = {
+  warning?: string;
   effectiveContext?: number;
   content: string;
   thinking: string;
@@ -64,6 +66,7 @@ import type { ApiPresetKey, ApiProviderConfig } from "../types/workspace";
 
 let activeApiConfig: ApiProviderConfig | null = null;
 let apiThinkingPrefs: Record<string, { enabled: boolean; level?: string }> = {};
+const preparingStreams = new Map<string, {canceled:boolean}>();
 export function setActiveApiProvider(provider?: ApiProviderConfig | null) {
   activeApiConfig = provider ?? null;
 }
@@ -105,6 +108,17 @@ export function resolveApiTarget(model: string): { baseUrl: string; apiKey: stri
     };
   }
   return null;
+}
+
+export type ModelImageSupport = {state:'supported'|'unsupported'|'unknown';reason:string};
+export async function getModelImageSupport(model:string, target = model.startsWith('api:')?resolveApiTarget(model):null):Promise<ModelImageSupport> {
+  try {
+    if(model.startsWith('api:')&&!target)return {state:'unknown',reason:'provider_unconfigured'};
+    const result=await invoke<ModelImageSupport>('model_image_support', target
+      ? {model:target.modelId,baseUrl:target.baseUrl,apiKey:target.apiKey}
+      : {model});
+    return ['supported','unsupported','unknown'].includes(result?.state)?result:{state:'unknown',reason:'missing_metadata'};
+  } catch { return {state:'unknown',reason:'metadata_unavailable'}; }
 }
 
 function toOpenAiMessages(messages: InferenceMessage[]): unknown[] {
@@ -157,7 +171,7 @@ function toOpenAiMessages(messages: InferenceMessage[]): unknown[] {
       const parts: unknown[] = [];
       if (m.content) parts.push({ type: "text", text: m.content });
       for (const img of m.images) {
-        const url = img.startsWith("data:") ? img : `data:image/png;base64,${img}`;
+        const url = imagePayload(img).dataUrl;
         parts.push({ type: "image_url", image_url: { url } });
       }
       out.push({ role: m.role, content: parts });
@@ -181,14 +195,24 @@ export async function streamLocalChat(
   tools: unknown[] = [],
 ) {
   const channel = new Channel<StreamUpdate>();
+  const apiTarget = model.startsWith('api:') ? resolveApiTarget(model) : null;
+  const preparing = {canceled:false};
+  preparingStreams.set(requestId, preparing);
   let active = true;
   channel.onmessage = (update) => {
     if (active) onUpdate(update);
   };
   try {
+    if (messages.some(message=>message.images?.length)) {
+      const support=await getModelImageSupport(model, apiTarget);
+      if(preparing.canceled)throw new Error(t('Генерация остановлена'));
+      if(support.state==='unsupported')throw new Error(t('Выбранная модель не поддерживает изображения. Выберите мультимодальную модель.'));
+      if(support.state==='unknown')onUpdate({content:'',thinking:'',done:false,promptTokens:0,outputTokens:0,doneReason:'',stage:'answer',resetContent:false,contextTokens:0,warning:t('Поддержка изображений у выбранной модели неизвестна. Провайдер может отклонить запрос.')});
+    }
     await flushPreferences();
+    if(preparing.canceled)throw new Error(t('Генерация остановлена'));
     if (model.startsWith("api:")) {
-      const target = resolveApiTarget(model);
+      const target = apiTarget;
       if (!target || !target.modelId) {
         throw new Error(t("API-провайдер не настроен. Откройте Настройки → Настройка моделей → API."));
       }
@@ -214,7 +238,7 @@ export async function streamLocalChat(
       request: {
         requestId,
         model,
-        messages,
+        messages: messages.map(message=>message.images?.length ? {...message,images:message.images.map(image=>imagePayload(image).base64)} : message),
         contextLimit,
         outputLimit,
         purpose,
@@ -224,9 +248,11 @@ export async function streamLocalChat(
       onEvent: channel,
     });
   } catch (reason) {
+    if(reason instanceof ImageFormatError)throw new Error(t('Не удалось распознать формат изображения. Используйте PNG, JPEG или WebP.'));
     throw readableInferenceError(reason, model, tools);
   } finally {
     active = false;
+    if(preparingStreams.get(requestId)===preparing)preparingStreams.delete(requestId);
   }
 }
 export async function listLocalModels(): Promise<LocalModel[]> {
@@ -234,6 +260,8 @@ export async function listLocalModels(): Promise<LocalModel[]> {
   return result.models.filter((model) => model.capabilities?.includes("completion") ?? true);
 }
 export function stopLocalChat(requestId: string) {
+  const preparing=preparingStreams.get(requestId);
+  if(preparing)preparing.canceled=true;
   void invoke("api_stop_chat", { requestId }).catch(() => {});
   return invoke("cancel_local_chat", { requestId });
 }
@@ -305,7 +333,7 @@ export function toInferenceMessages(messages: SavedMessage[]): InferenceMessage[
       for (const attachment of message.attachments ?? []) {
         const data = attachment.dataUrl.split(",", 2)[1];
         if (!data) throw new Error(t("Не удалось прочитать вложение {{name}}", { name: attachment.name }));
-        if (/\.(pdf|docx|pptx)$/i.test(attachment.name)) {
+        if (/\.(pdf|docx|pptx|xlsx|csv|tsv)$/i.test(attachment.name)) {
           if (attachment.extractedText === undefined) {
             content +=
               "\n\nPreviously attached document " +
@@ -321,7 +349,7 @@ export function toInferenceMessages(messages: SavedMessage[]): InferenceMessage[
             "\n</attached_document>\n" +
             (attachment.documentInfo?.warnings.join("\n") ?? "");
         } else if (/^image\/(png|jpeg|webp)$/.test(attachment.type)) {
-          images.push(data);
+          images.push(attachment.dataUrl);
         } else if (isTextAttachment(attachment.name, attachment.type)) {
           const text =
             attachment.extractedText ??

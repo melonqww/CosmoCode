@@ -1,36 +1,27 @@
+import { presentationFonts, presentationTemplates } from './presentation-style.mjs';
 import { palettes } from './document-validation.mjs';
 export { palettes, designOptions, validateSlides } from './document-validation.mjs';
-export const designSchema = { type: 'object', description: 'Visual theme for PDF/PPTX. Choose a theme matching the task.', properties: { theme: { type: 'string', enum: Object.keys(palettes) }, accent: { type: 'string', description: 'Optional hex color, e.g. #2563EB' }, cover: { type: 'boolean', description: 'PDF: add a separate title page' }, orientation: { type: 'string', enum: ['portrait', 'landscape'] } }, additionalProperties: false };
-export const slidesSchema = { type: 'array', maxItems: 80, description: 'PPTX: optional designed slides. When provided these replace Markdown-based slide generation. Keep each slide concise. Use actual supplied numbers for charts.', items: { type: 'object', properties: { title: { type: 'string' }, layout: { type: 'string', enum: ['title', 'text', 'comparison', 'cards', 'table', 'chart'] }, body: { type: 'string' }, columns: { type: 'array', description: 'Required for cards/comparison: 2–3 objects with title and body. Use layout text for ordinary bullet lists.', minItems: 2, maxItems: 3, items: { type: 'object', properties: { title: { type: 'string' }, body: { type: 'string' } }, required: ['title', 'body'], additionalProperties: false } }, rows: { type: 'array', description: 'Required for layout table. Array of rows including header, e.g. [[Expense,KZT],[Rent,90000]]. Every cell is a string. Do not use columns for a table.', minItems: 2, maxItems: 20, items: { type: 'array', maxItems: 8, items: { type: 'string' } } }, chart: { type: 'object', description: 'For layout chart: provide this object OR slide-level type/labels/values, never both. labels.length must equal values.length.', properties: { type: { type: 'string', enum: ['bar', 'line', 'pie'] }, labels: { type: 'array', maxItems: 12, items: { type: 'string' } }, values: { type: 'array', maxItems: 12, items: { type: 'number' } }, name: { type: 'string' } }, required: ['type', 'labels', 'values'], additionalProperties: false } }, required: ['title', 'layout'], additionalProperties: false } };
+export const designSchema = { type: 'object', description: 'Document theme. DOCX uses native styles, content-based table widths and automatic landscape for tables with 7 or more columns unless orientation is explicit.', properties: { theme: { type: 'string', enum: Object.keys(palettes) }, accent: { type: 'string', description: 'Optional hex color, e.g. #2563EB' }, cover: { type: 'boolean', description: 'PDF only: add a separate title page only when the user requests one. DOCX uses normal headings.' }, orientation: { type: 'string', description: 'PDF/DOCX page orientation; omit for automatic DOCX layout.', enum: ['portrait', 'landscape'] } }, additionalProperties: false };
+export const slidesSchema = { type: 'array', maxItems: 80, description: 'PPTX: optional designed slides. When provided these replace Markdown-based slide generation. Keep each slide concise. Markdown text, native tables and charts are supported. Dense tables/text continue onto additional slides; exact requested counts are checked against the actual layout. Use actual supplied numbers for charts.', items: { type: 'object', properties: { title: { type: 'string' }, layout: { type: 'string', enum: ['title', 'text', 'comparison', 'cards', 'table', 'chart', 'image', 'process', 'section', 'quote'] }, body: { type: 'string', description: 'Markdown body text; for table/chart/cards/comparison this is a visible explanation above the exhibit.' }, columns: { type: 'array', description: 'Required for cards/comparison: 2–3 objects with title and body. Use layout text for ordinary bullet lists.', minItems: 2, maxItems: 3, items: { type: 'object', properties: { title: { type: 'string' }, body: { type: 'string' } }, required: ['title', 'body'], additionalProperties: false } }, rows: { type: 'array', description: 'Required for layout table. Array of rows including header, e.g. [[Expense,KZT],[Rent,90000]]. Every cell is a string. Do not use columns for a table.', minItems: 2, maxItems: 20, items: { type: 'array', maxItems: 8, items: { type: 'string' } } }, chart: { type: 'object', description: 'For layout chart: provide this object OR slide-level type/labels/values, never both. labels.length must equal values.length.', properties: { type: { type: 'string', enum: ['bar', 'line', 'pie'] }, labels: { type: 'array', maxItems: 12, items: { type: 'string' } }, values: { type: 'array', maxItems: 12, items: { type: 'number' } }, name: { type: 'string' } }, required: ['type', 'labels', 'values'], additionalProperties: false } }, required: ['title', 'layout'], additionalProperties: false } };
 Object.assign(slidesSchema.items.properties, { type: { type: 'string', enum: ['bar', 'line', 'pie'], description: 'Chart type when labels/values are provided directly on the slide instead of in chart.' }, labels: { type: 'array', minItems: 1, maxItems: 12, items: { type: 'string' } }, values: { type: 'array', minItems: 1, maxItems: 12, items: { type: 'number' } }, name: { type: 'string', maxLength: 100 } });
-export function slidesMarkdown(slides) { return slides.map(slide => `# ${slide.title}\n\n${slide.body ?? ''}` + (slide.columns ? '\n\n' + slide.columns.map(c => `## ${c.title}\n\n${c.body}`).join('\n\n') : '') + (slide.rows ? '\n\n' + [slide.rows[0], slide.rows[0].map(() => '---'), ...slide.rows.slice(1)].map(r => '| ' + r.join(' | ') + ' |').join('\n') : '') + (slide.chart ? '\n\n' + slide.chart.labels.map((label, i) => `${label}: ${slide.chart.values[i]}`).join('\n') : '')).join('\n\n---\n\n'); }
-export async function presentation(title, slides, design) { const { default: PptxGenJS } = await import('pptxgenjs'); const deck = new PptxGenJS(); deck.layout = 'LAYOUT_WIDE'; deck.title = title; deck.author = 'CosmoCode'; deck.lang = 'ru-RU'; deck.theme = { headFontFace: 'Arial', bodyFontFace: 'Arial', lang: 'ru-RU' }; const p = design.palette; for (const [index, item] of slides.entries()) {
-    const slide = deck.addSlide();
-    slide.background = { color: p.paper };
-    slide.addShape(deck.ShapeType.rect, { x: 0, y: 0, w: .18, h: 7.5, line: { color: p.accent }, fill: { color: p.accent } });
-    slide.addText(String(index + 1).padStart(2, '0'), { x: 12.1, y: 6.98, w: .6, h: .2, fontSize: 10, color: p.accent, align: 'right' });
-    const text = (value, x, y, w, h, size = 20, extra = {}) => slide.addText(value, { x, y, w, h, fontSize: size, color: p.ink, margin: 0, breakLine: false, fit: 'shrink', valign: 'top', ...extra });
-    if (item.layout === 'title') {
-        slide.addShape(deck.ShapeType.rect, { x: .18, y: 0, w: 13.15, h: 7.5, line: { color: p.ink }, fill: { color: p.ink } });
-        text(item.title, .8, 1.6, 11.6, 2, 38, { bold: true, color: 'FFFFFF' });
-        text(item.body ?? '', .85, 4, 10.8, 1.7, 22, { color: p.soft });
-        continue;
-    }
-    text(item.title, .65, .45, 12, .9, 28, { bold: true });
-    if (item.layout === 'comparison' || item.layout === 'cards') {
-        const columns = item.columns;
-        const width = 11.9 / columns.length;
-        columns.forEach((column, i) => { const x = .65 + i * (width + .08); slide.addShape(deck.ShapeType.roundRect, { x, y: 1.6, w: width - .12, h: 4.8, radius: .15, line: { color: p.soft }, fill: { color: p.soft } }); text(column.title, x + .22, 1.85, width - .55, .8, 22, { bold: true, color: p.accent }); text(column.body, x + .22, 2.9, width - .55, 3.1, 18); });
-    }
-    else if (item.layout === 'table') {
-        slide.addTable(item.rows.map((row, i) => row.map(cell => ({ text: cell, options: { bold: i === 0, color: i === 0 ? 'FFFFFF' : p.ink, fill: i === 0 ? p.accent : i % 2 ? p.soft : p.paper } }))), { x: .65, y: 1.6, w: 12, h: 4.9, fontFace: 'Arial', fontSize: 14, border: { type: 'solid', pt: .5, color: p.soft }, margin: 3, autoPage: false });
-    }
-    else if (item.layout === 'chart') {
-        const c = item.chart;
-        slide.addChart(deck.ChartType[c.type], [{ name: c.name ?? item.title, labels: c.labels, values: c.values }], { x: .7, y: 1.65, w: 11.9, h: 4.65, showLegend: false, showValue: true, chartColors: [p.accent, '22C55E', 'F59E0B', '8B5CF6', '06B6D4'], showTitle: false, catAxisLabelFontSize: 12, valAxisLabelFontSize: 12, showCatName: c.type === 'pie', showPercent: c.type === 'pie' });
-    }
-    else {
-        text(item.body ?? '', .8, 1.7, 11.65, 4.9, 22);
-    }
-} if (deck._slides.length > 120)
-    throw new Error('Презентация превышает 120 страниц после переноса таблиц.'); return Buffer.from(await deck.write({ outputType: 'nodebuffer' })); }
+export function slidesMarkdown(slides) {
+    return slides.map(slide => {
+        const content = ['# ' + slide.title, slide.body ?? ''];
+        if (slide.columns) content.push(...slide.columns.map(c => '## ' + c.title + '\n\n' + c.body));
+        if (slide.rows) content.push([slide.rows[0], slide.rows[0].map(() => '---'), ...slide.rows.slice(1)].map(row => '| ' + row.join(' | ') + ' |').join('\n'));
+        if (slide.chart) content.push(slide.chart.labels.map((label, i) => label + ': ' + slide.chart.values[i]).join('\n'));
+        if (slide.steps) content.push(...slide.steps.map((step, i) => '## ' + (i + 1) + '. ' + step.title + '\n\n' + (step.body ?? '')));
+        if (slide.image) content.push([slide.image.alt, slide.image.caption].filter(Boolean).join('\n\n'));
+        return content.filter(Boolean).join('\n\n');
+    }).join('\n\n---\n\n');
+}
+export { renderPresentation as presentation } from './presentation-renderer.mjs';
+Object.assign(designSchema.properties, {
+    template: { type: 'string', enum: presentationTemplates, description: 'PPTX: classic band, editorial cover and panels, or minimal flat design.' },
+    font: { type: 'string', enum: presentationFonts, description: 'PPTX font family; must be installed in the viewer. Default Arial.' }
+});
+Object.assign(slidesSchema.items.properties, {
+    notes: { type: 'string', maxLength: 8000, description: 'Speaker notes, preserved separately from visible slide text.' },
+    image: { type: 'object', description: 'For image layout: image={source:"path.png",alt:"Description",caption:"Optional"}. Local project PNG/JPEG; no cropping.', properties: { source: { type: 'string', maxLength: 2000 }, alt: { type: 'string', maxLength: 2000 }, caption: { type: 'string', maxLength: 300 } }, required: ['source', 'alt'], additionalProperties: false },
+    steps: { type: 'array', minItems: 2, maxItems: 6, description: 'For process layout: ordered editable steps.', items: { type: 'object', properties: { title: { type: 'string', maxLength: 80 }, body: { type: 'string', maxLength: 240 } }, required: ['title'], additionalProperties: false } }
+});

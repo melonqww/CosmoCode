@@ -1,7 +1,7 @@
 {
   "name": "cosmocode",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.1.2",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -63,9 +63,20 @@
     "test:chat-review": "node tools/checks/check-chat-review.mjs",
     "test:message-rail": "node tools/checks/check-message-rail.mjs",
     "test:pdf-read": "node tools/checks/check-pdf-read.mjs",
+    "test:docx": "node tools/checks/check-docx.mjs",
+    "test:word-layout": "node tools/checks/check-word-layout.mjs",
+    "test:word-features": "node tools/checks/check-word-features.mjs",
+    "test:word-edit": "node tools/checks/check-word-edit.mjs",
+    "test:presentation-layout": "node tools/checks/check-presentation-layout.mjs",
+    "test:image-transport": "node tools/checks/check-image-transport.mjs",
     "test:extension-transfers": "node tools/checks/check-extension-transfers.mjs",
     "test:localization": "node tools/checks/check-localization.mjs",
-    "test:hybrid-routing": "node tools/checks/check-hybrid-routing.mjs"
+    "test:hybrid-routing": "node tools/checks/check-hybrid-routing.mjs",
+    "test:presentation-features": "node tools/checks/check-presentation-features.mjs",
+    "test:xlsx": "node tools/checks/check-xlsx.mjs",
+    "test:xlsx-agent": "node tools/checks/check-xlsx-agent.mjs",
+    "test:xlsx-advanced": "node tools/checks/check-xlsx-advanced.mjs",
+    "test:conversions": "node tools/checks/check-conversions.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.31.0",
@@ -77,8 +88,11 @@
     "@tauri-apps/plugin-opener": "^2.7.0",
     "diff": "8.0.4",
     "docx": "9.8.1",
+    "exceljs": "4.4.0",
+    "fast-formula-parser": "1.0.19",
     "fast-xml-parser": "5.11.2",
     "i18next": "^26.4.2",
+    "image-size": "2.0.4",
     "jszip": "3.10.1",
     "katex": "0.16.47",
     "linkedom": "0.18.13",
@@ -108,6 +122,10 @@
   "overrides": {
     "pptxgenjs": {
       "image-size": "2.0.4"
+    },
+    "exceljs": {
+      "unzipper": "0.12.4",
+      "uuid": "11.1.1"
     }
   },
   "license": "MIT"

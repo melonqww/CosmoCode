@@ -18,6 +18,7 @@ mod managed_tools;
 mod mcp;
 mod mcp_worker;
 mod model_compatibility;
+mod model_vision;
 mod model_library;
 mod model_runtime;
 mod model_setup;
@@ -430,6 +431,8 @@ pub fn run() {
             history::search_context_fragments,
             history::save_history_patch,
             documents::extract_document_attachment,
+            history::load_history_pdf_sources,
+            history::read_history_pdf_attachment,
             documents::document_details,
             documents::open_document,
             documents::export_document,
@@ -465,6 +468,7 @@ pub fn run() {
             tools::restore_file_change,
             inference::count_local_tokens,
             inference::local_models,
+            model_vision::model_image_support,
             hardware::computer_hardware,
             resource_scheduler::configure_resource_policy,
             resource_scheduler::resource_schedule,

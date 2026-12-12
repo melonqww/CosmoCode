@@ -2,7 +2,57 @@
 
 Changes are recorded here before publication. A section under Unreleased does not mean that its installer has been published or independently tested on every supported machine.
 
-## Unreleased
+## 0.1.2 (beta)
+
+### Added
+
+- Local document conversion without LibreOffice: Office files to PDF through WebView2, PDF text to editable Word, PDF page images to Word/PowerPoint, typed CSV/TSV import and selected-sheet export. Source files remain unchanged and fidelity limits are reported.
+
+- XLSX themes, smart tables, conditional formatting, dropdown and numeric validation; native editable charts and simple PivotTables; budget/inventory/project starter workbooks with dashboards. Exact cell/formula edits create immutable versions, refresh generated linked objects and support snapshot-based undo.
+
+- Native XLSX creation and indexed reading through ExcelJS: typed cells, dates, hyperlinks, bounded search/ranges, whole-range aggregates and a verified subset of 41 formula functions with cross-sheet references. Workbook contents stay outside the model context until requested.
+
+- Precise DOCX text edits in generated artifacts and connected project files, with bounded paragraph search, source hash checks, unambiguous replacements and preservation of existing package contents. Sources remain unchanged.
+- Optional Word headers/footers, linked native contents fields and table captions; embedded project PNG/JPEG images with proportional sizing, captions, alternative text and image snapshots retained across replacement edits.
+- Indexed DOCX attachments with bounded block search, structured tables and lists, notes and headers, local image OCR, and selected embedded images for confirmed vision-capable models.
+- Indexed PDF attachments with bounded search and page reading, model-specific text chunk limits, local Windows OCR, and selected-page images for vision-capable models.
+- PDF source recovery from the same chat after context compression without unpacking attachment binary data until needed.
+
+### Changed
+
+- PDF finalization resolves the pending artifact manifest before the PDF binary exists and applies source page dimensions.
+
+- PPTX adds classic/editorial/minimal templates, ten palettes and six font choices, native process/section/quote layouts, local PNG/JPEG image snapshots with alternative text and captions, and speaker notes. Compact local-model PPTX requests receive a smaller creation schema while full execution validation remains in place.
+
+- Word documents share native text, heading, code and table styles, with shaded headers, numeric alignment and page fields for long files.
+
+- Aligned version guidance and both READMEs with 0.1.2; documented automations, persistent memory, goal mode, and document format limits.
+- Clarified that personal materials, one-off scripts and tests, and local reports belong in the ignored `Architecture/` directory.
+
+### Fixed
+
+- A thinking-only model turn no longer removes tools before an unfinished document request can retry. Empty-response recovery is bounded, preserves refusal guards, avoids duplicate document writes and reports unconfirmed completion instead of inventing saved changes.
+- PPTX uses shared rich-text/list/table handling for Markdown and structured slides; keeps exhibit explanations visible, lays out table columns and continuation pages by content, and checks actual slide counts before exact-count requests run. Pie categories have a legend, long bar labels remain readable, and exported paragraph/table structure is verified.
+- DOCX honors page orientation, allocates table columns by content, keeps ordinary rows together and lets oversized rows flow. Markdown separators use native rules; PDF-only cover flags are reported when supplied for Word.
+- Document tool guidance clarifies that downloadable artifacts do not require a project folder.
+
+- Large DOCX contents remain searchable beyond the former 60,000-character cutoff. Short complete documents avoid unnecessary retrieval tools.
+- DOCX generation preserves nested native lists, hyperlink targets, code fonts and strikethrough. Structural verification rejects malformed Word packages.
+- Image requests preserve actual PNG/JPEG/WebP types, including older raw-base64 histories and PDF page images; local Ollama requests retain raw base64.
+- PDF image inspection requires confirmed model image-input support. Known text-only models reject image requests, while unknown support is reported separately. Provider capability lookup uses cached metadata rather than generation probes.
+- PDF reading now includes supported filled form values, identifies pages without readable text even in mixed documents, and reports clearer password and invalid-file errors.
+- Expanded PDF regression checks to cover Cyrillic form values, page ranges, unread-page warnings, a 120-page document, chunk limits, English PDF instructions, and transfer into model messages.
+
+## 0.1.1
+
+### Added
+
+- Scheduled automations with daily, weekly, interval, and one-time schedules, a dedicated workspace, and the `/automation` command.
+- Editable persistent user and project memory.
+- `/goal` mode for continued multi-step tasks, with Windows keep-awake and local engine recovery support.
+- In-app GitHub release checks and downloads, and Windows tray controls.
+
+## 0.1.0
 
 ### Added
 
@@ -33,4 +83,4 @@ Changes are recorded here before publication. A section under Unreleased does no
 
 ## Earlier development builds
 
-Version 0.1.0 remains the development version until the first official release. Earlier local installers used debug builds; current release-profile artifacts use optimized compilation. These local tests are not a public release history or a performance comparison.
+Earlier local installers used debug builds; current release-profile artifacts use optimized compilation. Version entries describe source changes; installer availability, checks, and hashes are recorded separately in GitHub Releases and build records. Local tests are not a performance comparison.

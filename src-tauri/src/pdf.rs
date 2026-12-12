@@ -46,7 +46,7 @@ pub(crate) async fn finalize(
         .as_str()
         .ok_or("PDF не имеет идентификатора")?
         .to_owned();
-    let (folder, mut manifest) = crate::documents::resolve(app, &id)?;
+    let (folder, mut manifest) = crate::documents::resolve_manifest(app, &id)?;
     if manifest["format"] != "pdf" {
         return Err("Некорректный формат PDF".into());
     }
@@ -58,7 +58,7 @@ pub(crate) async fn finalize(
         return Err("PDF находится вне хранилища".into());
     }
     let html = fs::read(&html_path).map_err(|e| e.to_string())?;
-    if html.len() > 2 * 1024 * 1024 {
+    if html.len() > 24 * 1024 * 1024 {
         return Err("HTML документа слишком большой".into());
     }
     let url = format!(
@@ -69,7 +69,11 @@ pub(crate) async fn finalize(
     .map_err(|_| "Не удалось подготовить HTML документа")?;
     let output = folder.join("rendered.tmp.pdf");
     let output_string = output.to_string_lossy().to_string();
-    let landscape = manifest["design"]["orientation"] == "landscape";
+    let page_width = manifest["pdfPage"]["width"].as_f64().filter(|v| v.is_finite() && *v >= 1.0 && *v <= 24.0).unwrap_or(8.2677);
+    let page_height = manifest["pdfPage"]["height"].as_f64().filter(|v| v.is_finite() && *v >= 1.0 && *v <= 24.0).unwrap_or(11.6929);
+    let landscape = page_width > page_height || manifest["design"]["orientation"] == "landscape";
+    let print_width = page_width.min(page_height);
+    let print_height = page_width.max(page_height);
     let (tx, rx) = tokio::sync::oneshot::channel();
     let reply: Reply = Arc::new(Mutex::new(Some(tx)));
     let started = Arc::new(AtomicBool::new(false));
@@ -99,8 +103,8 @@ pub(crate) async fn finalize(
                         let settings = environment.CreatePrintSettings()?;
                         settings.SetShouldPrintBackgrounds(true)?;
                         settings.SetShouldPrintHeaderAndFooter(false)?;
-                        settings.SetPageWidth(8.2677)?;
-                        settings.SetPageHeight(11.6929)?;
+                        settings.SetPageWidth(print_width)?;
+                        settings.SetPageHeight(print_height)?;
                         settings.SetMarginTop(0.0)?;
                         settings.SetMarginBottom(0.0)?;
                         settings.SetMarginLeft(0.0)?;
@@ -147,6 +151,7 @@ pub(crate) async fn finalize(
     }
     fs::rename(&output, folder.join("document.pdf")).map_err(|e| e.to_string())?;
     manifest["size"] = Value::from(binary.len());
+    if let Some(object) = manifest.as_object_mut() { object.remove("pendingPdf"); }
     fs::write(
         folder.join("manifest.tmp"),
         serde_json::to_vec(&manifest).map_err(|e| e.to_string())?,

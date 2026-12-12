@@ -84,7 +84,7 @@ Connect your local Obsidian vault directly inside CosmoCode:
 ### Beyond text conversations
 
 - **Agent tools for local projects** — search code (`ripgrep`), read/edit files, apply multi-file unified diffs (`apply_patch`), inspect Git state, run background command sessions (`process_session`), and query semantic LSP navigation (`code_intelligence` for TypeScript/JavaScript and optional `rust-analyzer`).
-- **Documents & structured output** — read and generate PDF, DOCX, and PPTX files; render interactive charts, tables, LaTeX math, and chemistry blocks.
+- **Documents & structured output** — read and generate PDF, DOCX, PPTX, and XLSX files (typed cells, bounded range/search reads, cross-sheet formulas and verified totals); render interactive charts, tables, LaTeX math, and chemistry blocks.
 - **Web search without mandatory API keys** — search via open public APIs or a user-configured SearXNG instance, plus direct web page reading.
 - **MCP servers and Skills** — discover, install, and manage local Model Context Protocol servers and reusable instruction skills.
 
@@ -111,7 +111,7 @@ Connect your local Obsidian vault directly inside CosmoCode:
 
 ## Quick start (Windows x64 Beta)
 
-CosmoCode is currently in **beta (`0.1.0`)** and targets **Windows x64**.
+CosmoCode is currently in **beta (`0.1.2`)** and targets **Windows x64**.
 
 1. **Download the installer** — get the `-setup.exe` from [GitHub Releases](https://github.com/melonqww/CosmoCode/releases) and verify its SHA-256 checksum against `SHA256SUMS.txt` from the same release. *(GitHub source archives contain source code only.)*
 2. **Install** — setup includes bundled adapters and runtime resources. If WebView2 or the x64 Microsoft Visual C++ Runtime are missing or outdated, setup downloads hash-verified packages from Microsoft (requires Internet access and may require Windows administrator approval). You can choose whether CosmoCode starts at Windows sign-in.
@@ -121,6 +121,17 @@ CosmoCode is currently in **beta (`0.1.0`)** and targets **Windows x64**.
 4. **Add a project folder** (optional) — attach one or more folders when you want the assistant to search or edit files. Review your access mode first and start with a test folder or a Git-tracked repository.
 
 > **Beta notes:** Current beta installers may be unsigned; check the release notes for signing status and do not bypass Windows security warnings for unverified files. Export important chats and back up project files before testing new builds.
+
+---
+
+## What's new in 0.1.2
+
+- **PDF and Word** — search pages and sections, recognize scans with Windows OCR and make targeted edits in a new DOCX copy.
+- **Presentations** — slide templates, palettes, images and speaker notes.
+- **Excel** — formulas, charts, simple PivotTables, edit history and CSV/TSV import and export.
+- **Conversion** — export DOCX, PPTX and XLSX to PDF without LibreOffice. Recover editable PDF text in Word or insert pages as images in Word and PowerPoint.
+
+See [CHANGELOG.md](CHANGELOG.md) for version history and [document support](docs/documents.md) for format and reading limits.
 
 ---
 
@@ -177,3 +188,5 @@ Contributions, bug reports, and thoughtful feedback are welcome.
 Original CosmoCode application code is licensed under the [MIT License](LICENSE). Bundled dependencies, fonts, runtimes, model weights, and external services remain under their respective licenses and terms.
 
 See [NOTICE](NOTICE), [third-party legal records](legal/), [dependency inventory](legal/inventory.json), and [distribution report](legal/REPORT.md).
+
+Local format conversion and CSV/TSV support are described in [document conversion](docs/conversion.md).

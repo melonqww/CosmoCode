@@ -172,6 +172,7 @@ pub async fn api_test_connection(
         for item in arr {
             if let Some(raw_id) = item.get("id").and_then(|id| id.as_str()) {
                 let id = raw_id.strip_prefix("models/").unwrap_or(raw_id).to_owned();
+                crate::model_vision::record_provider(&base, key, &id, item);
                 if let Some(ctx) = extract_context_length(item) {
                     model_contexts.insert(id.clone(), ctx);
                 }

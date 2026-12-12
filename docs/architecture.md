@@ -24,9 +24,13 @@ A request can include instructions, tool schemas, history, attachments, and retr
 
 The main chat and Obsidian chat reuse model, context, tool, and token-accounting modules. Obsidian sessions belong to a vault. Hiding a panel or navigating away must not cancel a running request. Note changes are checked against the original vault and file version.
 
+PDF attachments use `tools/pdf-source.mjs` for indexing, OCR, and bounded page rendering. `tools/pdf-contract.mjs` shares deterministic retrieval and English tool instructions with the frontend. `src/lib/pdfAttachments.ts` binds read requests to attached sources; model arguments never choose a filesystem path. The agent receives bounded excerpts and selected images rather than the complete index. Native history can recover PDF indexes after compression without unpacking binary attachments. DOCX attachments use `tools/docx-source.mjs` for bounded package validation, structural indexing and embedded-image preparation. `tools/docx-contract.mjs` and `src/lib/docxAttachments.ts` share bounded retrieval with the agent. Small complete documents avoid extra text tools; larger documents use block search and continuation. The history source loader restores both PDF and DOCX indexes from the selected chat. See [document support](documents.md) for limits.
+
 Search attribution is retained in tool results and source displays. The native bridge gives the adapter an application-owned metadata cache so Stack Exchange cache and backoff state can survive separate adapter processes. API keys are passed only to the selected keyed provider.
 
 ## Application identity and builds
+
+The current application version is 0.1.2. Persistent user/project memory is shared through `src/lib/persistentMemory.ts` and native `persistent_memory.rs`. `/goal` uses the agent loop to continue multi-step work. Scheduled automations are stored through workspace preferences and dispatched by the running React application; they are not a standalone Windows scheduling service. Native `app_updater.rs` checks and downloads the project's GitHub releases.
 
 The active bundle ID is `io.github.melonqww.cosmocode`, with CosmoCode as the Windows publisher. The shared profile remains at `%LOCALAPPDATA%/CosmoCode/UserData`. Old bundle IDs and preference-key names remain only where needed for data compatibility. Renaming them blindly would disconnect existing settings and conversations.
 
@@ -34,4 +38,4 @@ Debug builds support local development. The release Cargo profile enables optimi
 
 ## Local artifacts
 
-`Architecture/` holds local plans and archives and is ignored by Git. Build outputs, temporary test workspaces, downloaded dependencies, personal data, and generated reports are also excluded. Historical reports do not verify the current commit.
+`Architecture/` holds personal materials, local plans, archives, one-off scripts and tests, and diagnostic reports. It is ignored by Git and must never be committed or pushed. Reusable regression checks remain in the source tree. Standard dependency, build, and runtime resource directories retain their required locations and remain ignored. Historical reports do not verify the current commit.

@@ -14,7 +14,7 @@ export const CONTEXT_COMPACTION_THRESHOLD = 0.85;
 export type DocumentArtifact = {
   id: string;
   name: string;
-  format: "pdf" | "docx" | "pptx";
+  format: "pdf" | "docx" | "pptx" | "xlsx" | "csv" | "tsv";
   size: number;
   createdAt: number;
   requestId?: string;

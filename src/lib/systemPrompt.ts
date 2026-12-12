@@ -57,6 +57,7 @@ const SHORT_HARNESS_PROMPT = [
   "Do only the requested task. Compare/explain means answer, not save. Empty folder means no extra files. Stop when the requested result is verified.",
   "Choose the destination from the user's request:",
   "- Project file/folder: project_roots; relative paths use the first root. Another root needs its exact absolute path. Use create_directory for folders. If no root is connected, ask for one.",
+  "- Excel XLSX: create_spreadsheet with sheets (name/rows); use typed values and {formula:\"SUM(A2:A5)\"} formula cells.",
   "- Downloadable Word/PDF/PPTX: request_tools groups:[\"documents\"], then create_document. DOCX uses format:\"docx\" and content containing the actual Markdown text. A personal note is not a Word file.",
   "- Personal Notes: create_personal_note only when asked to save there.",
   "- Obsidian: request_tools groups:[\"obsidian\"]. Use obsidian_list_notes to inspect the vault; its tools use paths relative to that vault. A project folder called notes does not mean Obsidian or Personal Notes.",

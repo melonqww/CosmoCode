@@ -13,9 +13,13 @@
 | `skills/`, `mcp/` | Installed packages, environments, and persistent integration data |
 | `documents/`, `personal-note-files/`, `library-uploads/` | Documents and imported attachments |
 | `plans/`, `file-checkpoints/`, `speech/` | Plans, file checkpoints, and voice resources |
+| `memory/user-memory.md`, `memory/projects/` | Editable persistent user and project memory |
+| `updates/` | Downloaded application updates |
 | `backups/`, `cache/`, `staging/`, `logs/` | Backups and working data |
 
 Project folders and Obsidian vaults remain at their original locations; the profile stores references. Ollama manages its weights, including the `OLLAMA_MODELS` setting.
+
+Automation definitions and recent run history use workspace preferences under `cosmocode.automations.v1`. Scheduling requires the application to be running. A history entry records dispatch or an error and does not certify successful task completion.
 
 ## Protection and writes
 

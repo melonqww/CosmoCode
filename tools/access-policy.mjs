@@ -178,6 +178,12 @@ export async function accessPolicy(input) {
                 unconfined = true;
         }
     }
+    else if (['read_word_document','edit_document','read_spreadsheet','edit_spreadsheet','convert_document'].includes(input.name) && parameters.path !== undefined) {
+        if (typeof parameters.path !== 'string' || !parameters.path.trim()) throw Error('A nonempty document path is required.');
+        parameters.path = await resolveAccessPath(roots, parameters.path);
+        if (!roots.some(root => within(root, parameters.path))) throw Error('Document is outside connected project folders.');
+        paths = [parameters.path];
+    }
     else if (fileTools.has(input.name)) {
         if (input.name === 'read_multiple_files') {
             if (!Array.isArray(parameters.paths) || parameters.paths.length > 8 || parameters.paths.some(item => typeof item !== 'string'))

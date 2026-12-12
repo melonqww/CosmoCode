@@ -13,6 +13,8 @@ const readableTools = new Set([
   "read_text_file",
   "read_multiple_files",
   "read_document",
+  "read_pdf",
+  "read_docx",
   "read_web_page",
   "code_search",
   "run_command",
@@ -54,7 +56,7 @@ function workingMessages(
         ...message,
         content: JSON.stringify({
           contextNote:
-            "Повтор результата: полный ответ сохранён в истории; используй его предыдущее появление в этом запросе.",
+            "Repeated result: use its earlier occurrence in this request. The complete result remains saved in history.",
         }),
       };
     seen.add(key);

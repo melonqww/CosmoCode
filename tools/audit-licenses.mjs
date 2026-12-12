@@ -38,7 +38,7 @@ for(const [location,info]of Object.entries(lock.packages)){
  if(!location.startsWith('node_modules/'))continue;
  const folder=path.join(root,location), metadata=await json(path.join(folder,'package.json')).catch(()=>null);
  const name=metadata?.name??location.split('node_modules/').at(-1);
- let license=metadata?.license??info.license??'UNKNOWN';
+ let license=metadata?.license??metadata?.licenses?.map(entry=>entry.type).join(' OR ')??info.license??'UNKNOWN';
  const texts=metadata?await notices(folder,'npm_'+name.replaceAll('/','_')+'_'+info.version):[];
  if(name==='png-js'&&info.version==='1.1.0'&&texts.length)license='MIT'; // Actual installed LICENSE: Devon Govett, MIT.
  if(name==='duck'&&info.version==='0.1.12'&&texts.length)license='BSD-2-Clause'; // Actual installed two-clause LICENSE.

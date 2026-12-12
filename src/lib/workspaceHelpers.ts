@@ -1,4 +1,7 @@
+import {xlsxOverview} from '../../tools/xlsx-contract.mjs';
 import { invoke } from "@tauri-apps/api/core";
+import { pdfOverview } from '../../tools/pdf-contract.mjs';
+import { docxOverview } from '../../tools/docx-contract.mjs';
 import { t } from "../i18n";
 import { isRunActive, maintainArchive, recoverRun } from "./chatLifecycle";
 import { pauseExecutionPlans } from "./executionPlans";
@@ -28,7 +31,7 @@ export function treeFileLabel(name: string) {
 }
 
 export async function fileToAttachment(file: File, parseDocument = false): Promise<Attachment> {
-  const office = /\.(pdf|docx|pptx)$/i.test(file.name);
+  const office = /\.(pdf|docx|pptx|xlsx|csv|tsv)$/i.test(file.name);
   const invalid = attachmentError(file);
   if (invalid) throw new Error(invalid);
   const attachment = await new Promise<Attachment>((resolve, reject) => {
@@ -61,10 +64,16 @@ export async function fileToAttachment(file: File, parseDocument = false): Promi
       readUnits: number;
       truncated: boolean;
       warnings: string[];
+      pdfSource?: Attachment['pdfSource'];
+      docxSource?: Attachment['docxSource'];
+      xlsxSource?: Attachment['xlsxSource'];
     }>("extract_document_attachment", { name: file.name, dataUrl: attachment.dataUrl }).catch((reason: unknown) => {
       throw new Error(t("Не удалось прочитать вложение {{name}}", { name: file.name }) + ": " + String(reason));
     });
-    attachment.extractedText = result.text;
+    attachment.xlsxSource = result.xlsxSource ? {...result.xlsxSource,name:file.name}:undefined;
+    attachment.pdfSource = result.pdfSource ? { ...result.pdfSource, name: file.name } : undefined;
+    attachment.docxSource = result.docxSource ? { ...result.docxSource, name: file.name } : undefined;
+    attachment.extractedText = attachment.xlsxSource ? JSON.stringify(xlsxOverview(attachment.xlsxSource)) : attachment.pdfSource ? JSON.stringify(pdfOverview(attachment.pdfSource)) : attachment.docxSource ? JSON.stringify(docxOverview(attachment.docxSource)) : result.text;
     attachment.documentInfo = {
       format: result.format,
       totalUnits: result.totalUnits,

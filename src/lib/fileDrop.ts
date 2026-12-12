@@ -14,8 +14,9 @@ function mime(name: string) {
         gif: "image/gif",
         pdf: "application/pdf",
         docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-        txt: "text/plain",
+        csv:"text/csv",tsv:"text/tab-separated-values",txt: "text/plain",
         md: "text/markdown",
       } as Record<string, string>
     )[extension ?? ""] ?? "application/octet-stream"

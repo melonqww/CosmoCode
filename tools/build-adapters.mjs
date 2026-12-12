@@ -10,8 +10,9 @@ const out=process.env.COSMOCODE_ADAPTER_OUTPUT || "src-tauri/resources/adapters"
 await mkdir(out+"/licenses",{recursive:true});
 const banner='import { createRequire as photonCreateRequire } from "node:module"; const require = photonCreateRequire(import.meta.url);';
 for(const [entry,name] of [["tools/local-mcp-host.mjs","local-mcp-host"],["tools/development-worker.mjs","development-worker"],["tools/process-host.mjs","process-host"],["tools/adapter.mjs","adapter"],["node_modules/@modelcontextprotocol/server-filesystem/dist/index.js","filesystem"]]){
- await build({entryPoints:[entry],outfile:out+"/"+name+".mjs",bundle:true,platform:"node",target:"node24",format:"esm",banner:{js:banner},external:["canvas","pdfjs-dist","pdfjs-dist/*","mammoth"]});
+ await build({entryPoints:[entry],outfile:out+"/"+name+".mjs",bundle:true,platform:"node",target:"node24",format:"esm",banner:{js:banner},external:["canvas","@napi-rs/canvas","pdfjs-dist","pdfjs-dist/*","mammoth"]});
 }
+await copyFile('tools/windows-ocr.ps1', path.join(out, 'windows-ocr.ps1'));
 const {createRequire,isBuiltin}=await import('node:module');
 const visited=new Set();
 const lockPackages=JSON.parse(await readFile('package-lock.json','utf8')).packages;
@@ -29,6 +30,7 @@ async function copyRuntimePackage(name,from=path.resolve('package.json')){
 }
 await copyRuntimePackage('pdfjs-dist');
 await copyRuntimePackage('mammoth');
+await copyRuntimePackage('exceljs');
 await copyRuntimePackage('typescript-language-server');
 await copyRuntimePackage('typescript');
 await copyRuntimePackage('@napi-rs/canvas');

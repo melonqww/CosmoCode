@@ -31,7 +31,7 @@ await check('Document titles/learning plans do not force execution plans or inli
 });
 await check('PPTX slides alone validate, while empty payloads/PDF without content remain invalid',()=>{
  assert.equal(validateToolInput('create_document',{format:'pptx',slides},definition('create_document')),null);
- assert.equal(validateToolInput('edit_document',{documentId:'id',slides},definition('edit_document')),null);
+ assert.equal(validateToolInput('edit_document',{documentId:'00000000-0000-4000-8000-000000000001',slides},definition('edit_document')),null);
  assert(validateToolInput('create_document',{format:'pptx'},definition('create_document')));
  assert(validateToolInput('create_document',{format:'pdf',slides},definition('create_document')));
  assert(validateToolInput('create_document',{format:'pptx',slides:[]},definition('create_document')));
@@ -81,4 +81,27 @@ await check('Bundled adapter accepts slides-only schema and returns a verified r
  const artifact=await runAdapter({action:'execute',name:'create_document',config:{pptx:true},roots:[],projectRoots:[],mode:'auto',documentDir:path.resolve(directory,'documents'),toolSchema:definition('create_document'),args:{format:'pptx',slides,title:'Через собранный адаптер'}});
  assert.equal(artifact.verification.status,'verified');assert.equal(artifact.artifact.format,'pptx');assert(artifact.artifact.size>0);
 });
-await writeFile(directory+'/results.json',JSON.stringify({ok:true,checks,baseInstructionCharacters:api.assistantInstruction.length,limitations:['Controlled model responses, real DOCX/PPTX renderer; no measured Mini latency or UI test.']},null,2));console.log(`${checks.length} prompt/document checks passed`);
+await writeFile(directory+'/results.json',JSON.stringify({ok:true,checks,baseInstructionCharacters:api.assistantInstruction.length,limitations:['Controlled model responses, real DOCX/PPTX renderer; no measured Mini latency or UI test.']},null,2));await check('Small-model PPTX schema removes duplicate forms without weakening execution validation',()=>{
+ const catalog=documentTools({pdf:true,docx:true,pptx:true});
+ const original=JSON.stringify(catalog);
+ const compact=api.compactDefinitions(catalog,api.toolProfile('qwen3.5:4b'),'Создай презентацию PPTX');
+ const full=catalog.find(t=>t.function.name==='create_document'), reduced=compact.find(t=>t.function.name==='create_document');
+ assert(JSON.stringify(reduced.function.parameters).length<JSON.stringify(full.function.parameters).length*.8);
+ assert.deepEqual(reduced.function.parameters.properties.format.enum,['pptx']);
+ assert(!reduced.function.parameters.properties.word);
+ assert(reduced.function.parameters.properties.content);
+ assert(!reduced.function.parameters.properties.slides.items.properties.labels);
+ assert(reduced.function.parameters.properties.slides.items.properties.chart);
+ assert(reduced.function.parameters.properties.slides.items.properties.image);
+ assert(reduced.function.parameters.properties.slides.items.properties.notes);
+ const args={format:'pptx',slides:[{layout:'chart',title:'Chart',chart:{type:'bar',labels:['A'],values:[12]}}]};
+ assert.equal(validateToolInput('create_document',args,reduced.function.parameters),null);
+ assert.equal(validateToolInput('create_document',args,full.function.parameters),null);
+ assert(validateToolInput('create_document',{...args,slides:[{layout:'chart',title:'Chart',chart:{type:'bar',labels:['A'],values:['12']}}]},full.function.parameters));
+ assert.equal(JSON.stringify(catalog),original);
+ assert.deepEqual(api.compactDefinitions(catalog,api.toolProfile('api:custom'),'PPTX')[0].function.parameters,catalog[0].function.parameters);
+ assert.deepEqual(api.compactDefinitions(catalog,api.toolProfile('qwen3.5:4b'),'DOCX and PPTX')[0].function.parameters,catalog[0].function.parameters);
+ const disabled=documentTools({pdf:true});
+ assert.deepEqual(api.compactDefinitions(disabled,api.toolProfile('qwen3.5:4b'),'PPTX')[0].function.parameters,disabled[0].function.parameters);
+});
+console.log(`${checks.length} prompt/document checks passed`);

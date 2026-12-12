@@ -46,6 +46,8 @@ const sources = [
     url: "https://github.com/NaturalIntelligence/fast-xml-parser",
   },
   { name: "docx", purpose: "Создание документов Word", meta: "MIT", url: "https://github.com/dolanmiu/docx" },
+  { name: "ExcelJS", purpose: "Чтение и создание Excel", meta: "MIT", url: "https://github.com/exceljs/exceljs" },
+  { name: "fast-formula-parser", purpose: "Вычисление формул Excel", meta: "MIT", url: "https://github.com/LesterLyu/fast-formula-parser" },
   {
     name: "PptxGenJS",
     purpose: "Создание презентаций",
@@ -93,6 +95,7 @@ type SearchConfig = {
   pdf: boolean;
   docx: boolean;
   pptx: boolean;
+  xlsx: boolean;
 };
 type SearchData = { config: SearchConfig; tavilyConfigured: boolean; braveConfigured: boolean };
 const providers: { id: Provider; name: string; description: string; keyUrl?: string; termsUrl?: string }[] = [

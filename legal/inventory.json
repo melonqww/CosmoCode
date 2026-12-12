@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-03T14:39:43.623Z",
+  "generatedAt": "2026-12-12T04:59:34.381Z",
   "application": {
     "name": "CosmoCode",
     "license": "MIT",
@@ -345,6 +345,90 @@
       },
       "integrity": "sha512-5ebpxr3nWMzrL/rnUI755Jkuee0bHL/Gq0WTF9lvcpv73wAp5eu8MfBUgWK9bhWvZjj7yX8etf/8tI8Ney695g==",
       "notices": []
+    },
+    {
+      "name": "@fast-csv/format",
+      "version": "4.3.5",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "git+https://github.com/C2FO/fast-csv.git",
+        "directory": "packages/format"
+      },
+      "integrity": "sha512-8iRn6QF3I8Ak78lNAa+Gdl5MJJBM5vRHivFtMRUWINdevNo00K7OXxS2PshawLKTejVwieIlPmK5YlLu6w4u8A==",
+      "notices": [
+        {
+          "file": "licenses/npm_@fast-csv_format_4.3.5_LICENSE",
+          "sha256": "2450088d1769a2b36e210a5a345a55b209944f4c6a9a89f7ce3aaba163680a42"
+        }
+      ]
+    },
+    {
+      "name": "@types/node",
+      "version": "14.18.63",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "https://github.com/DefinitelyTyped/DefinitelyTyped.git",
+        "directory": "types/node"
+      },
+      "integrity": "sha512-fAtCfv4jJg+ExtXhvCkCqUKZ+4ok/JQk01qDKhL5BDDoS3AxKXhV5/MAVUZyQnSEd2GT92fkgZl0pz0Q0AzcIQ==",
+      "notices": [
+        {
+          "file": "licenses/npm_@types_node_14.18.63_LICENSE",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+        }
+      ]
+    },
+    {
+      "name": "@fast-csv/parse",
+      "version": "4.3.6",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "git+https://github.com/C2FO/fast-csv.git",
+        "directory": "packages/parse"
+      },
+      "integrity": "sha512-uRsLYksqpbDmWaSmzvJcuApSEe38+6NQZBUsuAyMZKqHxH0g1wcJgsKUvN3WC8tewaqFjBMMGrkHmC+T7k8LvA==",
+      "notices": [
+        {
+          "file": "licenses/npm_@fast-csv_parse_4.3.6_LICENSE",
+          "sha256": "2450088d1769a2b36e210a5a345a55b209944f4c6a9a89f7ce3aaba163680a42"
+        }
+      ]
+    },
+    {
+      "name": "@types/node",
+      "version": "14.18.63",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "https://github.com/DefinitelyTyped/DefinitelyTyped.git",
+        "directory": "types/node"
+      },
+      "integrity": "sha512-fAtCfv4jJg+ExtXhvCkCqUKZ+4ok/JQk01qDKhL5BDDoS3AxKXhV5/MAVUZyQnSEd2GT92fkgZl0pz0Q0AzcIQ==",
+      "notices": [
+        {
+          "file": "licenses/npm_@types_node_14.18.63_LICENSE",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+        }
+      ]
     },
     {
       "name": "@hono/node-server",
@@ -1445,6 +1529,146 @@
       ]
     },
     {
+      "name": "archiver",
+      "version": "5.3.2",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "https://github.com/archiverjs/node-archiver.git"
+      },
+      "integrity": "sha512-+25nxyyznAXF7Nef3y0EbBeqmGZgeN/BxHX29Rs39djAfaFalmQ89SE6CWyDCHzGL0yt/ycBtNOmGTW0FyGWNw==",
+      "notices": [
+        {
+          "file": "licenses/npm_archiver_5.3.2_LICENSE",
+          "sha256": "9e23899170d96e708b24a2afce11e96d169c8cebf1bd24ac60b675a400cb1cf1"
+        }
+      ]
+    },
+    {
+      "name": "archiver-utils",
+      "version": "2.1.0",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "https://github.com/archiverjs/archiver-utils.git"
+      },
+      "integrity": "sha512-bEL/yUb/fNNiNTuUz979Z0Yg5L+LzLxGJz8x79lYmR54fmTIb6ob/hNQgkQnIUDWIFjZVQwl9Xs356I6BAMHfw==",
+      "notices": [
+        {
+          "file": "licenses/npm_archiver-utils_2.1.0_LICENSE",
+          "sha256": "19a37eba4fee8b33d904c46235c30bd668cff139f50b1fa5c7c57d2f920e6a4f"
+        }
+      ]
+    },
+    {
+      "name": "balanced-match",
+      "version": "1.0.2",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "git://github.com/juliangruber/balanced-match.git"
+      },
+      "integrity": "sha512-3oSeUO0TMV67hN1AmbXsK4yaqU7tjiHlbxRDZOpH0KW9+CeX4bRAaX0Anxt0tx2MrpRpWwQaPwIlISEJhYU5Pw==",
+      "notices": [
+        {
+          "file": "licenses/npm_balanced-match_1.0.2_LICENSE.md",
+          "sha256": "a1bd5deadb6a06dd74efa852c1b8b23f63b67f2214fbe9c8bd591da51da69268"
+        }
+      ]
+    },
+    {
+      "name": "brace-expansion",
+      "version": "1.1.22",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "git://github.com/juliangruber/brace-expansion.git"
+      },
+      "integrity": "sha512-CKLDTuSsN0+r1ThM0WkzzBI7dnPI6xEGfa/JnVYIK9JNBA1N1NyPwXVHor//NKD/y3sDxp764sZdLhFK7pH8XQ==",
+      "notices": [
+        {
+          "file": "licenses/npm_brace-expansion_1.1.22_LICENSE",
+          "sha256": "68f12f6e2c33688699249c01d8f9623c534da20aa71989c57b061b7bc1676d14"
+        }
+      ]
+    },
+    {
+      "name": "glob",
+      "version": "7.2.3",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "ISC",
+      "selectedLicense": "ISC",
+      "source": {
+        "type": "git",
+        "url": "git://github.com/isaacs/node-glob.git"
+      },
+      "integrity": "sha512-nFR0zLpU2YCaRxwoCJvL6UvCH2JFyFVIvwTLsIf21AuHlMskA1hhTdk+LlYJtOlYt9v6dvszD2BGRqBL+iQK9Q==",
+      "notices": [
+        {
+          "file": "licenses/npm_glob_7.2.3_LICENSE",
+          "sha256": "6236fa0b88a4a0cce3dda0367979491b2052b3c8d6b1c10b3668de083e86a7f0"
+        }
+      ]
+    },
+    {
+      "name": "minimatch",
+      "version": "3.1.5",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "ISC",
+      "selectedLicense": "ISC",
+      "source": {
+        "type": "git",
+        "url": "git://github.com/isaacs/minimatch.git"
+      },
+      "integrity": "sha512-VgjWUsnnT6n+NUk6eZq77zeFdpW2LWDzP6zFGrCbHXiYNul5Dzqk2HHQ5uFH2DNW5Xbp8+jVzaeNt94ssEEl4w==",
+      "notices": [
+        {
+          "file": "licenses/npm_minimatch_3.1.5_LICENSE",
+          "sha256": "4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b"
+        }
+      ]
+    },
+    {
+      "name": "readable-stream",
+      "version": "3.6.2",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "git://github.com/nodejs/readable-stream"
+      },
+      "integrity": "sha512-9u/sniCrY3D5WdsERHzHE4G2YCXqoG5FTHUiCC4SIbr6XcLZBY05ya9EKjYek9O5xOAwjGq+1JdGBAS7Q9ScoA==",
+      "notices": [
+        {
+          "file": "licenses/npm_readable-stream_3.6.2_LICENSE",
+          "sha256": "ec62dc96da0099b87f4511736c87309335527fb7031639493e06c95728dc8c54"
+        }
+      ]
+    },
+    {
       "name": "argparse",
       "version": "1.0.10",
       "scope": "runtime dependency (conservative)",
@@ -1458,6 +1682,46 @@
         {
           "file": "licenses/npm_argparse_1.0.10_LICENSE",
           "sha256": "c8442419dc614089ea022b3da6bfc089b41a58fb7b9030d1e651f2f36189dce2"
+        }
+      ]
+    },
+    {
+      "name": "async",
+      "version": "3.2.6",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "https://github.com/caolan/async.git"
+      },
+      "integrity": "sha512-htCUDlxyyCLMgaM3xXg0C0LW2xqfuQ6p05pCEIsXuyQ+a1koYKTuBMzRNwmybfLgvJDMd0r1LTn4+E0Ti6C2AA==",
+      "notices": [
+        {
+          "file": "licenses/npm_async_3.2.6_LICENSE",
+          "sha256": "d9fed24f132985934fca621c4dc1dfb53e03377a24d0568d424383d7eaa9c0ac"
+        }
+      ]
+    },
+    {
+      "name": "bahttext",
+      "version": "1.1.0",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "https://github.com/jojoee/bahttext.git"
+      },
+      "integrity": "sha512-3g7DbmCwYhLnnN5hJFB+Mtbst4q2gfXpAdqOMK6tz6FmgtlrhX1n1uhuzkIhEr+WcnFR6eRvebIE5msGuEtA7Q==",
+      "notices": [
+        {
+          "file": "licenses/npm_bahttext_1.1.0_LICENSE",
+          "sha256": "b5a02e3d497c0b11186c5e2aae839fbc140f6c35c2a9a4b6aa356c905105ea28"
         }
       ]
     },
@@ -1495,6 +1759,106 @@
         {
           "file": "licenses/npm_balanced-match_4.0.4_LICENSE.md",
           "sha256": "d408f38ffa3355c5faec517153295338892eb0f1ea43f57874bb23c6075979b5"
+        }
+      ]
+    },
+    {
+      "name": "base64-js",
+      "version": "1.5.1",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "git://github.com/beatgammit/base64-js.git"
+      },
+      "integrity": "sha512-AKpaYlHn8t4SVbOHCy+b5+KKgvR4vrsD8vbvrbiQJps7fKDTkjkDry6ji0rUJjC0kzbNePLwzxq8iypo41qeWA==",
+      "notices": [
+        {
+          "file": "licenses/npm_base64-js_1.5.1_LICENSE",
+          "sha256": "5b37224c080cdcc97c871ada971c224e9926370fe74f11b539aa1cf9f3b1aca1"
+        }
+      ]
+    },
+    {
+      "name": "bessel",
+      "version": "1.0.2",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "Apache-2.0",
+      "selectedLicense": "Apache-2.0",
+      "source": {
+        "type": "git",
+        "url": "git://github.com/SheetJS/bessel.git"
+      },
+      "integrity": "sha512-Al3nHGQGqDYqqinXhQzmwmcRToe/3WyBv4N8aZc5Pef8xw2neZlR9VPi84Sa23JtgWcucu18HxVZrnI0fn2etw==",
+      "notices": [
+        {
+          "file": "licenses/npm_bessel_1.0.2_LICENSE",
+          "sha256": "83954c3a13a34578887622094871f90a219e250cda5aa0c8fc443cfe5c1b935e"
+        }
+      ]
+    },
+    {
+      "name": "bl",
+      "version": "4.1.0",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "https://github.com/rvagg/bl.git"
+      },
+      "integrity": "sha512-1W07cM9gS6DcLperZfFSj+bWLtaPGSOHWhPiGzXmvVJbRLdG82sH/Kn8EtW1VqWVA54AKf2h5k5BbnIbwF3h6w==",
+      "notices": [
+        {
+          "file": "licenses/npm_bl_4.1.0_LICENSE.md",
+          "sha256": "9377db95383c8befacf05c6e465d969d756edf178487ca1344fdf3ba147c596f"
+        }
+      ]
+    },
+    {
+      "name": "readable-stream",
+      "version": "3.6.2",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "git://github.com/nodejs/readable-stream"
+      },
+      "integrity": "sha512-9u/sniCrY3D5WdsERHzHE4G2YCXqoG5FTHUiCC4SIbr6XcLZBY05ya9EKjYek9O5xOAwjGq+1JdGBAS7Q9ScoA==",
+      "notices": [
+        {
+          "file": "licenses/npm_readable-stream_3.6.2_LICENSE",
+          "sha256": "ec62dc96da0099b87f4511736c87309335527fb7031639493e06c95728dc8c54"
+        }
+      ]
+    },
+    {
+      "name": "bluebird",
+      "version": "3.7.2",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "git://github.com/petkaantonov/bluebird.git"
+      },
+      "integrity": "sha512-XpNj6GDQzdfW+r2Wnn7xiSAd7TM3jzkxGXBGTtWKuSXv1xUV+azxAm8jdWZN06QTQk+2N2XB9jRDkvbmQmcRtg==",
+      "notices": [
+        {
+          "file": "licenses/npm_bluebird_3.7.2_LICENSE",
+          "sha256": "87092fe7ffd1e92eba5d1dd39b73a73fdb4fdd4df3474beacc3d9f6b08ece82c"
         }
       ]
     },
@@ -1569,6 +1933,46 @@
         {
           "file": "licenses/npm_brace-expansion_5.0.12_LICENSE",
           "sha256": "9c63a23124d68cd30cd316a94a1a0bca34f032786df6df69fc4b5f136bac8d2e"
+        }
+      ]
+    },
+    {
+      "name": "buffer",
+      "version": "5.7.1",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "git://github.com/feross/buffer.git"
+      },
+      "integrity": "sha512-EHcyIPBQ4BSGlvjB16k5KgAJ27CIsHY/2JBmCRReo48y9rQ3MaUzWX3KVlBa4U7MyX02HdVj0K7C3WaB3ju7FQ==",
+      "notices": [
+        {
+          "file": "licenses/npm_buffer_5.7.1_LICENSE",
+          "sha256": "06bafa45fdad2579ba0e43b0c9b2c6290287c99c4203c300254a462b38a307f6"
+        }
+      ]
+    },
+    {
+      "name": "buffer-crc32",
+      "version": "0.2.13",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "git://github.com/brianloveswords/buffer-crc32.git"
+      },
+      "integrity": "sha512-VO9Ht/+p3SN7SKWqcrgEzjGbRSJYTx+Q1pTQC0wrWqHx0vpJraQ6GtHx8tvcg1rlK1byhU5gccxgOgj7B0TDkQ==",
+      "notices": [
+        {
+          "file": "licenses/npm_buffer-crc32_0.2.13_LICENSE",
+          "sha256": "14895b82e3367b66bdb127fe91505f8615491f2a23eb1c0b7d8f7c54be67f57a"
         }
       ]
     },
@@ -1715,6 +2119,26 @@
       ]
     },
     {
+      "name": "chevrotain",
+      "version": "7.1.2",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "Apache-2.0",
+      "selectedLicense": "Apache-2.0",
+      "source": {
+        "type": "git",
+        "url": "git://github.com/Chevrotain/chevrotain.git"
+      },
+      "integrity": "sha512-9bQsXVQ7UAvzMs7iUBBJ9Yv//exOy7bIR3PByOEk4M64vIE/LsiOiX7VIkMF/vEMlrSStwsaE884Bp9CpjtC5g==",
+      "notices": [
+        {
+          "file": "licenses/npm_chevrotain_7.1.2_LICENSE.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        }
+      ]
+    },
+    {
       "name": "comma-separated-tokens",
       "version": "2.0.3",
       "scope": "runtime dependency (conservative)",
@@ -1748,6 +2172,66 @@
         {
           "file": "licenses/npm_commander_8.3.0_LICENSE",
           "sha256": "04512a63dce4d2d506ad612dc0bd7681ccf6e3655f7b6eaef7dfac8323d1ec0b"
+        }
+      ]
+    },
+    {
+      "name": "compress-commons",
+      "version": "4.1.2",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "https://github.com/archiverjs/node-compress-commons.git"
+      },
+      "integrity": "sha512-D3uMHtGc/fcO1Gt1/L7i1e33VOvD4A9hfQLP+6ewd+BvG/gQ84Yh4oftEhAdjSMgBgwGL+jsppT7JYNpo6MHHg==",
+      "notices": [
+        {
+          "file": "licenses/npm_compress-commons_4.1.2_LICENSE",
+          "sha256": "79bad9f51738814f83251ae89460326b2ff2ea19ff5f71ab8f7636b2e17bb231"
+        }
+      ]
+    },
+    {
+      "name": "readable-stream",
+      "version": "3.6.2",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "git://github.com/nodejs/readable-stream"
+      },
+      "integrity": "sha512-9u/sniCrY3D5WdsERHzHE4G2YCXqoG5FTHUiCC4SIbr6XcLZBY05ya9EKjYek9O5xOAwjGq+1JdGBAS7Q9ScoA==",
+      "notices": [
+        {
+          "file": "licenses/npm_readable-stream_3.6.2_LICENSE",
+          "sha256": "ec62dc96da0099b87f4511736c87309335527fb7031639493e06c95728dc8c54"
+        }
+      ]
+    },
+    {
+      "name": "concat-map",
+      "version": "0.0.1",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "git://github.com/substack/node-concat-map.git"
+      },
+      "integrity": "sha512-/Srv4dswyQNBfohGpz9o6Yb3Gz3SrUDqBH5rTuhGR7ahtlbYKnVxw2bCFMRljaA7EXHaXZ8wsHdodFvbkhKmqg==",
+      "notices": [
+        {
+          "file": "licenses/npm_concat-map_0.0.1_LICENSE",
+          "sha256": "435a6722c786b0a56fbe7387028f1d9d3f3a2d0fb615bb8fee118727c3f59b7b"
         }
       ]
     },
@@ -1860,6 +2344,66 @@
       ]
     },
     {
+      "name": "crc-32",
+      "version": "1.2.2",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "Apache-2.0",
+      "selectedLicense": "Apache-2.0",
+      "source": {
+        "type": "git",
+        "url": "git://github.com/SheetJS/js-crc32.git"
+      },
+      "integrity": "sha512-ROmzCKrTnOwybPcJApAA6WBWij23HVfGVNKqqrZpuyZOHqK2CwHSvpGuyt/UNNvaIjEd8X5IFGp4Mh+Ie1IHJQ==",
+      "notices": [
+        {
+          "file": "licenses/npm_crc-32_1.2.2_LICENSE",
+          "sha256": "c542ba7851b5d39a5face477e47a27cb7c00a9759e321b66824e79718bffe1ac"
+        }
+      ]
+    },
+    {
+      "name": "crc32-stream",
+      "version": "4.0.3",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "https://github.com/archiverjs/node-crc32-stream.git"
+      },
+      "integrity": "sha512-NT7w2JVU7DFroFdYkeq8cywxrgjPHWkdX1wjpRQXPX5Asews3tA+Ght6lddQO5Mkumffp3X7GEqku3epj2toIw==",
+      "notices": [
+        {
+          "file": "licenses/npm_crc32-stream_4.0.3_LICENSE",
+          "sha256": "79bad9f51738814f83251ae89460326b2ff2ea19ff5f71ab8f7636b2e17bb231"
+        }
+      ]
+    },
+    {
+      "name": "readable-stream",
+      "version": "3.6.2",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "git://github.com/nodejs/readable-stream"
+      },
+      "integrity": "sha512-9u/sniCrY3D5WdsERHzHE4G2YCXqoG5FTHUiCC4SIbr6XcLZBY05ya9EKjYek9O5xOAwjGq+1JdGBAS7Q9ScoA==",
+      "notices": [
+        {
+          "file": "licenses/npm_readable-stream_3.6.2_LICENSE",
+          "sha256": "ec62dc96da0099b87f4511736c87309335527fb7031639493e06c95728dc8c54"
+        }
+      ]
+    },
+    {
       "name": "cross-spawn",
       "version": "7.0.6",
       "scope": "runtime dependency (conservative)",
@@ -1950,6 +2494,26 @@
         {
           "file": "licenses/npm_csstype_3.2.3_LICENSE",
           "sha256": "11d55bd4541c75ee7879547ac49089c489163dae49551389713c3d026cab383e"
+        }
+      ]
+    },
+    {
+      "name": "dayjs",
+      "version": "1.11.23",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "https://github.com/iamkun/dayjs.git"
+      },
+      "integrity": "sha512-QDTCU0M0MxR3hQfnlDJfwekQiaanm1ubOD231u73WBckQ/fsamwRLiE2GBz6D3a/xF1NgfiDLJjXBa1hYOYTtQ==",
+      "notices": [
+        {
+          "file": "licenses/npm_dayjs_1.11.23_LICENSE",
+          "sha256": "5faab7526d055651be3aab769d58897be6bd91f3d39d137f25f12dba1b31d5dc"
         }
       ]
     },
@@ -2259,6 +2823,23 @@
       ]
     },
     {
+      "name": "duplexer2",
+      "version": "0.1.4",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "BSD-3-Clause",
+      "selectedLicense": "BSD-3-Clause",
+      "source": "deoxxa/duplexer2",
+      "integrity": "sha512-asLFVfWWtJ90ZyOUHMqk7/S2w2guQKxUI2itj3d92ADHhxUSbCMGi1f1cBcJ7xM1To+pE/Khbwo1yuNbMEPKeA==",
+      "notices": [
+        {
+          "file": "licenses/npm_duplexer2_0.1.4_LICENSE.md",
+          "sha256": "252a200ba7a38686f7954ec4cb09b3ad7788fa099eb724de167d7ab16b1244b9"
+        }
+      ]
+    },
+    {
       "name": "ee-first",
       "version": "1.1.1",
       "scope": "runtime dependency (conservative)",
@@ -2289,6 +2870,26 @@
         {
           "file": "licenses/npm_encodeurl_2.0.0_LICENSE",
           "sha256": "7585ea7bba616ccbbe43cb54ecb67956688c3c5641bb84f3099a652a73193afe"
+        }
+      ]
+    },
+    {
+      "name": "end-of-stream",
+      "version": "1.4.5",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "git://github.com/mafintosh/end-of-stream.git"
+      },
+      "integrity": "sha512-ooEGc6HP26xXq/N+GCGOT0JKCLDGrq2bQUZrQ7gyrJiZANJ/8YDTxTpQBXGMn+WbIQXNVpyWymm7KYVICQnyOg==",
+      "notices": [
+        {
+          "file": "licenses/npm_end-of-stream_1.4.5_LICENSE",
+          "sha256": "3fe8d55a98dbf260eace67c00cf9bc53edb46234e840098a0b93df3096b97fb6"
         }
       ]
     },
@@ -2501,6 +3102,50 @@
       ]
     },
     {
+      "name": "exceljs",
+      "version": "4.4.0",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "https://github.com/exceljs/exceljs.git"
+      },
+      "integrity": "sha512-XctvKaEMaj1Ii9oDOqbW/6e1gXknSY4g/aLCDicOXqBE4M0nRWkUu0PTp++UPNzoFY12BNHMfs/VadKIS6llvg==",
+      "notices": [
+        {
+          "file": "licenses/npm_exceljs_4.4.0_dist_LICENSE",
+          "sha256": "2ed526b7e7c7681dc2347995b5036ddf73dc27d0539cdea59b6d4a72b63a57a0"
+        },
+        {
+          "file": "licenses/npm_exceljs_4.4.0_LICENSE",
+          "sha256": "2ed526b7e7c7681dc2347995b5036ddf73dc27d0539cdea59b6d4a72b63a57a0"
+        }
+      ]
+    },
+    {
+      "name": "readable-stream",
+      "version": "3.6.2",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "git://github.com/nodejs/readable-stream"
+      },
+      "integrity": "sha512-9u/sniCrY3D5WdsERHzHE4G2YCXqoG5FTHUiCC4SIbr6XcLZBY05ya9EKjYek9O5xOAwjGq+1JdGBAS7Q9ScoA==",
+      "notices": [
+        {
+          "file": "licenses/npm_readable-stream_3.6.2_LICENSE",
+          "sha256": "ec62dc96da0099b87f4511736c87309335527fb7031639493e06c95728dc8c54"
+        }
+      ]
+    },
+    {
       "name": "express",
       "version": "5.2.1",
       "scope": "runtime dependency (conservative)",
@@ -2558,6 +3203,27 @@
       ]
     },
     {
+      "name": "fast-csv",
+      "version": "4.3.6",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "git+https://github.com/C2FO/fast-csv.git",
+        "directory": "packages/fast-csv"
+      },
+      "integrity": "sha512-2RNSpuwwsJGP0frGsOmTb9oUF+VkFSM4SyLTDgwf2ciHWTarN0lQTC+F2f/t5J9QjW+c65VFIAAu85GsvMIusw==",
+      "notices": [
+        {
+          "file": "licenses/npm_fast-csv_4.3.6_LICENSE",
+          "sha256": "2450088d1769a2b36e210a5a345a55b209944f4c6a9a89f7ce3aaba163680a42"
+        }
+      ]
+    },
+    {
       "name": "fast-deep-equal",
       "version": "3.1.3",
       "scope": "runtime dependency (conservative)",
@@ -2574,6 +3240,23 @@
         {
           "file": "licenses/npm_fast-deep-equal_3.1.3_LICENSE",
           "sha256": "7bf9b2de73a6b356761c948d0e9eeb4be6c1270bd04c79cd489c1e400ffdfc1a"
+        }
+      ]
+    },
+    {
+      "name": "fast-formula-parser",
+      "version": "1.0.19",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": "https://github.com/LesterLyu/fast-formula-parser",
+      "integrity": "sha512-8Roq7V1XjuYj3cWZ9tILyqBHGjS7NkejRaHxSWePu0qjIcvimZwe6WfeA9che03dgWrykZqrw691qg3lwiIkMg==",
+      "notices": [
+        {
+          "file": "licenses/npm_fast-formula-parser_1.0.19_LICENSE",
+          "sha256": "723eaad3597d8f7670dad9e5e6a702cdcd6c056736472392a4d037779b7b036b"
         }
       ]
     },
@@ -2709,6 +3392,66 @@
       ]
     },
     {
+      "name": "fs-constants",
+      "version": "1.0.0",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "https://github.com/mafintosh/fs-constants.git"
+      },
+      "integrity": "sha512-y6OAwoSIf7FyjMIv94u+b5rdheZEjzR63GTyZJm5qh4Bi+2YgwLCcI/fPFZkL5PSixOt6ZNKm+w+Hfp/Bciwow==",
+      "notices": [
+        {
+          "file": "licenses/npm_fs-constants_1.0.0_LICENSE",
+          "sha256": "2281f2db407bdbb54f069eec38128b2dee2c0c952f52b786ef1faecb81767b3c"
+        }
+      ]
+    },
+    {
+      "name": "fs-extra",
+      "version": "11.3.1",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "https://github.com/jprichardson/node-fs-extra"
+      },
+      "integrity": "sha512-eXvGGwZ5CL17ZSwHWd3bbgk7UUpF6IFHtP57NYYakPvHOs8GDgDe5KJI36jIJzDkJ6eJjuzRA8eBQb6SkKue0g==",
+      "notices": [
+        {
+          "file": "licenses/npm_fs-extra_11.3.1_LICENSE",
+          "sha256": "c6a7de1428955aa5a692f4d3a3d3ede658d959616944713337cda296736442e1"
+        }
+      ]
+    },
+    {
+      "name": "fs.realpath",
+      "version": "1.0.0",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "ISC",
+      "selectedLicense": "ISC",
+      "source": {
+        "type": "git",
+        "url": "git+https://github.com/isaacs/fs.realpath.git"
+      },
+      "integrity": "sha512-OO0pH2lK6a0hZnAdau5ItzHPI6pUlvI7jMVnxUQRtw4owF2wk8lOSabtGDCTP4Ggrg2MbGnWO9X8K1t4+fGMDw==",
+      "notices": [
+        {
+          "file": "licenses/npm_fs.realpath_1.0.0_LICENSE",
+          "sha256": "8465b04b67f473341171b5c9c8b2c741a4a395b3f6ed58339b3a4f4db3db7472"
+        }
+      ]
+    },
+    {
       "name": "fsevents",
       "version": "2.3.3",
       "scope": "development",
@@ -2817,6 +3560,26 @@
         {
           "file": "licenses/npm_gopd_1.2.0_LICENSE",
           "sha256": "d90bf0a089da4cf43d644ed240a0b3825dcdb705e64e38371d56995a4cc9e4c5"
+        }
+      ]
+    },
+    {
+      "name": "graceful-fs",
+      "version": "4.2.12",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "BlueOak-1.0.0",
+      "selectedLicense": "BlueOak-1.0.0",
+      "source": {
+        "type": "git",
+        "url": "https://github.com/isaacs/node-graceful-fs"
+      },
+      "integrity": "sha512-iuyGF2E4oafQfPsRrG2wtY2ILupMhvtdrhzrxB+0VcjsPpSPttpfYdjnGFGsTi5MaJFjI1jOKHPQ6UTbTj9TAw==",
+      "notices": [
+        {
+          "file": "licenses/npm_graceful-fs_4.2.12_LICENSE.md",
+          "sha256": "8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004"
         }
       ]
     },
@@ -3338,6 +4101,26 @@
       ]
     },
     {
+      "name": "ieee754",
+      "version": "1.2.1",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "BSD-3-Clause",
+      "selectedLicense": "BSD-3-Clause",
+      "source": {
+        "type": "git",
+        "url": "git://github.com/feross/ieee754.git"
+      },
+      "integrity": "sha512-dcyqhDvX1C46lXZcVqCpK+FtMRQVdIMN6/Df5js2zouUsqG7I6sFxitIC+7KYK29KdXOLHdu9zL4sFnoVQnqaA==",
+      "notices": [
+        {
+          "file": "licenses/npm_ieee754_1.2.1_LICENSE",
+          "sha256": "18d45466ba3253deae04667e267a91ea8de8548f18c1125264d1c9db28194cc1"
+        }
+      ]
+    },
+    {
       "name": "image-size",
       "version": "2.0.4",
       "scope": "runtime dependency (conservative)",
@@ -3374,6 +4157,26 @@
         {
           "file": "licenses/npm_immediate_3.0.6_LICENSE.txt",
           "sha256": "809e66de579fb7d92503848bbe6d1f348f4f6521a71e5d294fe7cc0c87a3b4ff"
+        }
+      ]
+    },
+    {
+      "name": "inflight",
+      "version": "1.0.6",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "ISC",
+      "selectedLicense": "ISC",
+      "source": {
+        "type": "git",
+        "url": "https://github.com/npm/inflight.git"
+      },
+      "integrity": "sha512-k92I/b08q4wvFscXCLvqfsHCrjrF7yiXsQuIVvVE7N82W3+aqpzuUdBbfhWcy/FZR3/4IgflMgKLOsvPDrGCJA==",
+      "notices": [
+        {
+          "file": "licenses/npm_inflight_1.0.6_LICENSE",
+          "sha256": "05dc4d785ac3a488676d3ed10e901b75ad89dafcc63f8e66610fd4a39cc5c7e8"
         }
       ]
     },
@@ -3675,6 +4478,46 @@
       ]
     },
     {
+      "name": "jsonfile",
+      "version": "6.2.1",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "git@github.com:jprichardson/node-jsonfile.git"
+      },
+      "integrity": "sha512-zwOTdL3rFQ/lRdBnntKVOX6k5cKJwEc1HdilT71BWEu7J41gXIB2MRp+vxduPSwZJPWBxEzv4yH1wYLJGUHX4Q==",
+      "notices": [
+        {
+          "file": "licenses/npm_jsonfile_6.2.1_LICENSE",
+          "sha256": "a9801fb52ba22ef808682a094da8a7a480584b7ed0dfd0d888ab543616335031"
+        }
+      ]
+    },
+    {
+      "name": "jstat",
+      "version": "1.9.6",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": null,
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "http://github.com/jstat/jstat.git"
+      },
+      "integrity": "sha512-rPBkJbK2TnA8pzs93QcDDPlKcrtZWuuCo2dVR0TFLOJSxhqfWOVCSp8aV3/oSbn+4uY4yw1URtLpHQedtmXfug==",
+      "notices": [
+        {
+          "file": "licenses/npm_jstat_1.9.6_LICENSE",
+          "sha256": "854847b5c4375f52fbe73364fd13ba138e59a52c88938ed0bab7f940dd8dd800"
+        }
+      ]
+    },
+    {
       "name": "jszip",
       "version": "3.10.1",
       "scope": "runtime dependency (conservative)",
@@ -3725,6 +4568,26 @@
           "file": "licenses/upstream/katex@0.16.47_mhchem_LICENSE-APACHE",
           "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
           "source": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "name": "lazystream",
+      "version": "1.0.1",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "https://github.com/jpommerening/node-lazystream.git"
+      },
+      "integrity": "sha512-b94GiNHQNy6JNTrt5w6zNyffMrNkXZb3KTkCZJb2V1xaEGCk093vkZ2jk3tpaeP33/OiXC+WvK9AxUebnf5nbw==",
+      "notices": [
+        {
+          "file": "licenses/npm_lazystream_1.0.1_LICENSE",
+          "sha256": "e7f5d28405c9fe6580db684634bace66953055b436d7fbb6f860d0c800c44a9f"
         }
       ]
     },
@@ -3929,6 +4792,227 @@
       ]
     },
     {
+      "name": "lodash.defaults",
+      "version": "4.2.0",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": "lodash/lodash",
+      "integrity": "sha512-qjxPLHd3r5DnsdGacqOMU6pb/avJzdh9tFX2ymgoZE27BmjXrNy/y4LoaiTeAb+O3gL8AfpJGtqfX/ae2leYYQ==",
+      "notices": [
+        {
+          "file": "licenses/npm_lodash.defaults_4.2.0_LICENSE",
+          "sha256": "ffd8b33b354585f4ce119f19c53728281e48a97b074491eb6bf6d5c5ff305272"
+        }
+      ]
+    },
+    {
+      "name": "lodash.difference",
+      "version": "4.5.0",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": "lodash/lodash",
+      "integrity": "sha512-dS2j+W26TQ7taQBGN8Lbbq04ssV3emRw4NY58WErlTO29pIqS0HmoT5aJ9+TUQ1N3G+JOZSji4eugsWwGp9yPA==",
+      "notices": [
+        {
+          "file": "licenses/npm_lodash.difference_4.5.0_LICENSE",
+          "sha256": "ffd8b33b354585f4ce119f19c53728281e48a97b074491eb6bf6d5c5ff305272"
+        }
+      ]
+    },
+    {
+      "name": "lodash.escaperegexp",
+      "version": "4.1.2",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": "lodash/lodash",
+      "integrity": "sha512-TM9YBvyC84ZxE3rgfefxUWiQKLilstD6k7PTGt6wfbtXF8ixIJLOL3VYyV/z+ZiPLsVxAsKAFVwWlWeb2Y8Yyw==",
+      "notices": [
+        {
+          "file": "licenses/npm_lodash.escaperegexp_4.1.2_LICENSE",
+          "sha256": "ffd8b33b354585f4ce119f19c53728281e48a97b074491eb6bf6d5c5ff305272"
+        }
+      ]
+    },
+    {
+      "name": "lodash.flatten",
+      "version": "4.4.0",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": "lodash/lodash",
+      "integrity": "sha512-C5N2Z3DgnnKr0LOpv/hKCgKdb7ZZwafIrsesve6lmzvZIRZRGaZ/l6Q8+2W7NaT+ZwO3fFlSCzCzrDCFdJfZ4g==",
+      "notices": [
+        {
+          "file": "licenses/npm_lodash.flatten_4.4.0_LICENSE",
+          "sha256": "ffd8b33b354585f4ce119f19c53728281e48a97b074491eb6bf6d5c5ff305272"
+        }
+      ]
+    },
+    {
+      "name": "lodash.groupby",
+      "version": "4.6.0",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": "lodash/lodash",
+      "integrity": "sha512-5dcWxm23+VAoz+awKmBaiBvzox8+RqMgFhi7UvX9DHZr2HdxHXM/Wrf8cfKpsW37RNrvtPn6hSwNqurSILbmJw==",
+      "notices": [
+        {
+          "file": "licenses/npm_lodash.groupby_4.6.0_LICENSE",
+          "sha256": "ffd8b33b354585f4ce119f19c53728281e48a97b074491eb6bf6d5c5ff305272"
+        }
+      ]
+    },
+    {
+      "name": "lodash.isboolean",
+      "version": "3.0.3",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": "lodash/lodash",
+      "integrity": "sha512-Bz5mupy2SVbPHURB98VAcw+aHh4vRV5IPNhILUCsOzRmsTmSQ17jIuqopAentWoehktxGd9e/hbIXq980/1QJg==",
+      "notices": [
+        {
+          "file": "licenses/npm_lodash.isboolean_3.0.3_LICENSE",
+          "sha256": "25a399d4a42f419445101092a1fc3f9b4bfe06d614f84128222d79e3a2105fe7"
+        }
+      ]
+    },
+    {
+      "name": "lodash.isequal",
+      "version": "4.5.0",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": "lodash/lodash",
+      "integrity": "sha512-pDo3lu8Jhfjqls6GkMgpahsF9kCyayhgykjyLMNFTKWrpVdAQtYyB4muAMWozBB4ig/dtWAmsMxLEI8wuz+DYQ==",
+      "notices": [
+        {
+          "file": "licenses/npm_lodash.isequal_4.5.0_LICENSE",
+          "sha256": "e159c6d48c989185448658f276375bfb2300362ec6d4ae5525a2d49c4bcb947d"
+        }
+      ]
+    },
+    {
+      "name": "lodash.isfunction",
+      "version": "3.0.9",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": "lodash/lodash",
+      "integrity": "sha512-AirXNj15uRIMMPihnkInB4i3NHeb4iBtNg9WRWuK2o31S+ePwwNmDPaTL3o7dTJ+VXNZim7rFs4rxN4YU1oUJw==",
+      "notices": [
+        {
+          "file": "licenses/npm_lodash.isfunction_3.0.9_LICENSE",
+          "sha256": "e159c6d48c989185448658f276375bfb2300362ec6d4ae5525a2d49c4bcb947d"
+        }
+      ]
+    },
+    {
+      "name": "lodash.isnil",
+      "version": "4.0.0",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": "lodash/lodash",
+      "integrity": "sha512-up2Mzq3545mwVnMhTDMdfoG1OurpA/s5t88JmQX809eH3C8491iu2sfKhTfhQtKY78oPNhiaHJUpT/dUDAAtng==",
+      "notices": [
+        {
+          "file": "licenses/npm_lodash.isnil_4.0.0_LICENSE",
+          "sha256": "25a399d4a42f419445101092a1fc3f9b4bfe06d614f84128222d79e3a2105fe7"
+        }
+      ]
+    },
+    {
+      "name": "lodash.isplainobject",
+      "version": "4.0.6",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": "lodash/lodash",
+      "integrity": "sha512-oSXzaWypCMHkPC3NvBEaPHf0KsA5mvPrOPgQWDsbg8n7orZ290M0BmC/jgRZ4vcJ6DTAhjrsSYgdsW/F+MFOBA==",
+      "notices": [
+        {
+          "file": "licenses/npm_lodash.isplainobject_4.0.6_LICENSE",
+          "sha256": "ffd8b33b354585f4ce119f19c53728281e48a97b074491eb6bf6d5c5ff305272"
+        }
+      ]
+    },
+    {
+      "name": "lodash.isundefined",
+      "version": "3.0.1",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": "lodash/lodash",
+      "integrity": "sha512-MXB1is3s899/cD8jheYYE2V9qTHwKvt+npCwpD+1Sxm3Q3cECXCiYHjeHWXNwr6Q0SOBPrYUDxendrO6goVTEA==",
+      "notices": [
+        {
+          "file": "licenses/npm_lodash.isundefined_3.0.1_LICENSE.txt",
+          "sha256": "90df9e2220f682e1f77e24b1c0f72d2de18b818096c957a65698e74c41a4826f"
+        }
+      ]
+    },
+    {
+      "name": "lodash.union",
+      "version": "4.6.0",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": "lodash/lodash",
+      "integrity": "sha512-c4pB2CdGrGdjMKYLA+XiRDO7Y0PRQbm/Gzg8qMj+QH+pFVAoTp5sBpO0odL3FjoPCGjK96p6qsP+yQoiLoOBcw==",
+      "notices": [
+        {
+          "file": "licenses/npm_lodash.union_4.6.0_LICENSE",
+          "sha256": "ffd8b33b354585f4ce119f19c53728281e48a97b074491eb6bf6d5c5ff305272"
+        }
+      ]
+    },
+    {
+      "name": "lodash.uniq",
+      "version": "4.5.0",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": "lodash/lodash",
+      "integrity": "sha512-xfBaXQd9ryd9dlSDvnvI0lvxfLJlYAZzXomUYzLKtUeOQvOP5piqAWuGtrhWeqaXK9hhoM/iyJc5AV+XfsX3HQ==",
+      "notices": [
+        {
+          "file": "licenses/npm_lodash.uniq_4.5.0_LICENSE",
+          "sha256": "ffd8b33b354585f4ce119f19c53728281e48a97b074491eb6bf6d5c5ff305272"
+        }
+      ]
+    },
+    {
       "name": "longest-streak",
       "version": "3.1.0",
       "scope": "runtime dependency (conservative)",
@@ -4002,26 +5086,6 @@
         {
           "file": "licenses/npm_mammoth_1.13.0_LICENSE",
           "sha256": "6663bbd049205d38a496ccacb412a151980b444627d38de218b3b809aef330f1"
-        }
-      ]
-    },
-    {
-      "name": "base64-js",
-      "version": "1.5.1",
-      "scope": "runtime dependency (conservative)",
-      "metadataOnly": false,
-      "installed": true,
-      "declaredLicense": "MIT",
-      "selectedLicense": "MIT",
-      "source": {
-        "type": "git",
-        "url": "git://github.com/beatgammit/base64-js.git"
-      },
-      "integrity": "sha512-AKpaYlHn8t4SVbOHCy+b5+KKgvR4vrsD8vbvrbiQJps7fKDTkjkDry6ji0rUJjC0kzbNePLwzxq8iypo41qeWA==",
-      "notices": [
-        {
-          "file": "licenses/npm_base64-js_1.5.1_LICENSE",
-          "sha256": "5b37224c080cdcc97c871ada971c224e9926370fe74f11b539aa1cf9f3b1aca1"
         }
       ]
     },
@@ -5058,6 +6122,43 @@
       ]
     },
     {
+      "name": "node-int64",
+      "version": "0.4.0",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "https://github.com/broofa/node-int64"
+      },
+      "integrity": "sha512-O5lz91xSOeoXP6DulyHfllpq+Eg00MWitZIbtPfoSEvqIHdl5gfcY6hYzDWnj0qD5tz52PI08u9qUvSVeUBeHw==",
+      "notices": [
+        {
+          "file": "licenses/npm_node-int64_0.4.0_LICENSE",
+          "sha256": "8f85aab053e268546014761da47630a09886626afbd0d8d440cb2c69611bb8d3"
+        }
+      ]
+    },
+    {
+      "name": "normalize-path",
+      "version": "3.0.0",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": "jonschlinkert/normalize-path",
+      "integrity": "sha512-6eZs5Ls3WtCisHWp9S2GUy8dqkpGi4BVSz3GaqiE6ezub0512ESztXUwUB6C6IKbQkY2Pnb/mD4WYojCRwcwLA==",
+      "notices": [
+        {
+          "file": "licenses/npm_normalize-path_3.0.0_LICENSE",
+          "sha256": "e70ff771504ba41f2be55de812a017ff46433d7a250c862e38fc419159e44500"
+        }
+      ]
+    },
+    {
       "name": "nth-check",
       "version": "3.0.1",
       "scope": "runtime dependency (conservative)",
@@ -5300,6 +6401,23 @@
         {
           "file": "licenses/npm_path-expression-matcher_1.6.2_LICENSE",
           "sha256": "75486ea0af9309140ca6e2c401d7e67bea8f4892344e5707f6394dc5e83dfc44"
+        }
+      ]
+    },
+    {
+      "name": "path-is-absolute",
+      "version": "1.0.1",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": "sindresorhus/path-is-absolute",
+      "integrity": "sha512-AVbw3UJ2e9bq64vSaS9Am0fje1Pa8pbGqTTsmXfaIiMpnr5DlDhfJOuLj9Sf95ZPVDAUerDfEk88MPmPe7UCQg==",
+      "notices": [
+        {
+          "file": "licenses/npm_path-is-absolute_1.0.1_license",
+          "sha256": "6fb9754611c20f6649f68805e8c990e83261f29316e29de9e6cedae607b8634c"
         }
       ]
     },
@@ -5760,6 +6878,103 @@
       ]
     },
     {
+      "name": "readdir-glob",
+      "version": "1.1.3",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "Apache-2.0",
+      "selectedLicense": "Apache-2.0",
+      "source": {
+        "type": "git",
+        "url": "git://github.com/Yqnn/node-readdir-glob.git"
+      },
+      "integrity": "sha512-v05I2k7xN8zXvPD9N+z/uhXPaj0sUFCe2rcWZIpBsqxfP7xXFQ0tipAd/wjj1YxWyWtUS5IDJpOG82JKt2EAVA==",
+      "notices": [
+        {
+          "file": "licenses/npm_readdir-glob_1.1.3_LICENSE",
+          "sha256": "8cd23e2d76d2791765f7dd1025a9df99d81db91da9e2701f283987a1c0435aa3"
+        }
+      ]
+    },
+    {
+      "name": "balanced-match",
+      "version": "1.0.2",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "git://github.com/juliangruber/balanced-match.git"
+      },
+      "integrity": "sha512-3oSeUO0TMV67hN1AmbXsK4yaqU7tjiHlbxRDZOpH0KW9+CeX4bRAaX0Anxt0tx2MrpRpWwQaPwIlISEJhYU5Pw==",
+      "notices": [
+        {
+          "file": "licenses/npm_balanced-match_1.0.2_LICENSE.md",
+          "sha256": "a1bd5deadb6a06dd74efa852c1b8b23f63b67f2214fbe9c8bd591da51da69268"
+        }
+      ]
+    },
+    {
+      "name": "brace-expansion",
+      "version": "2.1.8",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "git://github.com/juliangruber/brace-expansion.git"
+      },
+      "integrity": "sha512-BnlDzDYQoplTsZSvPi86CNzmbcb07X8ufR8fk1zivaiEJlXJkiq1MQyDCVmlWcsWbj6aWXqHnrwwevbrm/Saig==",
+      "notices": [
+        {
+          "file": "licenses/npm_brace-expansion_2.1.8_LICENSE",
+          "sha256": "68f12f6e2c33688699249c01d8f9623c534da20aa71989c57b061b7bc1676d14"
+        }
+      ]
+    },
+    {
+      "name": "minimatch",
+      "version": "5.1.9",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "ISC",
+      "selectedLicense": "ISC",
+      "source": {
+        "type": "git",
+        "url": "git://github.com/isaacs/minimatch.git"
+      },
+      "integrity": "sha512-7o1wEA2RyMP7Iu7GNba9vc0RWWGACJOCZBJX2GJWip0ikV+wcOsgVuY9uE8CPiyQhkGFSlhuSkZPavN7u1c2Fw==",
+      "notices": [
+        {
+          "file": "licenses/npm_minimatch_5.1.9_LICENSE",
+          "sha256": "d11323827fa4edeaafc437cc5b91b6971b335f0127efeeb42bf5122fe8657e8f"
+        }
+      ]
+    },
+    {
+      "name": "regexp-to-ast",
+      "version": "0.5.0",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": "https://github.com/bd82/regexp-to-ast.git",
+      "integrity": "sha512-tlbJqcMHnPKI9zSrystikWKwHkBqu2a/Sgw01h3zFjvYrMxEDYHzzoMZnUrbIfpTFEsoRnnviOXNCzFiSc54Qw==",
+      "notices": [
+        {
+          "file": "licenses/npm_regexp-to-ast_0.5.0_LICENSE",
+          "sha256": "ffdfd706a54ae16965504e916e4e236bc76bcd1573c6f88045daec6c1fed64c5"
+        }
+      ]
+    },
+    {
       "name": "rehype-katex",
       "version": "7.0.1",
       "scope": "runtime dependency (conservative)",
@@ -5975,6 +7190,24 @@
         {
           "file": "licenses/npm_sax_1.6.1_LICENSE.md",
           "sha256": "8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004"
+        }
+      ]
+    },
+    {
+      "name": "saxes",
+      "version": "5.0.1",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "ISC",
+      "selectedLicense": "ISC",
+      "source": "https://github.com/lddubeau/saxes.git",
+      "integrity": "sha512-5LBh1Tls8c9xgGjw3QrMwETmTMVk0oFgvrFSvWx62llR2hcEInrKNZ2GZCCuuy2lvWrdl5jhbpeqc5hRYKFOcw==",
+      "notices": [
+        {
+          "file": "licenses/upstream/saxes-5.0.1-LICENSE",
+          "sha256": "0fac2374380621b22e6b50451057721a9c52935b02d16d106a9f04897f061d0e",
+          "source": "https://raw.githubusercontent.com/lddubeau/saxes/v5.0.1/LICENSE"
         }
       ]
     },
@@ -6353,6 +7586,46 @@
       ]
     },
     {
+      "name": "tar-stream",
+      "version": "2.2.0",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "git+https://github.com/mafintosh/tar-stream.git"
+      },
+      "integrity": "sha512-ujeqbceABgwMZxEJnk2HDY2DlnUZ+9oEcb1KzTVfYHio0UE6dG71n60d8D2I4qNvleWrrXpmjpt7vZeF1LnMZQ==",
+      "notices": [
+        {
+          "file": "licenses/npm_tar-stream_2.2.0_LICENSE",
+          "sha256": "3fe8d55a98dbf260eace67c00cf9bc53edb46234e840098a0b93df3096b97fb6"
+        }
+      ]
+    },
+    {
+      "name": "readable-stream",
+      "version": "3.6.2",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "git://github.com/nodejs/readable-stream"
+      },
+      "integrity": "sha512-9u/sniCrY3D5WdsERHzHE4G2YCXqoG5FTHUiCC4SIbr6XcLZBY05ya9EKjYek9O5xOAwjGq+1JdGBAS7Q9ScoA==",
+      "notices": [
+        {
+          "file": "licenses/npm_readable-stream_3.6.2_LICENSE",
+          "sha256": "ec62dc96da0099b87f4511736c87309335527fb7031639493e06c95728dc8c54"
+        }
+      ]
+    },
+    {
       "name": "tinyglobby",
       "version": "0.2.17",
       "scope": "development",
@@ -6369,6 +7642,23 @@
         {
           "file": "licenses/npm_tinyglobby_0.2.17_LICENSE",
           "sha256": "22c68811e174cbbfb3813d4135918df4f540959c14d872e601d9abe83d3cde8f"
+        }
+      ]
+    },
+    {
+      "name": "tmp",
+      "version": "0.2.7",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": "https://github.com/raszi/node-tmp.git",
+      "integrity": "sha512-e0votIpp4Uo2AJYSzVHV6xCcawuiez3DzqDAbrTc3YxBkplN6e+dM13ZeIcZnDg/QpSuU2zfZ3rzwY8ukEnaXw==",
+      "notices": [
+        {
+          "file": "licenses/npm_tmp_0.2.7_LICENSE",
+          "sha256": "162413c61e0982abe89a06bf7a02ec760dc49a7364d838bd9f01daebb5b95954"
         }
       ]
     },
@@ -6714,6 +8004,26 @@
       ]
     },
     {
+      "name": "universalify",
+      "version": "2.0.1",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "git+https://github.com/RyanZim/universalify.git"
+      },
+      "integrity": "sha512-gptHNQghINnc/vTGIk0SOFGFNXw7JVrlRUtConJRlvaw6DuX0wO5Jeko9sWrMBhh+PsYAZ7oXAiOnf/UKogyiw==",
+      "notices": [
+        {
+          "file": "licenses/npm_universalify_2.0.1_LICENSE",
+          "sha256": "3fda5977c0904e226190b4e21d64340c1731e2142d6fe5f3dee0090a216b8b63"
+        }
+      ]
+    },
+    {
       "name": "unpipe",
       "version": "1.0.0",
       "scope": "runtime dependency (conservative)",
@@ -6727,6 +8037,26 @@
         {
           "file": "licenses/npm_unpipe_1.0.0_LICENSE",
           "sha256": "1a526fbe8d8577f5a4b1c2821842b55b7c0e18862531c62ae4ce69c9b19b74b6"
+        }
+      ]
+    },
+    {
+      "name": "unzipper",
+      "version": "0.12.4",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "https://github.com/ZJONSSON/node-unzipper.git"
+      },
+      "integrity": "sha512-JK9AqSNfRHg++uGJNEsFoovW0yhVFZ0gBIuVFILeM25/s7GR6Tq+IuLMm8QVNHjeZ8pMo9ZlAiJMsBKHPb427g==",
+      "notices": [
+        {
+          "file": "licenses/npm_unzipper_0.12.4_LICENSE",
+          "sha256": "b9e9abeaf8b92573dc28915d4948dbce30d55b30c688d109898b35e6105c4215"
         }
       ]
     },
@@ -6768,6 +8098,26 @@
         {
           "file": "licenses/npm_util-deprecate_1.0.2_LICENSE",
           "sha256": "0154425673db15cdfa80ecba2c9b1f1a867f7197a006764712849bfc3a93cbb7"
+        }
+      ]
+    },
+    {
+      "name": "uuid",
+      "version": "11.1.1",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "https://github.com/uuidjs/uuid.git"
+      },
+      "integrity": "sha512-vIYxrBCC/N/K+Js3qSN88go7kIfNPssr/hHCesKCQNAjmgvYS2oqr69kIufEG+O4+PfezOH4EbIeHCfFov8ZgQ==",
+      "notices": [
+        {
+          "file": "licenses/npm_uuid_11.1.1_LICENSE.md",
+          "sha256": "beaa6b04fb82e41dd2ad679e19e27953afb5999b1abbb455b6564e78ebfeb332"
         }
       ]
     },
@@ -6994,6 +8344,163 @@
         {
           "file": "licenses/npm_xmlbuilder_10.1.1_LICENSE",
           "sha256": "8ad16994acb18814fcd2ff6d0b559906b842047b995baf33fd0c55e4d24cbac8"
+        }
+      ]
+    },
+    {
+      "name": "xmlchars",
+      "version": "2.2.0",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": "https://github.com/lddubeau/xmlchars.git",
+      "integrity": "sha512-JZnDKK8B0RCDw84FNdDAIpZK+JuJw+s7Lz8nksI7SIuU3UXJJslUthsi+uWBUYOwPFwW7W7PRLRfUKpxjtjFCw==",
+      "notices": [
+        {
+          "file": "licenses/npm_xmlchars_2.2.0_LICENSE",
+          "sha256": "45d196313c2647d313cc65ca9b093d2d6974b64d35ee7346f2c60c9d518dff2c"
+        }
+      ]
+    },
+    {
+      "name": "zip-stream",
+      "version": "4.1.1",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "https://github.com/archiverjs/node-zip-stream.git"
+      },
+      "integrity": "sha512-9qv4rlDiopXg4E69k+vMHjNN63YFMe9sZMrdlvKnCjlCRWeCBswPPMPUfx+ipsAWq1LXHe70RcbaHdJJpS6hyQ==",
+      "notices": [
+        {
+          "file": "licenses/npm_zip-stream_4.1.1_LICENSE",
+          "sha256": "79bad9f51738814f83251ae89460326b2ff2ea19ff5f71ab8f7636b2e17bb231"
+        }
+      ]
+    },
+    {
+      "name": "archiver-utils",
+      "version": "3.0.4",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "https://github.com/archiverjs/archiver-utils.git"
+      },
+      "integrity": "sha512-KVgf4XQVrTjhyWmx6cte4RxonPLR9onExufI1jhvw/MQ4BB6IsZD5gT8Lq+u/+pRkWna/6JoHpiQioaqFP5Rzw==",
+      "notices": [
+        {
+          "file": "licenses/npm_archiver-utils_3.0.4_LICENSE",
+          "sha256": "9fe335fb097fbff0b7f709ee14a77b1d1cf739d3400cd0b0e19118946772ea56"
+        }
+      ]
+    },
+    {
+      "name": "balanced-match",
+      "version": "1.0.2",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "git://github.com/juliangruber/balanced-match.git"
+      },
+      "integrity": "sha512-3oSeUO0TMV67hN1AmbXsK4yaqU7tjiHlbxRDZOpH0KW9+CeX4bRAaX0Anxt0tx2MrpRpWwQaPwIlISEJhYU5Pw==",
+      "notices": [
+        {
+          "file": "licenses/npm_balanced-match_1.0.2_LICENSE.md",
+          "sha256": "a1bd5deadb6a06dd74efa852c1b8b23f63b67f2214fbe9c8bd591da51da69268"
+        }
+      ]
+    },
+    {
+      "name": "brace-expansion",
+      "version": "1.1.22",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "git://github.com/juliangruber/brace-expansion.git"
+      },
+      "integrity": "sha512-CKLDTuSsN0+r1ThM0WkzzBI7dnPI6xEGfa/JnVYIK9JNBA1N1NyPwXVHor//NKD/y3sDxp764sZdLhFK7pH8XQ==",
+      "notices": [
+        {
+          "file": "licenses/npm_brace-expansion_1.1.22_LICENSE",
+          "sha256": "68f12f6e2c33688699249c01d8f9623c534da20aa71989c57b061b7bc1676d14"
+        }
+      ]
+    },
+    {
+      "name": "glob",
+      "version": "7.2.3",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "ISC",
+      "selectedLicense": "ISC",
+      "source": {
+        "type": "git",
+        "url": "git://github.com/isaacs/node-glob.git"
+      },
+      "integrity": "sha512-nFR0zLpU2YCaRxwoCJvL6UvCH2JFyFVIvwTLsIf21AuHlMskA1hhTdk+LlYJtOlYt9v6dvszD2BGRqBL+iQK9Q==",
+      "notices": [
+        {
+          "file": "licenses/npm_glob_7.2.3_LICENSE",
+          "sha256": "6236fa0b88a4a0cce3dda0367979491b2052b3c8d6b1c10b3668de083e86a7f0"
+        }
+      ]
+    },
+    {
+      "name": "minimatch",
+      "version": "3.1.5",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "ISC",
+      "selectedLicense": "ISC",
+      "source": {
+        "type": "git",
+        "url": "git://github.com/isaacs/minimatch.git"
+      },
+      "integrity": "sha512-VgjWUsnnT6n+NUk6eZq77zeFdpW2LWDzP6zFGrCbHXiYNul5Dzqk2HHQ5uFH2DNW5Xbp8+jVzaeNt94ssEEl4w==",
+      "notices": [
+        {
+          "file": "licenses/npm_minimatch_3.1.5_LICENSE",
+          "sha256": "4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b"
+        }
+      ]
+    },
+    {
+      "name": "readable-stream",
+      "version": "3.6.2",
+      "scope": "runtime dependency (conservative)",
+      "metadataOnly": false,
+      "installed": true,
+      "declaredLicense": "MIT",
+      "selectedLicense": "MIT",
+      "source": {
+        "type": "git",
+        "url": "git://github.com/nodejs/readable-stream"
+      },
+      "integrity": "sha512-9u/sniCrY3D5WdsERHzHE4G2YCXqoG5FTHUiCC4SIbr6XcLZBY05ya9EKjYek9O5xOAwjGq+1JdGBAS7Q9ScoA==",
+      "notices": [
+        {
+          "file": "licenses/npm_readable-stream_3.6.2_LICENSE",
+          "sha256": "ec62dc96da0099b87f4511736c87309335527fb7031639493e06c95728dc8c54"
         }
       ]
     },
@@ -13595,8 +15102,8 @@
     },
     {
       "file": "rg.exe",
-      "sha256": "e5dd8157f7f8774beebdcb3f57dda2bc57f4611827ef236e7974bb0a56c0dd19",
-      "version": "ripgrep 15.2.0 (rev 9702f70ea6)\n\nfeatures:-pcre2\nsimd(compile):+SSE2,-SSSE3,-AVX2\nsimd(runtime):+SSE2,+SSSE3,+AVX2\n\nPCRE2 is not available in this build of ripgrep.",
+      "sha256": "456816f5c39454551eb2d0cc170337cd94e50aab99b1f10142ed58f5d94e3dc1",
+      "version": "ripgrep 15.2.0 (rev 214023423f)\n\nfeatures:-pcre2\nsimd(compile):+SSE2,-SSSE3,-AVX2\nsimd(runtime):+SSE2,+SSSE3,+AVX2\n\nPCRE2 is not available in this build of ripgrep.",
       "provenance": {
         "version": "15.2.0",
         "platform": "x86_64-pc-windows-msvc",
@@ -13609,9 +15116,9 @@
           "features": "default; PCRE2 disabled",
           "retrievedAt": "2026-10-07T08:16:33.146Z"
         },
-        "binarySha256": "e5dd8157f7f8774beebdcb3f57dda2bc57f4611827ef236e7974bb0a56c0dd19",
+        "binarySha256": "456816f5c39454551eb2d0cc170337cd94e50aab99b1f10142ed58f5d94e3dc1",
         "inventory": "ripgrep/inventory.json",
-        "inventorySha256": "388c4d259be1bf993bc73ecd2ccfef1bf15064502ac4244ae3202c25c97dfbe0",
+        "inventorySha256": "fa8623b616b8530800b4105e3a1926ca830886f2e74b45ad9b267967f3fe4eff",
         "toolchain": "rustc 1.98.1 (48a229cea 2026-09-01)\nbinary: rustc\ncommit-hash: 48a229ceaefd4985c50990b14116b6d856af0985\ncommit-date: 2026-09-01\nhost: x86_64-pc-windows-msvc\nrelease: 1.98.1\nLLVM version: 22.1.8\n",
         "embeddedDependencyInventory": "Active Cargo normal/build closure with copied full notices; PCRE2 disabled"
       },
@@ -14534,7 +16041,7 @@
     "files": [
       {
         "file": "tools/search-api.mjs",
-        "sha256": "094d8321a7d35bb3fbfd69bfc236c6efcbc65e3d744c7dfbe2855e57b2ec137d"
+        "sha256": "37663b0adde2762bfce0054e70be77a99e15b2874fced6be8293c6192c5fc31c"
       },
       {
         "file": "tools/search-state.mjs",
@@ -14544,13 +16051,13 @@
         "file": "legal/SEARCH-REPLACEMENT.md",
         "sha256": "5bc6018754262c0229664af2cc0de2a3f36a9a83a4e14c138922f07d6418df57"
       }
-    ]
+    ],
+    "implementationCheckedAt": "2026-12-12",
+    "implementationReview": "Checked desktop endpoints, user-supplied credentials, Brave storage consent, Tavily content flags, attribution and Stack Exchange request controls against SEARCH-REPLACEMENT.md. No new service or distribution scope."
   },
   "futureRequirements": [
     "Before offering a hosted service, shared search credentials, centralized result redistribution, or a paid contractual product, review provider contracts, seller/contact information and applicable terms."
   ],
-  "releaseReady": false,
-  "releaseQuestions": [
-    "Search service review: Reviewed search file changed: tools/search-api.mjs"
-  ]
+  "releaseReady": true,
+  "releaseQuestions": []
 }

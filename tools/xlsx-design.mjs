@@ -1,0 +1,26 @@
+import {cellRange,cellPosition,columnName} from './xlsx-contract.mjs';
+export const XLSX_THEMES={ocean:['17365D','DCE6F1','2F75B5'],forest:['244736','E2EFDA','548235'],plum:['58355E','EDE3F0','8064A2'],slate:['334155','E2E8F0','64748B'],amber:['783F04','FFF2CC','BF9000']};
+export function expandTemplate(args){
+    if(!args.template)return args;
+    if(args.sheets)throw Error('Choose template OR sheets, not both.');
+    const ru=args.language==='ru',name=ru?'Данные':'Data',summary=ru?'Дашборд':'Dashboard';
+    const headers={budget:ru?['Категория','План','Факт','Остаток']:['Category','Planned','Actual','Remaining'],inventory:ru?['Артикул','Товар','Категория','Остаток','Минимум','Цена','Стоимость']:['SKU','Item','Category','Stock','Minimum','Price','Value'],project:ru?['Задача','Ответственный','Статус','План часов','Факт часов','Остаток']:['Task','Owner','Status','Planned hours','Actual hours','Remaining']}[args.template];
+    if(!headers)throw Error('Unknown workbook template.');
+    const rows=[headers];for(let i=2;i<=6;i++)rows.push(args.template==='budget'?['',0,0,{formula:`B${i}-C${i}`}]:args.template==='inventory'?['','','',0,0,0,{formula:`D${i}*F${i}`}]:['','',ru?'Не начато':'Not started',0,0,{formula:`D${i}-E${i}`}]);
+    const valueCol=args.template==='budget'?'C':args.template==='inventory'?'G':'E',last=args.template==='budget'?'D':args.template==='inventory'?'G':'F';
+    const sheet={name,rows,table:true,columns:headers.map((_,i)=>({width:i===0?22:20})),conditionalRules:[{range:`${last}2:${last}6`,operator:'lessThan',value:0}]};
+    if(args.template==='inventory')sheet.validations=[{range:'D2:F6',type:'decimal',operator:'greaterThanOrEqual',minimum:0}];
+    if(args.template==='project')sheet.validations=[{range:'C2:C6',type:'list',values:ru?['Не начато','В работе','Готово']:['Not started','In progress','Done']}];
+    return {...args,sheets:[sheet,{name:summary,rows:[[ru?'Показатель':'Metric',ru?'Значение':'Value'],[ru?'Всего':'Total',{formula:`SUM('${name}'!${valueCol}2:${valueCol}6)`}]],columns:[{width:28},{width:20}],filter:false}],charts:args.charts??[{sheet:summary,sourceSheet:name,title:args.title??args.template,type:'column',categories:'A2:A6',values:`${valueCol}2:${valueCol}6`,anchor:'D2'}]};
+}
+export function applySheetDesign(book,specs,theme='ocean',charts=[]){
+    const palette=XLSX_THEMES[theme];if(!palette)throw Error('Unknown XLSX theme.');
+    for(const spec of specs){const sheet=book.getWorksheet(spec.name);const ownCharts=charts.filter(c=>c.sheet===spec.name);let lastCol=sheet.columnCount||1,lastRow=sheet.rowCount||1;for(const c of ownCharts){const anchor=cellPosition(c.anchor??'D2');lastCol=Math.max(lastCol,anchor.col+8);lastRow=Math.max(lastRow,anchor.row+15);}sheet.pageSetup={paperSize:9,orientation:ownCharts.length||lastCol>6?'landscape':'portrait',fitToPage:true,fitToWidth:1,fitToHeight:lastRow<50?1:0,printArea:'A1:'+columnName(lastCol)+lastRow,printTitlesRow:'1:1',margins:{left:.3,right:.3,top:.4,bottom:.4,header:.2,footer:.2}};sheet.properties.tabColor={argb:'FF'+palette[2]};sheet.views=sheet.views.map(v=>({...v,showGridLines:false}));
+        sheet.eachRow((row,r)=>{row.height=r===1?30:22;row.eachCell(cell=>{cell.font={...cell.font,name:'Calibri',size:11};if(r===1){cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+palette[0]}};cell.font={...cell.font,bold:true,color:{argb:'FFFFFFFF'}};}else if(r%2===0)cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+palette[1]}};});});
+        // Omit fixed heights on wrapped content: Excel may expand the rows.
+        sheet.eachRow(row=>{if(row.values.some(v=>typeof v==='string'&&(v.includes('\n')||v.length>40)))row.height=undefined;});
+        if(spec.table){if(sheet.rowCount<2)throw Error('A smart table needs a header and at least one data row.');const names=spec.rows[0];if(names.some(n=>typeof n!=='string'||!n.trim())||new Set(names.map(n=>n.toLowerCase())).size!==names.length)throw Error('Smart table headers must be unique nonempty strings.');const data=spec.rows.slice(1).map((r,i)=>names.map((_,c)=>sheet.getCell(i+2,c+1).value));sheet.addTable({name:'CosmoTable'+sheet.id,ref:'A1',headerRow:true,totalsRow:false,style:{theme:{ocean:'TableStyleMedium2',forest:'TableStyleMedium4',plum:'TableStyleMedium5',slate:'TableStyleMedium9',amber:'TableStyleMedium13'}[theme],showRowStripes:true},columns:names.map(name=>({name,filterButton:true})),rows:data});sheet.autoFilter=undefined;}
+        for(const rule of spec.conditionalRules??[])sheet.addConditionalFormatting({ref:rule.range,rules:[{type:'cellIs',operator:rule.operator,formulae:[rule.value],style:{fill:{type:'pattern',pattern:'solid',bgColor:{argb:'FFFEE2E2'}},font:{color:{argb:'FF991B1B'}}}}]});
+        for(const validation of spec.validations??[]){const range=cellRange(validation.range),formulae=validation.type==='list'?['"'+validation.values.join(',')+'"']:[validation.minimum,...(validation.maximum!==undefined?[validation.maximum]:[])];for(let r=range.from.row;r<=range.to.row;r++)for(let c=range.from.col;c<=range.to.col;c++)sheet.getCell(columnName(c)+r).dataValidation={type:validation.type,operator:validation.operator??'between',allowBlank:true,showErrorMessage:true,errorStyle:'stop',errorTitle:'Invalid value',error:'Use a value allowed by this cell.',formulae};}
+    }
+}

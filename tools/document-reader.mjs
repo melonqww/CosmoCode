@@ -1,10 +1,18 @@
-import { readFile, stat, realpath } from 'node:fs/promises';
+import {indexDelimited} from './delimited.mjs';
+import {createHash} from 'node:crypto';
+import {indexWorkbook} from './spreadsheets.mjs';
+import {xlsxOverview,readXlsxSource} from './xlsx-contract.mjs';
+import { readFile, stat, realpath, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { createRequire } from 'node:module';
+import { indexPdf } from './pdf-source.mjs';
+import { pdfOverview } from './pdf-contract.mjs';
+import { indexDocx } from './docx-source.mjs';
+import { docxOverview, readDocxSource } from './docx-contract.mjs';
 const list = v => v === undefined ? [] : Array.isArray(v) ? v : [v];
 export async function readAttachment(input) {
-    if (typeof input.id !== 'string' || !/^\d+-\d+$/.test(input.id) || !['pdf', 'docx', 'pptx'].includes(input.format))
+    if (typeof input.id !== 'string' || !/^\d+-\d+$/.test(input.id) || !['pdf', 'docx', 'pptx', 'xlsx', 'csv', 'tsv'].includes(input.format))
         throw new Error('Некорректное вложение.');
     // Root is derived internally, never accepted from the model or IPC arguments.
     const expected = path.join(os.tmpdir(), 'CosmoCode-document-imports');
@@ -14,14 +22,37 @@ export async function readAttachment(input) {
     const file = await realpath(path.join(root, input.id + '.' + input.format));
     if (path.dirname(file).toLowerCase() !== root.toLowerCase())
         throw new Error('Вложение вне хранилища.');
-    return readOfficeDocument(file, { count: 100 });
+    if(input.format==='csv'||input.format==='tsv'){const bytes=await readFile(file),xlsxSource=indexDelimited(bytes,'Data.'+input.format);xlsxSource.conversionDocumentId=await cacheSource(input,bytes);return {format:input.format,text:JSON.stringify(xlsxOverview(xlsxSource)),totalUnits:1,readUnits:1,truncated:false,warnings:xlsxSource.warnings,xlsxSource};}
+    if(input.format==='xlsx'){const bytes=await readFile(file),xlsxSource=await indexWorkbook(bytes);if(input.documentDir){await mkdir(input.documentDir,{recursive:true});const storage=await realpath(input.documentDir),id=xlsxSource.sha256.slice(0,8)+'-'+xlsxSource.sha256.slice(8,12)+'-'+xlsxSource.sha256.slice(12,16)+'-'+xlsxSource.sha256.slice(16,20)+'-'+xlsxSource.sha256.slice(20,32),folder=path.join(storage,id);await mkdir(folder,{recursive:true});if(path.dirname(await realpath(folder))!==storage)throw Error('Attachment snapshot outside document storage.');const target=path.join(folder,'document.xlsx');try{await writeFile(target,bytes,{flag:'wx'});}catch(error){if(error.code!=='EEXIST')throw error;const existing=await realpath(target);if(path.dirname(existing)!==await realpath(folder)||!bytes.equals(await readFile(existing)))throw error;}xlsxSource.documentId=id;}return {name:path.basename(file),format:'xlsx',text:JSON.stringify(xlsxOverview(xlsxSource)),totalUnits:xlsxSource.sheets.length,readUnits:xlsxSource.sheets.length,truncated:false,warnings:xlsxSource.warnings,xlsxSource};}
+    if (input.format === 'pdf') {
+        const source = await indexPdf(file, { page: input.page, view: input.view === true });source.conversionDocumentId=await cacheSource(input,await readFile(file));
+        return { name: path.basename(file), format: 'pdf', text: JSON.stringify(pdfOverview(source)), totalUnits: source.totalPages, start: input.page ?? 1, readUnits: source.indexedPages, truncated: source.partial, warnings: pdfOverview(source).warnings, pdfSource: source };
+    }
+    if (input.format === 'docx') {
+        const source = await indexDocx(file);source.conversionDocumentId=await cacheSource(input,await readFile(file));
+        return { name: path.basename(file), format: 'docx', text: JSON.stringify(docxOverview(source)), totalUnits: source.blocks.length, start: 1, readUnits: source.blocks.length, truncated: false, warnings: source.warnings, docxSource: source };
+    }
+    const result=await readOfficeDocument(file,{count:100});const conversionDocumentId=await cacheSource(input,await readFile(file));return {...result,text:(conversionDocumentId?'Conversion documentId: '+conversionDocumentId+'\n':'')+result.text};
 }
 export async function readOfficeDocument(file, options = {}) {
     const format = path.extname(file).slice(1).toLowerCase();
-    if (!['pdf', 'docx', 'pptx'].includes(format))
-        throw new Error('Поддерживаются PDF, DOCX и PPTX.');
+    if (!['pdf', 'docx', 'pptx', 'xlsx', 'csv', 'tsv'].includes(format))
+        throw new Error('Поддерживаются PDF, DOCX, PPTX и XLSX.');
     if ((await stat(file)).size > 25 * 1024 * 1024)
         throw new Error('Документ превышает 25 МБ.');
+    if(format==='csv'||format==='tsv')return readXlsxSource(indexDelimited(await readFile(file),path.basename(file)),options);
+    if(format==='xlsx')return readXlsxSource(await indexWorkbook(await readFile(file),path.basename(file)),options);
+    if (format === 'docx') {
+        const source = await indexDocx(file, { images: false });
+        if (options.query !== undefined || options.block !== undefined || options.offset !== undefined)
+            return { format, ...readDocxSource(source, options, false) };
+        const start = options.start ?? 1, count = options.count ?? 20;
+        if (!Number.isInteger(start) || start < 1 || !Number.isInteger(count) || count < 1 || count > 100 || start > Math.max(1, source.blocks.length))
+            throw Error('Invalid DOCX block range.');
+        const selected = source.blocks.slice(start - 1, start - 1 + count);
+        const next = start + selected.length;
+        return { name: source.name, format, text: selected.map(b => '[Block ' + b.block + '] ' + b.text).join('\n\n'), totalUnits: source.blocks.length, start, readUnits: selected.length, truncated: next <= source.blocks.length, ...(next <= source.blocks.length ? { nextStart: next } : {}), warnings: source.warnings };
+    }
     const bytes = await readFile(file);
     const start = Number(options.start ?? 1), count = Number(options.count ?? 20);
     if (!Number.isInteger(start) || start < 1 || !Number.isInteger(count) || count < 1 || count > 100)
@@ -34,6 +65,7 @@ export async function readOfficeDocument(file, options = {}) {
         const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
         const base = path.dirname(createRequire(import.meta.url).resolve('pdfjs-dist/package.json'));
         const task = getDocument({ data: new Uint8Array(bytes), isEvalSupported: false, useSystemFonts: false, standardFontDataUrl: path.join(base, 'standard_fonts').replaceAll('\\', '/') + '/', cMapUrl: path.join(base, 'cmaps').replaceAll('\\', '/') + '/', cMapPacked: true, wasmUrl: path.join(base, 'wasm').replaceAll('\\', '/') + '/', verbosity: 0 });
+        const emptyPages = [];
         try {
             const pdf = await task.promise;
             total = pdf.numPages;
@@ -42,14 +74,29 @@ export async function readOfficeDocument(file, options = {}) {
             for (let n = start; n <= Math.min(total, start + count - 1); n++) {
                 const page = await pdf.getPage(n);
                 const content = await page.getTextContent();
-                append('\n\n[Страница ' + n + ']\n' + content.items.filter(i => typeof i.str === 'string').map(i => i.str + (i.hasEOL ? '\n' : ' ')).join(''));
+                const pageText = content.items.filter(i => typeof i.str === 'string').map(i => i.str + (i.hasEOL ? '\n' : ' ')).join('');
+                // Filled AcroForm values are often absent from the page text layer.
+                // Read data only: never execute actions or expose password fields.
+                const annotations = await page.getAnnotations({ intent: 'display' });
+                const fields = annotations.filter(a => a.subtype === 'Widget' && ['Tx', 'Ch', 'Btn'].includes(a.fieldType) && !(a.fieldFlags & 8192))
+                    .map(a => ({ name: a.fieldName || a.alternativeText || 'Поле', value: list(a.fieldValue).map(String).join(', ') }))
+                    .filter(a => a.value.trim());
+                if (!pageText.trim() && !fields.length) emptyPages.push(n);
+                append('\n\n[Страница ' + n + ']\n' + pageText + (fields.length ? '\n[Поля формы]\n' + fields.map(a => a.name + ': ' + a.value).join('\n') : ''));
                 read++;
                 page.cleanup();
                 if (truncated)
                     break;
             }
-            if (!text.replace(/\[Страница \d+\]/g, '').trim())
-                warnings.push('Текстовый слой отсутствует; для сканов нужен OCR, пока не подключённый.');
+            if (emptyPages.length)
+                warnings.push('Не найден текст на страницах: ' + emptyPages.join(', ') + '. Они могут быть пустыми или содержать сканы/изображения; OCR пока не подключён. Не считайте их содержимое прочитанным.');
+        }
+        catch (error) {
+            if (error.name === 'PasswordException')
+                throw new Error('PDF защищён паролем. Прикрепите копию без пароля.');
+            if (error.name === 'InvalidPDFException')
+                throw new Error('PDF повреждён или не является корректным PDF-документом.');
+            throw error;
         }
         finally {
             await task.destroy();
@@ -70,17 +117,6 @@ export async function readOfficeDocument(file, options = {}) {
             return []; return Object.entries(value).flatMap(([name, child]) => list(child).flatMap(v => name === key ? [typeof v === 'object' ? String(v['#text'] ?? '') : String(v)] : nodes(v, key))); }
         function paragraphs(value) { if (!value || typeof value !== 'object')
             return []; return Object.entries(value).flatMap(([key, child]) => list(child).flatMap(v => key === 'a:p' ? [nodes(v, 'a:t').join('')] : paragraphs(v))).filter(Boolean); }
-        if (format === 'docx') {
-            await xml('word/document.xml');
-            const mammoth = await import('mammoth');
-            const result = await mammoth.extractRawText({ buffer: bytes }, { externalFileAccess: false });
-            append(result.value);
-            read = 1;
-            if (start !== 1)
-                throw new Error('DOCX читается целиком; start=1.');
-            warnings.push('Нумерация страниц DOCX зависит от программы просмотра.');
-        }
-        else {
             const doc = await xml('ppt/presentation.xml'), rels = list((await xml('ppt/_rels/presentation.xml.rels')).Relationships?.Relationship), ids = list(doc['p:presentation']?.['p:sldIdLst']?.['p:sldId']);
             total = ids.length;
             if (!total || start > total)
@@ -109,7 +145,6 @@ export async function readOfficeDocument(file, options = {}) {
                 if (truncated)
                     break;
             }
-        }
     }
     if (format !== 'docx' && start + read - 1 < total) {
         truncated = true;
@@ -120,3 +155,5 @@ export async function readOfficeDocument(file, options = {}) {
     warnings.push('Изображения и сканы не распознаны. Макросы и внешние ссылки не выполнялись.');
     return { name: path.basename(file), format, text, totalUnits: total, start, readUnits: read, truncated, warnings };
 }
+
+async function cacheSource(input,bytes){if(!input.documentDir)return undefined;const hash=createHash('sha256').update(input.format).update(bytes).digest('hex'),id=hash.slice(0,8)+'-'+hash.slice(8,12)+'-'+hash.slice(12,16)+'-'+hash.slice(16,20)+'-'+hash.slice(20,32);await mkdir(input.documentDir,{recursive:true});const root=await realpath(input.documentDir),folder=path.join(root,id);await mkdir(folder,{recursive:true});if(path.dirname(await realpath(folder))!==root)throw Error('Attachment source outside storage.');const target=path.join(folder,'document.'+input.format);try{await writeFile(target,bytes,{flag:'wx'});}catch(error){if(error.code!=='EEXIST')throw error;const existing=await realpath(target);if(path.dirname(existing)!==folder||!bytes.equals(await readFile(existing)))throw error;}return id;}

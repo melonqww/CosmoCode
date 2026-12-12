@@ -191,5 +191,11 @@
     "url": "https://www.apache.org/licenses/LICENSE-2.0.txt",
     "retrievedAt": "2026-10-13T06:39:32.136Z",
     "note": "mhchem adaptation MIT; preserve MathJax/mhchem Apache-2.0 copyright and license notice."
+  },
+  {
+    "id": "saxes@5.0.1",
+    "file": "saxes-5.0.1-LICENSE",
+    "url": "https://raw.githubusercontent.com/lddubeau/saxes/v5.0.1/LICENSE",
+    "retrievedAt": "2026-12-11T17:13:17.555Z"
   }
 ]

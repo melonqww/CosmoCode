@@ -16,6 +16,9 @@ import type { TokenUsage } from "../lib/tokenUsage";
 import type { UserQuestion } from "../lib/userQuestions";
 
 export type Attachment = {
+  docxSource?: import('../../tools/docx-contract.mjs').DocxSource;
+  xlsxSource?: import('../../tools/xlsx-contract.mjs').XlsxSource;
+  pdfSource?: import('../../tools/pdf-contract.mjs').PdfSource;
   name: string;
   type: string;
   size: number;

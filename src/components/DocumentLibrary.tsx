@@ -126,7 +126,7 @@ function category(name: string) {
   const extension = name.split(".").pop()?.toLowerCase() ?? "";
   return /^(png|jpg|jpeg|webp|gif|bmp|svg)$/.test(extension)
     ? "images"
-    : /^(pdf|docx|pptx)$/.test(extension)
+    : /^(pdf|docx|pptx|xlsx|csv|tsv)$/.test(extension)
       ? "documents"
       : "text";
 }

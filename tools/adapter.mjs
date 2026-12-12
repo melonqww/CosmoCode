@@ -1,3 +1,6 @@
+import {convertDocument} from './conversion.mjs';
+import {conversionTools} from './conversion-contract.mjs';
+import {spreadsheetTools,executeSpreadsheet} from './spreadsheets.mjs';
 import { projectGit, observeAgentGit } from './project-git.mjs';
 import { installMcpPackage, removeMcpPackage } from './mcp-packages.mjs';
 import { checkSources } from './catalog-sources.mjs';
@@ -238,7 +241,7 @@ async function executeAdapter(input) {
     if (input.action === 'extract_attachment')
         return readAttachment(input);
     if (input.action === "catalog") {
-        const tools = documentTools(input.config);
+        const tools = [...documentTools(input.config),...spreadsheetTools(input.config),...conversionTools(input.config)];
         const status = [];
         if (input.config.files && input.roots.length) {
             const listed = await withServer("files", input, c => c.listTools());
@@ -252,7 +255,7 @@ async function executeAdapter(input) {
         if (input.config.files && input.roots.length)
             tools.push(...projectActions);
         if (input.config.files && input.roots.length)
-            tools.push(schema('read_document', 'Read project PDF, DOCX or PPTX text. Numbered PDF pages and PPTX slides; no OCR. Read large files in ranges.', { path: { type: 'string' }, start: { type: 'integer', minimum: 1 }, count: { type: 'integer', minimum: 1, maximum: 100 } }, ['path']));
+            tools.push(schema('read_document', 'Read project PDF, DOCX or PPTX. start/count select PDF pages, PPTX slides or DOCX blocks. For DOCX, query searches the full text; block/offset read a bounded passage. No OCR in project files.', { path: { type: 'string' }, start: { type: 'integer', minimum: 1 }, count: { type: 'integer', minimum: 1, maximum: 100 }, query: { type: 'string', minLength: 1, maxLength: 180 }, block: { type: 'integer', minimum: 1 }, offset: { type: 'integer', minimum: 0 } }, ['path']));
         if (input.config.code && input.roots.length)
             tools.push(custom[0]);
         if (input.config.files && input.roots.length)
@@ -282,7 +285,9 @@ async function executeAdapter(input) {
             throw new Error('Файловый адаптер выключен.');
         return readOfficeDocument(await checkedPath(input, args.path), args);
     }
-    if (name === 'create_document' || name === 'edit_document')
+    if (name === 'convert_document') return convertDocument(input);
+    if (name === 'create_spreadsheet' || name === 'read_spreadsheet' || name === 'edit_spreadsheet') return executeSpreadsheet(input);
+    if (name === 'create_document' || name === 'edit_document' || name === 'read_word_document')
         return executeDocument(input);
     if (name === "delete_path" || name === "run_command") {
         if (!input.config.files)

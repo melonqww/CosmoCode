@@ -17,6 +17,14 @@ Adapter preparation verifies pinned runtime assets and prepares notices. Avoid o
 
 ## Local regression checks
 
+`npm run test:word-layout` checks Word page orientation, content-based column sizing, row-break control including oversized cells, common styles, page fields and layout retention when editing. Its private generated files and report are saved in `Architecture/validation/word-layout-regression/`. Rendering and real local-model trials remain separate checks.
+
+`npm run test:docx` checks native list/link generation, structural readback, large-document search and continuation, notes and headers, malformed packages, bounded English agent guidance, and embedded-image preparation. Synthetic workspaces and reports are written under `Architecture/validation/docx-regression/`. Real local-model checks are separate; this deterministic suite does not call API providers.
+
+`npm run test:image-transport` checks actual PNG/JPEG/WebP MIME types in API and Ollama payloads, older history entries, supported/unsupported/unknown image capabilities, cancellation during metadata lookup, and the PDF tool catalog. The provider transport is stubbed, and native metadata discovery is tested against a loopback HTTP fixture. No real API model calls are made. Reports go to `Architecture/validation/image-transport/`.
+
+Run `npm run test:pdf-read` for PDF extraction, form values, unread-page warnings, page ranges, and the extracted-text-to-model-message path. Synthetic PDF files and its local bundle are written under `Architecture/validation/pdf-read/`. Set `COSMOCODE_PDF_TEST_ADAPTER` and optionally `COSMOCODE_PDF_TEST_NODE` to check a separately prepared adapter bundle and Node runtime. This does not replace a native attachment import check in the built app. See [document support](documents.md) for format limits.
+
 ```powershell
 npm run test:regression
 cargo test --locked --manifest-path src-tauri/Cargo.toml --offline --lib
@@ -36,6 +44,14 @@ Ignored native tests may require models, services, or manual interaction. Report
 
 ## Build profiles
 
+`npm run test:presentation-features` checks templates/fonts, palette contrast, native image snapshots and path confinement, native process shapes, speaker notes and design retention through edits. For visual checks, render portrait and landscape images, short and dense content, all selected fonts and all templates. Measure schema size separately from real model latency and retries; report created files separately from a completed agent conversation. No EXE is built when the maintainer defers it.
+
+`npm run test:presentation-layout` verifies PPTX layout planning and editable content independently of the model. Reuse the exact same slide inputs for visual before/after comparisons. Inspect every rendered slide, including continuation pages; compare all table rows, chart categories/values and embedded workbook values. Check visible text beyond the slide edge as well as XML frame bounds, because a table can expand during rendering. Record model-created artifacts separately from successful completion of the requested slide count and data requirements. Keep diagnostic fixtures, timing records and renders in `Architecture/`.
+
+`npm run test:word-edit` covers native DOCX edits independently from model behavior. Verify that only the requested paragraphs change and that all other ZIP parts retain their contents. Compare original source bytes as well. Real-model checks should include a date, table-cell text and one selected occurrence of duplicated text. Keep fixtures, renderings and reports in `Architecture/`; report unsupported formatting and model failures separately. A maintainer request to defer a new EXE means source/test validation does not deploy these changes into the running application.
+
+Word generation checks are available as `npm run test:word-layout`, `npm run test:word-features`, and `npm run test:docx`. The feature suite covers contents bookmarks/fields, running headers and footers, table captions, embedded PNG/JPEG media, image proportions and snapshots, limits and project-path confinement. It records an explicit skip if the environment prohibits creating a junction fixture; ordinary outside-root rejection is still checked. Visual diagnostics belong in ignored `Architecture/`. A model failing to supply valid Markdown or requested metadata must be reported separately from generator defects.
+
 For the maintainer's local debug build:
 
 ```powershell
@@ -51,6 +67,8 @@ npm run tauri -- build --no-bundle --config src-tauri/tauri.release.conf.json --
 Offline compilation assumes that dependencies and prepared resources are cached. Compilation alone does not verify the adapter, inference, or installer. Follow [docs/releases.md](releases.md) for packaging and runtime checks.
 
 ## CI and publication
+
+Empty-response recovery is covered by `test:runtime-regressions`: a thinking-only turn before creation retains permitted tools and document guidance for one retry; two empty turns report unconfirmed completion; a verified document is not recreated during summary recovery; and a refusal cannot re-enable denied writes. Real-model comparisons should keep the project path, prompt, catalog, inference options and seed identical, record offered tools for each request, and compare request hashes before interpreting small success-rate changes.
 
 `.github/workflows/ci.yml` runs on pull requests, pushes to main, and manual dispatch. It uses Windows, pinned official actions, read-only repository permissions, and no API secrets. It checks regressions, native tests, distribution records, and optimized compilation. Main/manual runs also package an installer and check installer options. Artifact upload does not publish a GitHub Release.
 

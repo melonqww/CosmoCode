@@ -10,11 +10,14 @@ use tauri_plugin_opener::OpenerExt;
 pub fn document_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(crate::storage::root(app)?.join("documents"))
 }
-pub(crate) fn resolve(app: &tauri::AppHandle, id: &str) -> Result<(PathBuf, Value), String> {
+pub(crate) fn resolve_manifest(app: &tauri::AppHandle, id: &str) -> Result<(PathBuf, Value), String> {
+    resolve_manifest_at(document_dir(app)?, id)
+}
+fn resolve_manifest_at(directory: PathBuf, id: &str) -> Result<(PathBuf, Value), String> {
     if id.len() != 36 || !id.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
         return Err("Некорректный идентификатор документа".into());
     }
-    let root = document_dir(app)?
+    let root = directory
         .canonicalize()
         .map_err(|_| "Хранилище документов не найдено")?;
     let folder = root
@@ -38,9 +41,13 @@ pub(crate) fn resolve(app: &tauri::AppHandle, id: &str) -> Result<(PathBuf, Valu
     if data["id"].as_str() != Some(id) {
         return Err("Некорректные данные документа".into());
     }
+    Ok((folder, data))
+}
+pub(crate) fn resolve(app: &tauri::AppHandle, id: &str) -> Result<(PathBuf, Value), String> {
+    let (folder, data) = resolve_manifest(app, id)?;
     let format = data["format"]
         .as_str()
-        .filter(|f| matches!(*f, "pdf" | "docx" | "pptx"))
+        .filter(|f| matches!(*f, "pdf" | "docx" | "pptx" | "xlsx" | "csv" | "tsv"))
         .ok_or("Неизвестный формат документа")?;
     let file = folder
         .join(format!("document.{format}"))
@@ -128,6 +135,8 @@ pub async fn extract_document_attachment(
     app: tauri::AppHandle,
     name: String,
     data_url: String,
+    page: Option<u32>,
+    view: Option<bool>,
 ) -> Result<Value, String> {
     use base64::{engine::general_purpose::STANDARD, Engine as _};
     let format = std::path::Path::new(&name)
@@ -135,8 +144,14 @@ pub async fn extract_document_attachment(
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    if !matches!(format.as_str(), "pdf" | "docx" | "pptx") {
-        return Err("Поддерживаются PDF, DOCX и PPTX".into());
+    if page == Some(0) || (view == Some(true) && page.is_none()) {
+        return Err("Specify a valid PDF page for visual inspection".into());
+    }
+    if (page.is_some() || view == Some(true)) && format != "pdf" {
+        return Err("Page inspection requires a PDF attachment".into());
+    }
+    if !matches!(format.as_str(), "pdf" | "docx" | "pptx" | "xlsx" | "csv" | "tsv") {
+        return Err("Поддерживаются PDF, DOCX, PPTX, XLSX, CSV и TSV".into());
     }
     if data_url.len() > 36 * 1024 * 1024 {
         return Err("Документ превышает 25 МБ".into());
@@ -177,10 +192,29 @@ pub async fn extract_document_attachment(
     }
     let result = crate::tools::adapter(
         &app,
-        serde_json::json!({"action":"extract_attachment","id":id,"format":format}),
+        serde_json::json!({"action":"extract_attachment","documentDir":document_dir(&app)?,"id":id,"format":format,"page":page,"view":view.unwrap_or(false)}),
         std::sync::Arc::new(tokio::sync::Notify::new()),
     )
     .await;
     let _ = fs::remove_file(file);
     result
+}
+
+#[cfg(test)]
+mod conversion_tests {
+    use super::*;
+    #[test]
+    fn pending_pdf_manifest_resolves_before_binary_exists() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("Architecture/validation/native-pdf-regression");
+        let id = format!("00000000-0000-0000-0000-{:012x}", std::process::id());
+        let folder = root.join(&id);
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("manifest.json"), serde_json::to_vec(&serde_json::json!({"id":id,"format":"pdf","size":0})).unwrap()).unwrap();
+        fs::write(folder.join("document.html"), "<p>Pending PDF</p>").unwrap();
+        assert!(!folder.join("document.pdf").exists());
+        let (resolved, manifest) = resolve_manifest_at(root.clone(), &id).unwrap();
+        assert_eq!(resolved, folder.canonicalize().unwrap());
+        assert_eq!(manifest["format"], "pdf");
+        assert!(resolve_manifest_at(root, "../outside").is_err());
+    }
 }

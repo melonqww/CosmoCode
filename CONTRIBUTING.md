@@ -54,7 +54,7 @@ For an optimized distribution build and installer, use the release commands in [
 
 ## Submit a pull request
 
-Include relevant checks and their results. Use synthetic examples instead of personal documents. Keep keys, profiles, weights, caches, bundles, and local archives out of Git. `check:publish` checks tracked ignored paths; it does not inspect secrets or the full Git history.
+Include relevant checks and their results. Use synthetic examples instead of personal documents. Put personal materials, one-off scripts and tests, local reports, and archives under the ignored `Architecture/` directory; never commit or push it. Reusable regression tests belong in the published source. Keep keys, profiles, weights, caches, and bundles out of Git. Remove obsolete generated files when safe, preserving user data and backups. `check:publish` checks tracked ignored paths; it does not inspect secrets or the full Git history.
 
 For dependency changes, run `npm run audit:licenses` and review the notices and unresolved questions. Preserve attribution and required source snapshots. Follow [the release checklist](legal/RELEASE-CHECKLIST.md) when packaging a build.
 

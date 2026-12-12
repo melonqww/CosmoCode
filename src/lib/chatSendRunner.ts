@@ -1,4 +1,5 @@
 import type { Dispatch, FormEvent, MutableRefObject, SetStateAction } from "react";
+import type { PdfAttachment } from './pdfAttachments';
 import { chatModel } from "./chatModel";
 import { modelDisplayName } from "./modelCatalog";
 import { flushSync } from "react-dom";
@@ -691,6 +692,9 @@ export async function runChatSend(
         ? completedRevisionActions(previous)
         : undefined;
     let currentMessage = toInferenceMessages([userMessage]);
+    const historyPdfs = selectedChat
+      ? await invoke<PdfAttachment[]>('load_history_pdf_sources', {chatId: selectedChat.id, query: text})
+      : [];
 
     await usageListener.current;
     const catalog = await invoke<ToolCatalog>("prepare_agent_tools", {
@@ -867,7 +871,7 @@ export async function runChatSend(
           : undefined,
       documentInstruction:
         !planningTask && userMessage.document
-          ? "The user enabled document creation mode. Use the create_document tool to produce the requested PDF, DOCX, or PPTX file (default to DOCX if no format is specified). Do not merely write the document text in chat without calling create_document."
+          ? "The user enabled document creation mode. Use create_document for PDF/DOCX/PPTX or create_spreadsheet for XLSX to produce the requested file (default to DOCX if no format is specified). Do not merely write the document text in chat without calling create_document."
           : undefined,
       goalInstruction:
         !planningTask && parseGoalCommand(text).isGoal
@@ -1141,6 +1145,7 @@ export async function runChatSend(
               };
             },
         noteFiles: userMessage.attachments,
+        pdfAttachments: [...historyPdfs, ...previous.flatMap(message=>message.attachments ?? []), ...(userMessage.attachments ?? [])],
         noteSource: {
           sourceChatId: targetId,
           sourceChatTitle: selectedChat?.title ?? titleFrom(text),
@@ -1174,6 +1179,7 @@ export async function runChatSend(
         },
         onUpdate: (chunk) => {
           if (run.cancel) return;
+          if (chunk.warning) { setNotice(chunk.warning); return; }
           const now = Date.now();
           if (chunk.effectiveContext) effectiveContext = chunk.effectiveContext;
           stage = chunk.stage;
