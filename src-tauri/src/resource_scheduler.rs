@@ -40,6 +40,7 @@ pub struct Entry {
 struct Metadata {
     weights: f64,
     per_token: f64,
+    long_q8: bool,
     overhead: f64,
     max_context: Option<u32>,
 }
@@ -91,9 +92,13 @@ pub struct Lease {
 }
 impl Lease {
     pub fn confirm(&self) {
+        self.confirm_context(self.context);
+    }
+    pub fn confirm_context(&self, context: u32) {
         if let Ok(mut entries) = self.app.state::<ResourceScheduler>().entries.lock() {
             if let Some(entry) = entries.get_mut(&self.id) {
                 entry.confirmed = true;
+                entry.context = context;
             }
         }
         self.app
@@ -128,7 +133,24 @@ fn number(info: &Value, suffix: &str) -> Option<f64> {
         })
         .filter(|value| value.is_finite() && *value > 0.0)
 }
-async fn metadata(app: &AppHandle, model: &str) -> Result<Metadata, String> {
+async fn metadata(app: &AppHandle, model: &str, maximum: u32) -> Result<Metadata, String> {
+    if crate::inference::LocalBackend::for_model(model) == crate::inference::LocalBackend::Llama {
+        let file = crate::model_library::gguf(app, model).await?;
+        let runtime = crate::llama_engine::runtime(app).await?;
+        let (weights, per_token, long_q8) =
+            crate::llama_engine::estimates(&file, &runtime, maximum);
+        return Ok(Metadata {
+            weights,
+            per_token,
+            long_q8,
+            overhead: 1.5,
+            max_context: file
+                .meta
+                .field("context_length")
+                .as_u64()
+                .map(|n| n.min(u32::MAX as u64) as u32),
+        });
+    }
     let state = app.state::<ResourceScheduler>();
     let mut cache = state.metadata.lock().await;
     if let Some((at, value)) = cache.get(model) {
@@ -136,7 +158,7 @@ async fn metadata(app: &AppHandle, model: &str) -> Result<Metadata, String> {
             return Ok(value.clone());
         }
     }
-    let details = crate::inference::model_hardware_info(model.to_owned()).await?;
+    let details = crate::inference::model_hardware_info(app.clone(), model.to_owned()).await?;
     let info = &details["info"];
     let weights = details["sizeBytes"]
         .as_f64()
@@ -187,6 +209,7 @@ async fn metadata(app: &AppHandle, model: &str) -> Result<Metadata, String> {
     };
     let result = Metadata {
         weights,
+        long_q8: false,
         per_token: sum * (key + value) * 2.0 / GIB,
         overhead: if hybrid { 2.0 } else { 1.5 },
         max_context: number(info, ".context_length").map(|value| value as u32),
@@ -194,7 +217,10 @@ async fn metadata(app: &AppHandle, model: &str) -> Result<Metadata, String> {
     cache.insert(model.to_owned(), (Instant::now(), result.clone()));
     Ok(result)
 }
-async fn residents() -> Result<Value, String> {
+async fn residents(app: &AppHandle, model: &str) -> Result<Value, String> {
+    if crate::inference::LocalBackend::for_model(model) == crate::inference::LocalBackend::Llama {
+        return Ok(app.state::<crate::llama_engine::Engine>().resident(model));
+    }
     let client = reqwest::Client::builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
@@ -249,7 +275,7 @@ pub async fn acquire(
         );
     }
     publish(app);
-    let meta = tokio::select! {_ = cancel.notified()=>return Err("Генерация остановлена".into()),value=metadata(app,model)=>value?};
+    let meta = tokio::select! {_ = cancel.notified()=>return Err("Генерация остановлена".into()),value=metadata(app,model,maximum)=>value?};
     let steps = [
         8192, 16384, 32000, 64000, 96000, 128000, 192000, 256000, 312000,
     ];
@@ -275,7 +301,7 @@ pub async fn acquire(
             .find(|value| *value as u64 >= required)
             .unwrap_or(cap);
         lease.context = context;
-        let (memory, ps) = tokio::select! {_ = cancel.notified()=>return Err("Генерация остановлена".into()),values=async{tokio::join!(crate::hardware::available_memory(),residents())}=>values};
+        let (memory, ps) = tokio::select! {_ = cancel.notified()=>return Err("Генерация остановлена".into()),values=async{tokio::join!(crate::hardware::available_memory(),residents(app,model))}=>values};
         let memory = memory?;
         let ps = ps?;
         let resident = ps["models"].as_array().and_then(|items| {
@@ -328,9 +354,17 @@ pub async fn acquire(
                 .filter(|entry| !entry.confirmed)
                 .map(|entry| entry.gpu_gb)
                 .sum::<f64>();
-            let estimated = meta.weights + meta.overhead + meta.per_token * context as f64;
+            // The actual window can be much smaller than the requested ceiling.
+            let kv = meta.per_token
+                * context as f64
+                * if meta.long_q8 && context < 128000 {
+                    64.0 / 34.0
+                } else {
+                    1.0
+                };
+            let estimated = meta.weights + meta.overhead + kv;
             let additional = if same {
-                meta.overhead + meta.per_token * context as f64
+                meta.overhead + kv
             } else {
                 (estimated - resident_size).max(0.0)
             }
@@ -379,6 +413,9 @@ pub async fn acquire(
         publish(app);
         if admitted {
             return Ok(lease);
+        }
+        if app.state::<crate::llama_engine::Engine>().relieve(app) {
+            continue;
         }
         tokio::select! {_ = cancel.notified()=>return Err("Генерация остановлена".into()),_=&mut wake=>{},_=tokio::time::sleep(Duration::from_secs(5))=>{}}
     }

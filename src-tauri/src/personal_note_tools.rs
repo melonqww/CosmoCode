@@ -93,8 +93,8 @@ fn local_path(path: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 fn key(path: &std::path::Path) -> String {
-    path.to_string_lossy()
-        .trim_start_matches(r"\\?\")
+    crate::fs_util::strip_windows_prefix(path)
+        .to_string_lossy()
         .replace('\\', "/")
         .to_lowercase()
 }
@@ -124,10 +124,9 @@ pub fn policy(
         }
         if let Some(raw) = item["path"].as_str() {
             let path = local_path(raw)?;
-            let path_string = path
+            let path_string = crate::fs_util::strip_windows_prefix(&path)
                 .to_string_lossy()
-                .trim_start_matches(r"\\?\")
-                .to_owned();
+                .into_owned();
             if !inside(&path, roots) {
                 outside.push(path_string.clone());
             }

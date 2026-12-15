@@ -3,9 +3,9 @@ import { sourceExcerpt, type ContextFragment } from "./contextSources";
 import { countLocalPrompt, countLocalText, type InferenceMessage } from "./localInference";
 
 export function contextInputBudget(limit: number, outputTokens: number, toolTokens: number): number {
-  // Reserve the longest generation pass, plus backend instructions/template,
-  // but never let output reservation starve small context windows (e.g. 16K).
-  const reservedOutput = Math.min(outputTokens, Math.max(1024, Math.floor(limit * 0.28)));
+  // Reserve space for the reply + backend instructions/template,
+  // without starving small windows (16K-32K) or prematurely compacting large ones (128K-256K).
+  const reservedOutput = Math.min(outputTokens, Math.max(1024, Math.floor(limit * 0.28)), 32768);
   return Math.max(256, Math.floor(limit * 0.85) - reservedOutput - toolTokens - 512);
 }
 

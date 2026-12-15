@@ -134,7 +134,8 @@ export type ChatSendContext = {
   setMessageEdit: Dispatch<SetStateAction<MessageRevision | null>>;
   setRevisionSelection: Dispatch<SetStateAction<Record<string, string>>>;
   setDiffTarget: Dispatch<SetStateAction<{ requestId: string; path?: string } | null>>;
-  setProjectTab: Dispatch<SetStateAction<"files" | "context" | "diff">>;
+  setProjectTab: Dispatch<SetStateAction<"files" | "context" | "diff" | "subagents">>;
+  setChangesRevision?: Dispatch<SetStateAction<number>>;
   planningEnabled: boolean;
   visualEnabled?: boolean;
   documentEnabled?: boolean;
@@ -208,6 +209,7 @@ export async function runChatSend(
     setRevisionSelection,
     setDiffTarget,
     setProjectTab,
+    setChangesRevision,
     planningEnabled,
     accessMode,
     setChats,
@@ -267,9 +269,16 @@ export async function runChatSend(
     (isCurrentChatRunning && !resume)
   )
     return;
+  if (selectedChat?.parentChatId) {
+    return;
+  }
+  const rejectSend = (reason: string) => {
+    setNotice(reason);
+    ctx.onAutomationError?.(reason);
+  };
   const duplicateCommand = resume ? null : duplicateSkillCommand(text);
   if (duplicateCommand) {
-    setNotice(
+    rejectSend(
       t("Скилл /{{command}} уже есть в поле ввода. Его нельзя добавить дважды.", {
         command: duplicateCommand,
       }),
@@ -277,28 +286,28 @@ export async function runChatSend(
     return;
   }
   if ((revision ? (original?.attachments?.length ?? 0) : files.length) > fileLimit) {
-    setNotice(
+    rejectSend(
       t("Для {{model}} можно прикрепить до {{count}} файлов.", { model: settings.model, count: fileLimit }),
     );
     return;
   }
   if (!draftsReady) {
-    setNotice(t("Загружаем черновики…"));
+    rejectSend(t("Загружаем черновики…"));
     return;
   }
   if (!resourceScheduler.ready) {
-    setNotice(t("Подготавливаем управление ресурсами…"));
+    rejectSend(t("Подготавливаем управление ресурсами…"));
     return;
   }
   if (!historyReady) {
-    setNotice(t("Дождитесь загрузки истории чатов."));
+    rejectSend(t("Дождитесь загрузки истории чатов."));
     return;
   }
   const activeSendModel =
     chatModel(selectedChat, settings.localModel);
   const isApiSendModel = activeSendModel.startsWith("api:");
   if (!isApiSendModel && modelSetup.deleting === activeSendModel) {
-    setNotice(t("Дождитесь удаления модели или выберите другую."));
+    rejectSend(t("Дождитесь удаления модели или выберите другую."));
     return;
   }
   if (
@@ -306,12 +315,12 @@ export async function runChatSend(
     modelSetup.connected &&
     !modelSetup.models.some((item) => item.name === activeSendModel)
   ) {
-    setNotice(t("Выберите установленную модель или скачайте её в настройках."));
+    rejectSend(t("Выберите установленную модель или скачайте её в настройках."));
     return;
   }
   const sendKey = selectedChatId ?? "new";
   if (sending.current.has(sendKey) || (selectedChatId && activeInference.current.has(selectedChatId))) {
-    setNotice(t("В этом чате уже выполняется задача."));
+    rejectSend(t("В этом чате уже выполняется задача."));
     return;
   }
   const warningKind = contextLimit > hardwareAssessment.recommendedContext ? "context" : "model";
@@ -517,7 +526,7 @@ export async function runChatSend(
         if (run.cancel) throw new Error(t("Генерация остановлена"));
         const status = await invoke<{connected:boolean}>("local_runtime_status");
         if (status.connected) break;
-        if (attempt === 11) throw new Error(t("Нет связи с локальным Ollama. Запустите Ollama и попробуйте ещё раз."));
+        if (attempt === 11) throw new Error(t("Нет связи с локальным движком llama-server. Проверьте настройки движка и попробуйте ещё раз."));
         await new Promise((resolve) => setTimeout(resolve, 400));
       }
       void modelSetup.refresh(false);
@@ -904,7 +913,7 @@ export async function runChatSend(
     const assemble = async () => {
       const sourceCharacters = Math.min(
         24000,
-        Math.max(1600, contextInputBudget(limit, outputBudget(settings.effort), toolTokens)),
+        Math.max(1600, contextInputBudget(limit, outputBudget(limit), toolTokens)),
       );
       const prepared = prepareSourceMessages(
         previous,
@@ -918,7 +927,7 @@ export async function runChatSend(
       return fitConversationContext({
         model,
         limit,
-        outputTokens: outputBudget(settings.effort),
+        outputTokens: outputBudget(limit),
         toolTokens,
         query: recallQuery,
         systemPrompt,
@@ -974,7 +983,7 @@ export async function runChatSend(
         allowDeterministicFallback: true,
         referenceMessages,
         limit,
-        maxPromptTokens: contextInputBudget(limit, outputBudget(settings.effort), toolTokens),
+        maxPromptTokens: contextInputBudget(limit, outputBudget(limit), toolTokens),
         systemPrompt,
         previous: preparedPrevious,
         historyStart,
@@ -1061,10 +1070,10 @@ export async function runChatSend(
       }
       const toolBase = messages.length;
       messages.push(...toolHistory);
-      const isRecoverableOllamaError = (err: unknown) =>
+      const isRecoverableLocalEngineError = (err: unknown) =>
         !model.startsWith("api:") &&
         !run.cancel &&
-        /ollama|127\.0\.0\.1:11434|connection refused|ECONNREFUSED|reset by peer|broken pipe|channel closed|error sending request|timed out|timeout|unexpected eof/i.test(
+        /llama|llama-server|connection refused|ECONNREFUSED|reset by peer|broken pipe|channel closed|error sending request|timed out|timeout|unexpected eof/i.test(
           String(err),
         );
       let update!: Awaited<ReturnType<typeof streamLocalChat>>;
@@ -1159,11 +1168,33 @@ export async function runChatSend(
         model,
         messages,
         limit,
-        budget: outputBudget(settings.effort),
+        budget: outputBudget(limit),
         effort: settings.effort,
         catalog,
         visualRequested: userMessage.visual,
         documentRequested: userMessage.document,
+        subagentHost:
+          selectedProject && !planningTask && !selectedChat?.parentChatId
+            ? {
+                parentChatId: targetId,
+                parentChatTitle: selectedChat?.title ?? titleFrom(text),
+                parentMessageId: messageId,
+                parentRequestId: messageId,
+                parentModel: model,
+                parentContextLimit: limit,
+                parentEffort: settings.effort,
+                project: selectedProject,
+                accessMode,
+                settings,
+                localModels: modelSetup.models,
+                hardware: advisor.hardware,
+                getChats: () => notificationChats.current,
+                setChats,
+                requestToolApproval,
+                resolveToolApproval,
+                onProjectFilesChanged: () => setChangesRevision?.((value: number) => value + 1),
+              }
+            : undefined,
         canceled: () => run.cancel,
         approve: (request) =>
           requestToolApproval(request, messageId, selectedChat?.title ?? titleFrom(text)),
@@ -1226,12 +1257,12 @@ export async function runChatSend(
       });
           break;
         } catch (err) {
-          if (!isRecoverableOllamaError(err) || recoveryAttempt >= 5) throw err;
+          if (!isRecoverableLocalEngineError(err) || recoveryAttempt >= 5) throw err;
           const waitMs = [5000, 15000, 30000, 30000, 45000][recoveryAttempt] ?? 30000;
           const recoverEvent: AgentEvent = {
             id: crypto.randomUUID(),
             kind: "text",
-            title: t("Восстановление подключения к Ollama"),
+            title: t("Восстановление подключения к llama-server"),
             detail: t("Попытка перезапуска и продолжения ({{attempt}}/5)…", {
               attempt: recoveryAttempt + 1,
             }),

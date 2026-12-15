@@ -5,6 +5,15 @@ import {
   nativeExhibitsRequested,
 } from "./scenarioInstructions";
 import { pendingCheckpointResults, type RunCheckpoint } from "./runCheckpoint";
+import {
+  buildSubagentCoordinatorInstruction,
+  listSubagentModels,
+  messageParentTool,
+  runSubagentTask,
+  spawnSubagentTool,
+  type SubagentHostContext,
+} from "./subagentRuntime";
+import type { SubagentParentMessage } from "../types/workspace";
 import { attachmentPdfTool, collectPdfAttachments, readAttachedPdf, type PdfAttachment } from './pdfAttachments';
 import { attachmentDocxTool, collectDocxAttachments, readAttachedDocx } from './docxAttachments';
 import { docxOverview, readDocxSource } from '../../tools/docx-contract.mjs';
@@ -99,12 +108,37 @@ export type ToolPolicy = {
   outsidePaths: string[];
   unconfinedCommand: boolean;
 };
+const MAX_PARALLEL_READS = 4;
+const PARALLEL_READ_ONLY_TOOLS = new Set([
+  "read_text_file",
+  "read_multiple_files",
+  "list_directory",
+  "search_files",
+  "get_file_info",
+  "code_search",
+  "code_intelligence",
+  "read_word_document",
+  "read_document",
+  "read_xlsx",
+  "list_note_folders",
+  "obsidian_list_notes",
+  "obsidian_search_notes",
+  "obsidian_read_note",
+  "read_skill",
+  "find_skills",
+  "read_web_page",
+  "web_search",
+  "news_search",
+  "image_search",
+]);
 export const toolLabels: Record<string, string> = {
   read_skill: "Чтение скилла",
   find_skills: "Поиск скиллов",
   create_skill: "Создание скилла",
   memory_update: "Обновление памяти",
   create_automation: "Создание автоматизации",
+  spawn_subagent: "Создание субагента",
+  message_parent: "Отправка сообщения родителю",
   update_plan: "Создание плана",
   list_note_folders: "Папки личных заметок",
   create_personal_note: "Создание личной заметки",
@@ -330,6 +364,9 @@ async function runWithToolsInternal(options: {
   };
   automationMode?: boolean;
   automationProjectId?: string | null;
+  subagentHost?: SubagentHostContext;
+  isSubagent?: boolean;
+  onMessageParent?: (message: string, status?: SubagentParentMessage["status"]) => void;
   onModelRequest?: (messages: InferenceMessage[], tools: unknown[]) => Promise<void>;
 }) {
   const messages = options.messages,
@@ -405,6 +442,18 @@ async function runWithToolsInternal(options: {
     .filter(result=>Array.isArray(result.matches) && result.matches.length > 0)
     .slice(0,2);
   const hasObsidian = !!options.obsidianVaultPath;
+  const subagentsEnabled = !options.planning && !options.isSubagent && !!options.subagentHost;
+  const messageParentEnabled = !!options.isSubagent && !!options.onMessageParent;
+  const subagentModelOptions = subagentsEnabled
+    ? listSubagentModels({
+        parentModel: options.subagentHost!.parentModel,
+        localModels: options.subagentHost!.localModels,
+        apiConfig: options.subagentHost!.settings.apiProvider,
+        hardware: options.subagentHost!.hardware,
+        reserveRAMGB: options.subagentHost!.settings.reserveRAMGB ?? 4,
+        modelContexts: options.subagentHost!.settings.modelContexts,
+      })
+    : [];
   const effectiveCatalog = {
     ...options.catalog,
     tools: [
@@ -418,6 +467,8 @@ async function runWithToolsInternal(options: {
       ...(!options.planning ? [visualTool] : []),
       ...(allowedMemoryScopes.length ? [buildMemoryTool(allowedMemoryScopes)] : []),
       ...(automationEnabled ? [createAutomationTool] : []),
+      ...(subagentsEnabled ? [spawnSubagentTool] : []),
+      ...(messageParentEnabled ? [messageParentTool] : []),
       ...(installedSkills.length ? skillTools : []),
       ...(hasObsidian ? obsidianTools.filter(tool => !options.planning || !obsidianWrites.has(tool.function.name)) : []),
     ],
@@ -441,6 +492,8 @@ async function runWithToolsInternal(options: {
   if (attachedXlsx.length) selected.add('read_xlsx');
   if (allowedMemoryScopes.length) selected.add("memory_update");
   if (automationEnabled) selected.add("create_automation");
+  if (subagentsEnabled) selected.add("spawn_subagent");
+  if (messageParentEnabled) selected.add("message_parent");
   if (!options.planning && options.documentRequested) {
     if (byName.has("create_document")) selected.add("create_document");
     if (byName.has("edit_document")) selected.add("edit_document");
@@ -625,6 +678,9 @@ async function runWithToolsInternal(options: {
                 : "")
             : "") +
           (planProgress?.instruction() ?? "") +
+          (subagentsEnabled
+            ? buildSubagentCoordinatorInstruction(subagentModelOptions, options.model)
+            : "") +
           finalPlanReview +
           (options.questions ? questionInstruction : "") +
           (installedSkills.length
@@ -874,6 +930,571 @@ async function runWithToolsInternal(options: {
     });
     const pdfImages: InferenceMessage[] = [];
     for (let index = 0; index < calls.length; index++) {
+      // Execute contiguous batches of safe, preflight-verified read-only tools in parallel
+      // while preserving exact original tool-call ordering in messages and activity logs.
+      if (!finalPlanReview && !toolsStopped && !options.canceled()) {
+        type ParallelCandidate = {
+          name: string;
+          args: Record<string, unknown>;
+          isNative: boolean;
+        };
+        const slice: ParallelCandidate[] = [];
+        const seenKeys = new Set<string>();
+        for (let k = index; k < calls.length && k < profile.batch && slice.length < MAX_PARALLEL_READS; k++) {
+          const candName = calls[k]?.function?.name ?? "invalid_tool";
+          if (!PARALLEL_READ_ONLY_TOOLS.has(candName)) break;
+          const candRaw = calls[k]?.function?.arguments;
+          const candArgs =
+            candRaw && typeof candRaw === "object" && !Array.isArray(candRaw)
+              ? (candRaw as Record<string, unknown>)
+              : {};
+          const candDef = offered.get(candName) ?? byName.get(candName);
+          if (!candDef) break;
+          if (validateToolInput(candName, candRaw as Record<string, unknown>, candDef.function.parameters)) break;
+          if (obsidianToolNames.has(candName) && !options.obsidianVaultPath) break;
+          if (candName === "read_xlsx" && !attachedXlsx.length) break;
+          if (guard.check(candName, candArgs)) break;
+          const kKey = guard.key(candName, candArgs);
+          if (seenKeys.has(kKey)) break;
+          seenKeys.add(kKey);
+          const isNative =
+            candName !== "read_xlsx" &&
+            candName !== "read_skill" &&
+            candName !== "find_skills" &&
+            !obsidianToolNames.has(candName);
+          slice.push({ name: candName, args: candArgs, isNative });
+        }
+        if (
+          slice.length >= 2 &&
+          (options.goalMode || guard.canConsumeActions(profile.actions, slice.length))
+        ) {
+          let canRunParallel = true;
+          try {
+            const policies = await Promise.all(
+              slice.map((item) =>
+                item.isNative
+                  ? invoke<ToolPolicy>("agent_tool_policy", {
+                      requestId: options.requestId,
+                      name: item.name,
+                      args: item.args,
+                    })
+                  : Promise.resolve(null),
+              ),
+            );
+            if (options.canceled()) canRunParallel = false;
+            for (let s = 0; s < slice.length && canRunParallel; s++) {
+              const policy = policies[s];
+              if (!policy) continue;
+              if (
+                policy.requiresApproval ||
+                options.repeatedAction?.(slice[s].name, slice[s].args) === true ||
+                guard.check(slice[s].name, slice[s].args, policy.paths)
+              ) {
+                canRunParallel = false;
+              }
+            }
+          } catch {
+            canRunParallel = false;
+          }
+          if (canRunParallel) {
+            await checkpoint({ name: slice[0].name, args: slice[0].args });
+            const batchEvents: AgentEvent[] = slice.map((item) => {
+              if (!options.goalMode) {
+                guard.consume(profile.actions);
+                guard.consumeCompletionAction();
+              }
+              goalIdleTurns = 0;
+              if (!offered.has(item.name)) {
+                selected.add(item.name);
+                guard.toolEnabled(item.name);
+              }
+              guard.begin(item.name, item.args);
+              const ev: AgentEvent = {
+                id: crypto.randomUUID(),
+                kind: "tool",
+                title: toolLabels[item.name] ?? item.name,
+                toolName: item.name,
+                startedAt: Date.now(),
+                status: "running",
+                actionState: "executing",
+                detail: JSON.stringify(item.args, null, 2),
+              };
+              if (item.name === "read_skill") {
+                const skill = installedSkills.find((s) => s.id === item.args.id);
+                ev.integration = {
+                  kind: "skill",
+                  operation: "read",
+                  id: String(item.args.id ?? ""),
+                  name: skill
+                    ? skill.origin === "user"
+                      ? skill.name
+                      : t(skill.name)
+                    : String(item.args.name ?? item.args.id ?? ""),
+                  resource: String(item.args.path ?? "SKILL.md"),
+                };
+              } else if (item.name === "find_skills") {
+                ev.integration = {
+                  kind: "skill",
+                  operation: "search",
+                  query: String(item.args.query ?? ""),
+                };
+              }
+              if (ev.integration) ev.detail = undefined;
+              options.onActivity({ ...ev });
+              return ev;
+            });
+            const settled = await Promise.all(
+              slice.map(async (item, sIdx) => {
+                const ev = batchEvents[sIdx];
+                try {
+                  if (item.name === "read_xlsx") {
+                    const xItem =
+                      item.args.document === undefined && attachedXlsx.length === 1
+                        ? attachedXlsx[0]
+                        : attachedXlsx.find((x) => x.xlsxSource!.id === item.args.document);
+                    if (!xItem?.xlsxSource) throw Error("Select an attached XLSX document ID.");
+                    const out = JSON.stringify(readXlsxSource(xItem.xlsxSource, item.args, !!profile.shortInstructions));
+                    return { ok: true as const, output: out, actionState: "verified" as const, evidence: undefined, sources: undefined, title: ev.title };
+                  }
+                  if (obsidianToolNames.has(item.name)) {
+                    let result: Record<string, unknown>;
+                    let title = ev.title;
+                    if (item.name === "obsidian_list_notes") {
+                      const listing = await invoke<{
+                        vaultName: string;
+                        entries: Array<{ name: string; relativePath: string; isDirectory: boolean }>;
+                      }>("obsidian_list_vault", { root: options.obsidianVaultPath });
+                      result = {
+                        vaultName: listing.vaultName,
+                        totalEntries: listing.entries.length,
+                        folders: listing.entries.filter((e) => e.isDirectory).map((e) => e.relativePath),
+                        entries: listing.entries
+                          .slice(0, 250)
+                          .map((e) => ({ path: e.relativePath, isDirectory: e.isDirectory })),
+                      };
+                      title = "Список заметок Obsidian";
+                    } else if (item.name === "obsidian_search_notes") {
+                      const hits = await invoke<Array<{ name: string; relativePath: string; snippet: string }>>(
+                        "obsidian_search_vault",
+                        { root: options.obsidianVaultPath, query: String(item.args.query ?? "") },
+                      );
+                      result = { hits: hits.slice(0, 25) };
+                      title = "Поиск в Obsidian";
+                    } else {
+                      const content = await invoke<string>("obsidian_read_note", {
+                        root: options.obsidianVaultPath,
+                        relativePath: String(item.args.relativePath ?? ""),
+                      });
+                      result = {
+                        relativePath: String(item.args.relativePath ?? ""),
+                        content: content.slice(0, 32000),
+                        truncated: content.length > 32000,
+                      };
+                      title = "Чтение заметки Obsidian";
+                    }
+                    result.verification = { status: "verified" };
+                    return {
+                      ok: true as const,
+                      rawResult: result,
+                      output: JSON.stringify(result),
+                      actionState: "verified" as const,
+                      evidence: { status: "verified" as const, reason: "Read from connected Obsidian Vault" },
+                      sources: undefined,
+                      title,
+                    };
+                  }
+                  if (item.name === "find_skills" || item.name === "read_skill") {
+                    const result =
+                      item.name === "find_skills"
+                        ? {
+                            skills: findSkills(await installedSkillIndex(), String(item.args.query)),
+                            executed: false,
+                            nextStep: "Read a relevant SKILL.md with read_skill. References are loaded separately.",
+                          }
+                        : await localSkills.read(
+                            String(item.args.id),
+                            typeof item.args.path === "string" ? item.args.path : "SKILL.md",
+                          );
+                    return {
+                      ok: true as const,
+                      rawResult: result as Record<string, unknown>,
+                      output: JSON.stringify(result),
+                      actionState: "verified" as const,
+                      evidence: { status: "verified" as const, reason: "Read installed skill resources; no project action executed" },
+                      sources: undefined,
+                      title: item.name === "find_skills" ? "Поиск скиллов" : "Чтение скилла",
+                    };
+                  }
+                  const result = await invoke<Record<string, unknown>>("execute_agent_tool", {
+                    requestId: options.requestId,
+                    name: item.name,
+                    args: item.args,
+                    approved: false,
+                    approvedPaths: [],
+                  });
+                  delete result.checkpointEffect;
+                  const assessment = outcome(item.name, result);
+                  const found =
+                    assessment.status === "verified"
+                      ? Array.isArray(result.results)
+                        ? result.results
+                        : typeof result.url === "string"
+                          ? [result]
+                          : []
+                      : [];
+                  const sources = found.flatMap((entry: Record<string, unknown>): ToolSource[] => {
+                    if (typeof entry.url !== "string") return [];
+                    try {
+                      if (!["http:", "https:"].includes(new URL(entry.url).protocol)) return [];
+                    } catch {
+                      return [];
+                    }
+                    return [
+                      {
+                        title: typeof entry.title === "string" ? entry.title : entry.url,
+                        url: entry.url,
+                        image: typeof entry.image === "string" ? entry.image : undefined,
+                        license: typeof entry.license === "string" ? entry.license : undefined,
+                        licenseUrl: typeof entry.license_url === "string" ? entry.license_url : undefined,
+                        author: typeof entry.author === "string" ? entry.author : undefined,
+                        attribution: typeof entry.attribution === "string" ? entry.attribution : undefined,
+                      },
+                    ];
+                  });
+                  return {
+                    ok: true as const,
+                    rawResult: result,
+                    output: JSON.stringify({ ...result, actionOutcome: assessment }, null, 2),
+                    actionState: assessment.status,
+                    evidence: assessment,
+                    sources,
+                    title: ev.title,
+                  };
+                } catch (err) {
+                  return { ok: false as const, error: err };
+                }
+              }),
+            );
+            const canceledNow = options.canceled();
+            for (let sIdx = 0; sIdx < slice.length; sIdx++) {
+              const item = slice[sIdx];
+              const ev = batchEvents[sIdx];
+              const res = settled[sIdx];
+              let out: string;
+              if (res.ok) {
+                if (res.rawResult) guard.complete(item.name, item.args, res.rawResult);
+                ev.title = res.title;
+                if (res.evidence) ev.evidence = res.evidence;
+                if (res.sources) ev.sources = res.sources;
+                ev.actionState = res.actionState;
+                ev.status = res.actionState === "verified" ? "completed" : "failed";
+                out = res.output;
+              } else {
+                guard.markUncertain(item.name, item.args);
+                ev.actionState = canceledNow ? "interrupted" : "failed";
+                ev.status = canceledNow ? "interrupted" : "failed";
+                out = JSON.stringify({
+                  error: String(res.error),
+                  interrupted: canceledNow,
+                  executed: undefined,
+                  actionState: ev.actionState,
+                });
+              }
+              const diag = out;
+              if (ev.status === "failed" || ev.status === "interrupted" || ev.actionState === "unverified") {
+                let parsedOut: Record<string, unknown>;
+                try {
+                  parsedOut = JSON.parse(out);
+                } catch {
+                  parsedOut = { error: out };
+                }
+                const recovery = toolRecovery(item.name, { ...parsedOut, actionState: ev.actionState });
+                guard.recordFailure(item.name, item.args, recovery);
+                if (ev.status === "failed" && recovery.kind !== "refused" && item.name !== "find_skills") {
+                  unresolvedToolErrors.add(item.name);
+                }
+                out = JSON.stringify({ ...parsedOut, recovery });
+              } else if (ev.actionState === "verified") {
+                unresolvedToolErrors.delete(item.name);
+                loopNudges = 0;
+                cooldownTool = null;
+                guard.resetBlocked();
+              }
+              ev.detail = ev.integration ? undefined : JSON.stringify(item.args, null, 2) + "\n\n" + diag;
+              ev.finishedAt = Date.now();
+              options.onActivity({ ...ev });
+              if (item.name !== "find_skills") {
+                guard.rememberCompletionOutcome(
+                  item.name,
+                  ev.status === "completed" && ev.actionState === "verified" && item.args.dryRun !== true,
+                );
+              }
+              messages.push({ role: "tool", tool_name: item.name, content: out });
+            }
+            if (canceledNow) {
+              for (const remaining of calls.slice(index + slice.length)) {
+                messages.push({
+                  role: "tool",
+                  tool_name: remaining.function.name,
+                  content: JSON.stringify({
+                    error: "Не выполнено: работа остановлена",
+                    executed: false,
+                    interrupted: true,
+                  }),
+                });
+              }
+              save();
+              throw Error("Генерация остановлена");
+            }
+            index += slice.length - 1;
+            continue;
+          }
+        }
+      }
+      if (
+        subagentsEnabled &&
+        !finalPlanReview &&
+        !toolsStopped &&
+        !options.canceled() &&
+        calls[index]?.function?.name === "spawn_subagent"
+      ) {
+        const subagentCalls: Array<{ raw: unknown; args: Record<string, unknown> }> = [];
+        for (let k = index; k < calls.length; k++) {
+          if (calls[k]?.function?.name !== "spawn_subagent") break;
+          const subRaw = calls[k]?.function?.arguments;
+          const subArgs =
+            subRaw && typeof subRaw === "object" && !Array.isArray(subRaw)
+              ? (subRaw as Record<string, unknown>)
+              : {};
+          subagentCalls.push({ raw: subRaw, args: subArgs });
+        }
+        if (subagentCalls.length > 0) {
+          await checkpoint({ name: "spawn_subagent", args: subagentCalls[0].args });
+          const subDef = byName.get("spawn_subagent")!;
+          const subEvents = subagentCalls.map(({ args: subArgs }) => {
+            goalIdleTurns = 0;
+            const ev: AgentEvent = {
+              id: crypto.randomUUID(),
+              kind: "tool",
+              title: "Создание субагента",
+              toolName: "spawn_subagent",
+              startedAt: Date.now(),
+              status: "running",
+              actionState: "executing",
+              detail: JSON.stringify(subArgs, null, 2),
+            };
+            options.onActivity({ ...ev });
+            return ev;
+          });
+
+          const subagentPromises = subagentCalls.map(async ({ raw: subRaw, args: subArgs }, sIdx) => {
+            const ev = subEvents[sIdx];
+            const invalid = validateToolInput(
+              "spawn_subagent",
+              subRaw as Record<string, unknown>,
+              subDef.function.parameters,
+            );
+            if (invalid) {
+              return { ok: false as const, error: Error("Fix the arguments before executing: " + invalid) };
+            }
+            try {
+              const res = await runSubagentTask({
+                host: options.subagentHost!,
+                args: subArgs,
+                parentCanceled: () => false,
+                onParentEventUpdate: (patch, status) => {
+                  ev.subagent = {
+                    ...(ev.subagent ?? {
+                      id: patch.id ?? "",
+                      chatId: patch.chatId ?? "",
+                      name: patch.name ?? String(subArgs.name ?? ""),
+                      task: patch.task ?? String(subArgs.task ?? ""),
+                      model: patch.model ?? options.model,
+                      modelDisplayName: patch.modelDisplayName ?? options.model,
+                      contextLimit: patch.contextLimit ?? options.limit,
+                      status: patch.status ?? "queued",
+                    }),
+                    ...patch,
+                  };
+                  if (ev.subagent.name) {
+                    ev.title =
+                      status === "running"
+                        ? `Субагент работает: ${ev.subagent.name}`
+                        : `Субагент создан: ${ev.subagent.name}`;
+                  }
+                  ev.detail = JSON.stringify(
+                    {
+                      ...subArgs,
+                      model: ev.subagent.model,
+                      contextLimit: ev.subagent.contextLimit,
+                    },
+                    null,
+                    2,
+                  );
+                  if (status) ev.status = status;
+                  if (options.canceled()) {
+                    // Parent was stopped and detached: update only this subagent event inside
+                    // the parent message without calling options.onActivity/flush() (which would
+                    // resurrect message.run.status back to "running").
+                    const host = options.subagentHost;
+                    if (host) {
+                      const snapshot = { ...ev };
+                      host.setChats((current) =>
+                        current.map((chat) =>
+                          chat.id !== host.parentChatId
+                            ? chat
+                            : {
+                                ...chat,
+                                messages: chat.messages.map((message) => {
+                                  if (message.id !== host.parentMessageId) return message;
+                                  const nextActivity = (message.activity ?? []).map((item) =>
+                                    item.id === snapshot.id ? snapshot : item,
+                                  );
+                                  return { ...message, activity: nextActivity };
+                                }),
+                              },
+                        ),
+                      );
+                    }
+                  } else {
+                    options.onActivity({ ...ev });
+                  }
+                },
+                executeLoop: (loopInput) =>
+                  runWithToolsInternal({
+                    requestId: loopInput.requestId,
+                    model: loopInput.model,
+                    messages: loopInput.messages,
+                    limit: loopInput.contextLimit,
+                    budget: loopInput.outputLimit,
+                    effort: loopInput.effort,
+                    catalog: { tools: loopInput.tools as ToolCatalog["tools"], status: [] },
+                    query: loopInput.query,
+                    taskQuery: loopInput.query,
+                    goalMode: true,
+                    isSubagent: true,
+                    onMessageParent: loopInput.onMessageParent,
+                    obsidianVaultPath: options.obsidianVaultPath,
+                    persistentMemory: options.persistentMemory,
+                    pdfAttachments: options.pdfAttachments,
+                    canceled: loopInput.canceled,
+                    approve: (request) => loopInput.approve({ ...request, reason: request.reason ?? request.name }),
+                    onActivity: loopInput.onActivity,
+                    onUpdate: loopInput.onUpdate,
+                  }),
+              });
+              return { ok: true as const, result: res };
+            } catch (err) {
+              return { ok: false as const, error: err };
+            }
+          });
+
+          // Detach parent wait on parent Stop so running subagents continue independently in the background.
+          let parentDetached = false;
+          let stopPoll: ReturnType<typeof setInterval> | undefined;
+          const allSettled = Promise.all(subagentPromises);
+          const settledSubagents = await Promise.race([
+            allSettled,
+            new Promise<null>((resolve) => {
+              stopPoll = setInterval(() => {
+                if (options.canceled()) {
+                  parentDetached = true;
+                  resolve(null);
+                }
+              }, 120);
+            }),
+          ]);
+          if (stopPoll) clearInterval(stopPoll);
+
+          if (parentDetached || !settledSubagents) {
+            // Keep subagents alive in background; only stop the parent turn cleanly.
+            void allSettled.catch(() => {});
+            save();
+            throw Error("Генерация остановлена");
+          }
+
+          const canceledNow = options.canceled();
+          for (let sIdx = 0; sIdx < subagentCalls.length; sIdx++) {
+            const { args: subArgs } = subagentCalls[sIdx];
+            const ev = subEvents[sIdx];
+            const item = settledSubagents[sIdx];
+            let out: string;
+            if (item.ok) {
+              const r = item.result;
+              ev.actionState = r.status === "completed" ? "verified" : r.status === "stopped" ? "interrupted" : "failed";
+              ev.status = r.status === "completed" ? "completed" : r.status === "stopped" ? "interrupted" : "failed";
+              ev.evidence = {
+                status: ev.actionState,
+                reason:
+                  r.status === "completed"
+                    ? `Subagent '${r.name}' completed`
+                    : r.error || `Subagent '${r.name}' ${r.status}`,
+              };
+              if (r.artifacts.length === 1) ev.artifact = r.artifacts[0];
+              // Return a compact English summary so parent chat context stays clean even with 40+ subagents.
+              out = JSON.stringify(
+                {
+                  subagentId: r.subagentId,
+                  name: r.name,
+                  model: r.modelDisplayName,
+                  status: r.status,
+                  completed: r.completed,
+                  filesCreated: r.filesCreated,
+                  filesModified: r.filesModified,
+                  toolErrors: r.toolErrors,
+                  messagesToParent: r.messagesToParent.map((m) => ({ status: m.status, text: m.text })),
+                  summary: r.answer,
+                  ...(r.error ? { error: r.error } : {}),
+                  note: r.note,
+                },
+                null,
+                2,
+              );
+            } else {
+              ev.actionState = canceledNow ? "interrupted" : "failed";
+              ev.status = canceledNow ? "interrupted" : "failed";
+              out = JSON.stringify({
+                error: String(item.error),
+                interrupted: canceledNow,
+                executed: false,
+                actionState: ev.actionState,
+              });
+            }
+            ev.detail =
+              JSON.stringify(
+                {
+                  ...subArgs,
+                  model: ev.subagent?.model ?? subArgs.model,
+                  contextLimit: ev.subagent?.contextLimit ?? subArgs.contextLimit,
+                },
+                null,
+                2,
+              ) +
+              "\n\n" +
+              out;
+            ev.finishedAt = Date.now();
+            options.onActivity({ ...ev });
+            messages.push({ role: "tool", tool_name: "spawn_subagent", content: out });
+          }
+          if (canceledNow) {
+            for (const remaining of calls.slice(index + subagentCalls.length)) {
+              messages.push({
+                role: "tool",
+                tool_name: remaining.function.name,
+                content: JSON.stringify({
+                  error: "Не выполнено: работа остановлена",
+                  executed: false,
+                  interrupted: true,
+                }),
+              });
+            }
+            save();
+            throw Error("Генерация остановлена");
+          }
+          index += subagentCalls.length - 1;
+          continue;
+        }
+      }
       const name = calls[index]?.function?.name ?? "invalid_tool";
       const raw = calls[index]?.function?.arguments;
       const args = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
@@ -956,7 +1577,7 @@ async function runWithToolsInternal(options: {
           }
           goalIdleTurns = 0;
         }
-        if (index >= profile.batch) {
+        if (!options.goalMode && index >= profile.batch) {
           failureKind = "batch_limit";
           throw Error("This call did not execute: reduce the next batch size to " + profile.batch + ".");
         }
@@ -1140,6 +1761,23 @@ async function runWithToolsInternal(options: {
           output = JSON.stringify(result);
           event.actionState = "verified";
           event.title = scope === "project" ? "Контекст проекта обновлён" : "Общая память обновлена";
+        } else if (name === "message_parent") {
+          if (!messageParentEnabled) {
+            throw Error("message_parent is only available inside a subagent.");
+          }
+          const msg = String(args.message ?? "").trim();
+          if (!msg) throw Error("Message content is required.");
+          const status =
+            typeof args.status === "string" && ["progress", "info", "blocked", "done"].includes(args.status)
+              ? (args.status as SubagentParentMessage["status"])
+              : "info";
+          guard.begin(name, args);
+          attemptStarted = true;
+          options.onMessageParent?.(msg, status);
+          event.actionState = "verified";
+          event.title = "Отправил сообщение родителю";
+          event.detail = msg;
+          output = JSON.stringify({ delivered: true, status });
         } else if (name === "create_automation") {
           if (options.planning || !automationEnabled) {
             throw Error("Automation creation is unavailable in planning mode.");
@@ -1590,7 +2228,7 @@ async function runWithToolsInternal(options: {
             if (assessment.status !== "verified") event.status = "failed";
             if (
               assessment.status === "verified" &&
-              ["write_file", "edit_file"].includes(name) &&
+              ["write_file", "edit_file", "create_directory", "apply_patch"].includes(name) &&
               typeof args.path === "string"
             )
               event.filePath = args.path;

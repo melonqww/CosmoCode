@@ -10,6 +10,7 @@ import type { useModelSetup } from "../../lib/modelSetup";
 import type { useModelSpeeds } from "../../lib/useModelSpeeds";
 import { HardwareBadge } from "../models/HardwareAdvice";
 import { ThinkingControls } from "../models/ThinkingControls";
+import "../models/ModelTuning.css";
 import { getEnabledApiModels } from "../settings/ApiProviderSettings";
 
 type HardwareAssessment = ComponentProps<typeof HardwareBadge>["assessment"];
@@ -208,7 +209,7 @@ export function ModelPicker({
                   <button
                     type="button"
                     key={model.name}
-                    disabled={!modelSetup.connected}
+                    disabled={!modelSetup.connected && !model.name.startsWith("gguf:")}
                     className={"model-option " + (chosen ? "chosen" : "")}
                     onClick={() => onSelectModel(modelDisplayName(model.name), model.name)}
                   >
@@ -238,7 +239,7 @@ export function ModelPicker({
               {!activeModelId.startsWith("api:") && (
                 <ThinkingControls
                   model={activeModelId}
-                  connected={modelSetup.connected}
+                  connected={modelSetup.connected || activeModelId.startsWith("gguf:")}
                   sharedPreferences={thinkingPrefs}
                   onSharedPreferences={setThinkingPrefs}
                 />

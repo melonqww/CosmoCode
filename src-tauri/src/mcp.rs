@@ -661,6 +661,17 @@ pub async fn mcp_uninstall_package(
     reviewed(&id)?;
     let connection_id = format!("catalog-{id}");
     mcp_stop(state.clone(), Some(connection_id.clone()))?;
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(3);
+    loop {
+        let still_stopping = {
+            let active = state.active.lock().map_err(|_| "Ошибка менеджера MCP")?;
+            active.contains_key(&connection_id)
+        };
+        if !still_stopping || tokio::time::Instant::now() >= deadline {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
     {
         let active = state.active.lock().map_err(|_| "Ошибка менеджера MCP")?;
         if !active.is_empty() {
@@ -694,10 +705,9 @@ pub fn mcp_open_blender_addon(app: tauri::AppHandle) -> Result<(), String> {
     if !folder.starts_with(managed) || !folder.join("addon.py").is_file() {
         return Err("Некорректная папка дополнения Blender".into());
     }
-    let folder = folder
+    let folder = crate::fs_util::strip_windows_prefix(&folder)
         .to_string_lossy()
-        .trim_start_matches(r"\\?\")
-        .to_owned();
+        .into_owned();
     app.opener()
         .open_path(folder, None::<&str>)
         .map_err(|e| e.to_string())

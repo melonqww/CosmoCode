@@ -424,7 +424,10 @@ fn safe_entry_path(root: &Path, relative_path: &str, must_exist: bool) -> Result
     if trimmed.is_empty() || trimmed.contains("..") {
         return Err("Некорректный путь".into());
     }
-    let candidate = root.join(&trimmed);
+    let mut candidate = root.to_path_buf();
+    for part in trimmed.split('/').filter(|part| !part.is_empty()) {
+        candidate.push(part);
+    }
     if must_exist {
         let canonical = candidate
             .canonicalize()
@@ -528,28 +531,48 @@ pub fn obsidian_move_entry(
 ) -> Result<String, String> {
     let canonical = canonical_root(&root)?;
     let src = safe_entry_path(&canonical, &from_path, true)?;
-    let target_rel = if src.is_file() && !to_path.trim().to_lowercase().ends_with(".md") {
+    let src_is_md = src.is_file()
+        && src
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("md"));
+    let target_rel = if src_is_md && !to_path.trim().to_lowercase().ends_with(".md") {
         format!("{}.md", to_path.trim())
     } else {
         to_path.trim().to_owned()
     };
     let dst = safe_entry_path(&canonical, &target_rel, false)?;
-    if src == dst {
-        let rel = dst
-            .strip_prefix(&canonical)
-            .unwrap_or(&dst)
-            .to_string_lossy()
-            .replace('\\', "/");
-        return Ok(rel);
+    let src_rel = src
+        .strip_prefix(&canonical)
+        .unwrap_or(&src)
+        .to_string_lossy()
+        .replace('\\', "/");
+    let dst_rel = dst
+        .strip_prefix(&canonical)
+        .unwrap_or(&dst)
+        .to_string_lossy()
+        .replace('\\', "/");
+    if src_rel == dst_rel {
+        return Ok(dst_rel);
     }
-    if src.is_dir() && dst.starts_with(&src) {
+    let moving_into_self = if src.is_dir() {
+        if cfg!(windows) {
+            let src_lower = src_rel.to_lowercase();
+            let dst_lower = dst_rel.to_lowercase();
+            dst_lower.starts_with(&format!("{src_lower}/"))
+        } else {
+            dst.starts_with(&src)
+        }
+    } else {
+        false
+    };
+    if moving_into_self {
         return Err("Нельзя переместить папку внутрь самой себя".into());
     }
     let case_only_rename = cfg!(windows)
-        && src != dst
-        && src
-            .to_string_lossy()
-            .eq_ignore_ascii_case(&dst.to_string_lossy());
+        && src_rel != dst_rel
+        && dst.exists()
+        && dst.canonicalize().ok().as_deref() == Some(src.as_path());
     if !case_only_rename && dst.exists() {
         return Err("Файл или папка с таким именем уже существует".into());
     }
@@ -577,9 +600,10 @@ pub fn obsidian_move_entry(
         fs::rename(&src, &dst)
             .map_err(|e| format!("Не удалось переместить или переименовать элемент: {e}"))?;
     }
-    let rel = dst
+    let final_path = dst.canonicalize().unwrap_or(dst);
+    let rel = final_path
         .strip_prefix(&canonical)
-        .unwrap_or(&dst)
+        .unwrap_or(&final_path)
         .to_string_lossy()
         .replace('\\', "/");
     Ok(rel)
@@ -1063,6 +1087,48 @@ mod write_safety_tests {
         } else {
             println!("Symbolic link check skipped: OS did not allow creating a link");
         }
+        let _ = fs::remove_dir_all(base);
+    }
+    #[test]
+    fn case_only_rename_works_in_subfolders_and_for_unicode() {
+        let base = std::env::temp_dir().join(format!(
+            "cosmocode-obsidian-rename-{}",
+            std::time::SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(base.join("sub")).unwrap();
+        fs::write(base.join("sub").join("Note.md"), "ascii").unwrap();
+        fs::write(base.join("sub").join("Заметка.md"), "cyrillic").unwrap();
+        let root = base.to_string_lossy().to_string();
+        assert_eq!(
+            obsidian_move_entry(root.clone(), "sub/Note.md".into(), "sub/note.md".into()).unwrap(),
+            "sub/note.md"
+        );
+        assert_eq!(
+            obsidian_move_entry(
+                root.clone(),
+                "sub/Заметка.md".into(),
+                "sub/заметка.md".into()
+            )
+            .unwrap(),
+            "sub/заметка.md"
+        );
+        assert!(obsidian_move_entry(root.clone(), "sub/note.md".into(), "sub/заметка.md".into()).is_err());
+        fs::create_dir_all(base.join("attachments")).unwrap();
+        fs::write(base.join("attachments").join("photo.png"), [1, 2, 3]).unwrap();
+        assert_eq!(
+            obsidian_move_entry(
+                root.clone(),
+                "attachments/photo.png".into(),
+                "attachments/photo2.png".into()
+            )
+            .unwrap(),
+            "attachments/photo2.png"
+        );
+        fs::create_dir_all(base.join("Folder")).unwrap();
+        assert!(obsidian_move_entry(root, "Folder".into(), "folder/sub".into()).is_err());
         let _ = fs::remove_dir_all(base);
     }
 }

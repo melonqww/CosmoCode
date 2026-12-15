@@ -151,7 +151,7 @@ export function HfModelCard({
         </div>
       </div>
       <p className="catalog-model-description">
-        {entry.localTag ? t("Установлена в вашей Ollama.") : model.id.split("/")[0]}
+        {entry.localTag ? t("Установлена локально.") : model.id.split("/")[0]}
       </p>
       <div className="catalog-model-tags">
         {displayBillions > 0 && (
@@ -184,7 +184,7 @@ export function HfModelCard({
         )}
         <span>{t(model.family)}</span>
         {(entry.localTag || model.format || model.variants.length > 0) && (
-          <span>{entry.localTag ? "Ollama" : model.format || "GGUF"}</span>
+          <span>{entry.localTag ? "GGUF" : model.format || "GGUF"}</span>
         )}
         {model.gated && <span>{t("Требуется доступ")}</span>}
         {(!modelCompatible || variantIncompatible) && (
@@ -194,7 +194,7 @@ export function HfModelCard({
               model.gated
                 ? "Для этой модели требуется доступ в аккаунте Hugging Face."
                 : variantIncompatible
-                  ? "Этот вариант квантования несовместим с загрузкой через Ollama."
+                  ? "Этот вариант квантования несовместим с автоматической загрузкой."
                   : "Запуск этой модели пока не поддерживается текущим движком.",
             )}
           >
@@ -353,7 +353,7 @@ export function HfModelCard({
                 model.gated
                   ? "Эта модель требует доступа в аккаунте Hugging Face."
                   : !variant?.complete
-                    ? "Этот вариант GGUF недоступен для загрузки через Ollama."
+                    ? "Этот вариант GGUF недоступен для автоматической загрузки."
                     : "Скачать модель",
               )}
               disabled={

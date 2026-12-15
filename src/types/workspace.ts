@@ -63,9 +63,40 @@ export type Message = {
   activity?: AgentEvent[];
 };
 
+export type SubagentStatus = "queued" | "running" | "completed" | "failed" | "stopped";
+
+export type SubagentParentMessage = {
+  id: string;
+  text: string;
+  status?: "progress" | "info" | "blocked" | "done";
+  sentAt: number;
+};
+
+export type SubagentMeta = {
+  id: string;
+  name: string;
+  task: string;
+  model: string;
+  modelDisplayName: string;
+  effort?: string;
+  contextLimit: number;
+  parentChatId: string;
+  parentMessageId?: string;
+  parentRequestId?: string;
+  status: SubagentStatus;
+  summary?: string;
+  error?: string;
+  messagesToParent?: SubagentParentMessage[];
+  artifacts?: import("../lib/chatLifecycle").DocumentArtifact[];
+  createdAt: number;
+  finishedAt?: number;
+};
+
 export type Chat = {
   forkRootId?: string;
   forkedFrom?: ForkMetadata;
+  parentChatId?: string;
+  subagent?: SubagentMeta;
   model?: string;
   localModel?: string;
   tokenUsage?: TokenUsage[];

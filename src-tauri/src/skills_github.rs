@@ -11,6 +11,11 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tauri::State;
+#[path = "skill_collection.rs"]
+mod collection;
+use collection::valid_resource;
+pub(crate) use collection::visible_resources;
+pub use collection::Collection;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParsedGithubUrl {
@@ -52,6 +57,8 @@ pub struct GithubInspectResult {
     pub license: String,
     pub stars: u64,
     pub skills: Vec<GithubSkillCandidate>,
+    pub limited: bool,
+    pub scope: String,
 }
 
 #[derive(Clone, Deserialize)]
@@ -66,8 +73,10 @@ pub struct GithubImportRequest {
     pub revision: String,
     pub folder: String,
     pub files: Vec<GithubSkillFileCandidate>,
-    #[serde(default)]
+    #[serde(skip)]
     pub overwrite: bool,
+    #[serde(default)]
+    pub collection: Option<Collection>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -85,6 +94,16 @@ fn is_valid_gh_segment(s: &str) -> bool {
         && s != ".."
         && s.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.')
+}
+
+pub(super) fn is_valid_gh_branch(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 200
+        && !s.starts_with('/')
+        && !s.ends_with('/')
+        && !s.contains("//")
+        && !s.contains("..")
+        && s.split('/').all(is_valid_gh_segment)
 }
 
 pub fn parse_github_skill_url(raw: &str) -> Result<ParsedGithubUrl, String> {
@@ -202,7 +221,10 @@ fn parse_frontmatter(content: &str) -> (Option<String>, Option<String>) {
     let mut name = None;
     let mut desc = None;
     let trimmed = content.trim_start_matches('\u{feff}');
-    if let Some(rest) = trimmed.strip_prefix("---\n").or_else(|| trimmed.strip_prefix("---\r\n")) {
+    if let Some(rest) = trimmed
+        .strip_prefix("---\n")
+        .or_else(|| trimmed.strip_prefix("---\r\n"))
+    {
         if let Some(end) = rest.find("\n---").or_else(|| rest.find("\r\n---")) {
             let block = &rest[..end];
             for line in block.lines() {
@@ -314,6 +336,13 @@ fn raw_client() -> Result<reqwest::Client, String> {
 #[tauri::command]
 pub async fn skills_inspect_github(url: String) -> Result<GithubInspectResult, String> {
     let parsed = parse_github_skill_url(&url)?;
+    inspect_github_parsed(parsed, None).await
+}
+
+async fn inspect_github_parsed(
+    parsed: ParsedGithubUrl,
+    required_folders: Option<&[String]>,
+) -> Result<GithubInspectResult, String> {
     let repo_slug = format!("{}/{}", parsed.owner, parsed.repo);
     let client = github_client()?;
     let raw = raw_client()?;
@@ -331,7 +360,10 @@ pub async fn skills_inspect_github(url: String) -> Result<GithubInspectResult, S
         return Err("GitHub временно ограничил число запросов. Попробуйте позже".into());
     }
     if !repo_resp.status().is_success() {
-        return Err(format!("GitHub вернул HTTP {}", repo_resp.status().as_u16()));
+        return Err(format!(
+            "GitHub вернул HTTP {}",
+            repo_resp.status().as_u16()
+        ));
     }
     let repo_json: serde_json::Value = repo_resp.json().await.map_err(|e| e.to_string())?;
     let branch = parsed.branch.clone().unwrap_or_else(|| {
@@ -383,6 +415,9 @@ pub async fn skills_inspect_github(url: String) -> Result<GithubInspectResult, S
         ));
     }
     let tree_json: serde_json::Value = tree_resp.json().await.map_err(|e| e.to_string())?;
+    if tree_json["truncated"] == true {
+        return Err("GitHub returned an incomplete repository tree.".into());
+    }
     let tree_items = tree_json["tree"]
         .as_array()
         .ok_or("Некорректный ответ дерева GitHub")?;
@@ -416,12 +451,25 @@ pub async fn skills_inspect_github(url: String) -> Result<GithubInspectResult, S
     if skill_folders.is_empty() {
         return Err("В указанном репозитории или папке не найден файл SKILL.md".into());
     }
-    skill_folders.truncate(40);
+    let boundaries: HashSet<_> = skill_folders.iter().cloned().collect();
+    let limited = if let Some(required) = required_folders {
+        let required_set: HashSet<&str> = required.iter().map(String::as_str).collect();
+        skill_folders.retain(|folder| required_set.contains(folder.as_str()));
+        false
+    } else {
+        let was_limited = skill_folders.len() > 40;
+        skill_folders.truncate(40);
+        was_limited
+    };
 
     let root_license = tree_items.iter().find_map(|item| {
         if item["type"].as_str() == Some("blob") && item["mode"].as_str() != Some("120000") {
             let p = item["path"].as_str()?;
-            if !p.contains('/') && (p.eq_ignore_ascii_case("LICENSE") || p.eq_ignore_ascii_case("LICENSE.txt") || p.eq_ignore_ascii_case("LICENSE.md")) {
+            if !p.contains('/')
+                && (p.eq_ignore_ascii_case("LICENSE")
+                    || p.eq_ignore_ascii_case("LICENSE.txt")
+                    || p.eq_ignore_ascii_case("LICENSE.md"))
+            {
                 return Some((p.to_string(), item["size"].as_u64().unwrap_or(0)));
             }
         }
@@ -431,38 +479,43 @@ pub async fn skills_inspect_github(url: String) -> Result<GithubInspectResult, S
     let mut skills = Vec::new();
     for folder in skill_folders {
         let is_root = folder == ".";
-        let folder_prefix = format!("{folder}/");
+
         let mut files = Vec::new();
         let mut total_bytes = 0u64;
         let mut skipped_unsafe = 0usize;
 
-        for item in tree_items {
+        let mut skipped_limits = 0;
+        let entry = if is_root {
+            "SKILL.md".to_owned()
+        } else {
+            format!("{folder}/SKILL.md")
+        };
+        // Reserve space for the entry point even when it sorts after many resources.
+        for item in tree_items
+            .iter()
+            .filter(|v| v["path"] == entry)
+            .chain(tree_items.iter().filter(|v| v["path"] != entry))
+        {
             if item["type"].as_str() != Some("blob") {
                 continue;
             }
             let Some(src) = item["path"].as_str() else {
                 continue;
             };
-            let rel = if is_root {
-                if src.contains('/') {
-                    continue;
-                }
-                src.to_string()
-            } else {
-                let Some(stripped) = src.strip_prefix(&folder_prefix) else {
-                    continue;
-                };
-                stripped.to_string()
+            let Some(rel) = collection::member_path(&folder, src, &boundaries) else {
+                continue;
             };
+            let rel = rel.to_owned();
             if item["mode"].as_str() == Some("120000")
-                || !is_safe_skill_file(&rel)
-                || relative_path(&rel).is_err()
+                || !valid_resource(&rel)
+                || !collection::valid_resource_with_limit(src, 320)
             {
                 skipped_unsafe += 1;
                 continue;
             }
             let size = item["size"].as_u64().unwrap_or(0);
             if size > 512 * 1024 || total_bytes + size > 2 * 1024 * 1024 || files.len() >= 32 {
+                skipped_limits += 1;
                 continue;
             }
             total_bytes += size;
@@ -495,13 +548,17 @@ pub async fn skills_inspect_github(url: String) -> Result<GithubInspectResult, S
         let md_resp = raw
             .get(format!(
                 "https://raw.githubusercontent.com/{repo_slug}/{revision}/{}",
-                skill_md.source
+                encode_query_component(&skill_md.source)
             ))
             .send()
             .await
             .map_err(|e| format!("Не удалось загрузить SKILL.md: {e}"))?;
         if !md_resp.status().is_success() {
-            continue;
+            return Err(format!(
+                "GitHub HTTP {} ({})",
+                md_resp.status().as_u16(),
+                skill_md.source
+            ));
         }
         let md_bytes = md_resp.bytes().await.map_err(|e| e.to_string())?;
         if md_bytes.len() > 256 * 1024 {
@@ -514,13 +571,16 @@ pub async fn skills_inspect_github(url: String) -> Result<GithubInspectResult, S
         let raw_slug = if is_root {
             parsed.repo.clone()
         } else {
-            folder.rsplit('/').next().unwrap_or(&parsed.repo).to_string()
+            folder
+                .rsplit('/')
+                .next()
+                .unwrap_or(&parsed.repo)
+                .to_string()
         };
         let suggested_id = normalize_skill_id(fm_name.as_deref().unwrap_or(&raw_slug));
         let display_name = fm_name.unwrap_or_else(|| raw_slug.clone());
-        let description = fm_desc.unwrap_or_else(|| {
-            format!("Импортирован из GitHub ({repo_slug})")
-        });
+        let description =
+            fm_desc.unwrap_or_else(|| format!("Импортирован из GitHub ({repo_slug})"));
         let (mut risk_level, mut warnings) = scan_skill_security(md_text);
         if license == "Unspecified" {
             warnings.push("В репозитории не указана открытая лицензия".into());
@@ -531,6 +591,11 @@ pub async fn skills_inspect_github(url: String) -> Result<GithubInspectResult, S
         if skipped_unsafe > 0 {
             warnings.push(format!(
                 "Пропущено файлов неподдерживаемого/исполняемого формата: {skipped_unsafe}"
+            ));
+        }
+        if skipped_limits > 0 {
+            warnings.push(format!(
+                "File or size limit reached. Skipped {skipped_limits} files."
             ));
         }
         let preview: String = md_text.chars().take(1400).collect();
@@ -552,6 +617,8 @@ pub async fn skills_inspect_github(url: String) -> Result<GithubInspectResult, S
     }
 
     Ok(GithubInspectResult {
+        limited,
+        scope: parsed.subpath.unwrap_or_else(|| ".".into()),
         repository: repo_slug,
         author: parsed.owner,
         branch,
@@ -570,6 +637,9 @@ pub async fn skills_import_github(
 ) -> Result<Skill, String> {
     let (_operation, _) = begin(&state, &input.id)?;
     let root_dir = root(&app)?;
+    if matches!(input.id.as_str(), "goal" | "automation") {
+        return Err("Эта команда уже занята другим скиллом".into());
+    }
     let destination = package_path(&root_dir, &input.id)?;
 
     if !input.overwrite {
@@ -590,13 +660,57 @@ pub async fn skills_import_github(
         }
     }
 
+    let client = raw_client()?;
+    install_github(&root_dir, input, |url| {
+        let client = client.clone();
+        async move {
+            let mut response = client
+                .get(url)
+                .send()
+                .await
+                .map_err(|err| err.to_string())?;
+            if !response.status().is_success() {
+                return Err(format!("GitHub HTTP {}", response.status().as_u16()));
+            }
+            let mut bytes = Vec::new();
+            while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
+                if bytes.len() + chunk.len() > 512 * 1024 {
+                    return Err("Resource exceeds 512 KiB".into());
+                }
+                bytes.extend_from_slice(&chunk);
+            }
+            Ok(bytes)
+        }
+    })
+    .await
+}
+
+async fn install_github<F: std::future::Future<Output = Result<Vec<u8>, String>>>(
+    root_dir: &Path,
+    input: GithubImportRequest,
+    fetch: impl Fn(String) -> F,
+) -> Result<Skill, String> {
+    let destination = package_path(root_dir, &input.id)?;
+    if !input.overwrite && destination.exists() {
+        return Err("Эта команда уже занята другим скиллом".into());
+    }
+    let index = input
+        .collection
+        .as_ref()
+        .map(|c| c.index(&input.id, &input.files))
+        .transpose()?;
+    let (max_files, max_bytes) = if index.is_some() {
+        (256, 16 * 1024 * 1024)
+    } else {
+        (33, 2 * 1024 * 1024)
+    };
     if input.name.trim().is_empty()
         || input.name.len() > 240
         || input.revision.len() != 40
         || !input.revision.bytes().all(|b| b.is_ascii_hexdigit())
         || input.files.is_empty()
-        || input.files.len() > 33
-        || !input.files.iter().any(|f| f.path == "SKILL.md")
+        || input.files.len() > max_files
+        || (index.is_none() && !input.files.iter().any(|f| f.path == "SKILL.md"))
     {
         return Err("Некорректные параметры импорта скилла".into());
     }
@@ -608,7 +722,6 @@ pub async fn skills_import_github(
         return Err("Некорректный репозиторий GitHub".into());
     }
 
-    let client = raw_client()?;
     let nonce = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|e| e.to_string())?
@@ -620,31 +733,43 @@ pub async fn skills_import_github(
         let mut seen = HashSet::new();
         let mut total = 0u64;
         let mut downloaded_files = Vec::new();
+        if let Some(index) = index {
+            fs::write(stage.join("SKILL.md"), &index).map_err(|e| e.to_string())?;
+            downloaded_files.push(SkillFile {
+                path: "SKILL.md".into(),
+                source: String::new(),
+                bytes: index.len() as u64,
+                sha256: format!("{:x}", Sha256::digest(index.as_bytes())),
+            });
+        }
         for f in &input.files {
             relative_path(&f.path)?;
             relative_path(&f.source)?;
-            if !is_safe_skill_file(&f.path) || !seen.insert(f.path.to_ascii_lowercase()) {
+            let path_limit = if input.collection.is_some() { 300 } else { 240 };
+            if !collection::valid_resource_with_limit(&f.path, path_limit)
+                || !collection::valid_resource_with_limit(&f.source, 320)
+                || !seen.insert(f.path.to_ascii_lowercase())
+            {
                 return Err(format!("Недопустимый файл скилла: {}", f.path));
             }
             let url = format!(
                 "https://raw.githubusercontent.com/{}/{}/{}",
-                input.repository, input.revision, f.source
+                input.repository,
+                input.revision,
+                encode_query_component(&f.source)
             );
-            let resp = client
-                .get(url)
-                .send()
-                .await
-                .map_err(|e| format!("Не удалось скачать {}: {e}", f.path))?;
-            if !resp.status().is_success() {
-                return Err(format!(
-                    "GitHub вернул HTTP {} при загрузке {}",
-                    resp.status().as_u16(),
-                    f.path
-                ));
+            if f.bytes > 512 * 1024 || total + f.bytes > max_bytes {
+                return Err("Skill package exceeds its size limit".into());
             }
-            let bytes = resp.bytes().await.map_err(|e| e.to_string())?;
-            if bytes.len() > 512 * 1024 || total + bytes.len() as u64 > 2 * 1024 * 1024 {
-                return Err("Превышен допустимый размер пакета скилла (2 МБ)".into());
+            let bytes = if let Some(previous) =
+                downloaded_files.iter().find(|file| file.source == f.source)
+            {
+                fs::read(stage.join(&previous.path)).map_err(|e| e.to_string())?
+            } else {
+                fetch(url).await?
+            };
+            if bytes.len() as u64 != f.bytes {
+                return Err(format!("Resource size changed: {}", f.path));
             }
             std::str::from_utf8(&bytes)
                 .map_err(|_| format!("Файл {} должен быть текстом UTF-8", f.path))?;
@@ -664,7 +789,14 @@ pub async fn skills_import_github(
 
         let license_source = downloaded_files
             .iter()
-            .find(|f| f.path.to_ascii_lowercase().starts_with("license"))
+            .find(|f| {
+                f.path
+                    .rsplit('/')
+                    .next()
+                    .unwrap_or("")
+                    .to_ascii_lowercase()
+                    .starts_with("license")
+            })
             .map(|f| f.source.clone())
             .unwrap_or_default();
 
@@ -680,7 +812,20 @@ pub async fn skills_import_github(
             revision: input.revision.clone(),
             folder: input.folder.clone(),
             license_source,
-            keywords: format!("{} {} {}", input.id, input.name, input.repository),
+            collection: input.collection.clone(),
+            keywords: format!(
+                "{} {} {} {}",
+                input.id,
+                input.name,
+                input.repository,
+                input
+                    .collection
+                    .iter()
+                    .flat_map(|c| &c.members)
+                    .map(|m| format!("{} {} {}", m.id, m.name, m.description))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            ),
             files: downloaded_files,
             origin: "user".into(),
             retired_reason: None,
@@ -698,11 +843,14 @@ pub async fn skills_import_github(
             serde_json::to_vec(&installed).map_err(|e| e.to_string())?,
         )
         .map_err(|e| e.to_string())?;
-        fs::write(
-            stage.join("personal.json"),
-            serde_json::to_vec(&skill).map_err(|e| e.to_string())?,
-        )
-        .map_err(|e| e.to_string())?;
+        let manifest = serde_json::to_vec(&skill).map_err(|e| e.to_string())?;
+        if manifest.len() > 128 * 1024 {
+            return Err("Skill manifest exceeds 128 KiB".into());
+        }
+        fs::write(stage.join("personal.json"), manifest).map_err(|e| e.to_string())?;
+        for file in &skill.files {
+            super::resource(&stage, file)?;
+        }
 
         let previous = root_dir.join(format!(".previous-{}-{nonce}", skill.id));
         if destination.exists() {
@@ -714,10 +862,16 @@ pub async fn skills_import_github(
             }
             return Err(err.to_string());
         }
+        if let Err(err) = receipt(root_dir, &skill) {
+            fs::rename(&destination, &stage).map_err(|e| e.to_string())?;
+            if previous.exists() {
+                fs::rename(&previous, &destination).map_err(|e| e.to_string())?;
+            }
+            return Err(err);
+        }
         if previous.exists() {
             let _ = fs::remove_dir_all(&previous);
         }
-        receipt(&root_dir, &skill)?;
         Ok(skill)
     }
     .await;
@@ -766,15 +920,19 @@ pub async fn skills_check_github_updates(
     let client = github_client()?;
     let mut updates = Vec::new();
     for skill in gh_skills {
-        let path_query = if skill.folder == "." || skill.folder.is_empty() {
-            "SKILL.md".to_string()
+        let filter = if let Some(c) = &skill.collection {
+            format!("sha={}", encode_query_component(&c.branch))
         } else {
-            skill.folder.clone()
+            let folder = if skill.folder == "." || skill.folder.is_empty() {
+                "SKILL.md"
+            } else {
+                &skill.folder
+            };
+            format!("path={}", encode_query_component(folder))
         };
         let url = format!(
-            "https://api.github.com/repos/{}/commits?path={}&per_page=1",
-            skill.repository,
-            encode_query_component(&path_query)
+            "https://api.github.com/repos/{}/commits?{filter}&per_page=1",
+            skill.repository
         );
         let Ok(resp) = client
             .get(url)
@@ -824,33 +982,69 @@ pub async fn skills_update_github(
     if existing.repository.is_empty() {
         return Err("Этот скилл не связан с репозиторием GitHub".into());
     }
-    let url = if existing.folder == "." || existing.folder.is_empty() {
-        format!("https://github.com/{}", existing.repository)
-    } else {
-        format!(
-            "https://github.com/{}/tree/HEAD/{}",
-            existing.repository, existing.folder
-        )
+    let (owner, repo) = existing
+        .repository
+        .split_once('/')
+        .filter(|(o, r)| is_valid_gh_segment(o) && is_valid_gh_segment(r))
+        .ok_or("Некорректное имя владельца или репозитория GitHub")?;
+    let branch = match &existing.collection {
+        Some(c) => {
+            if !is_valid_gh_branch(&c.branch) {
+                return Err("Некорректное имя ветки GitHub".into());
+            }
+            Some(c.branch.clone())
+        }
+        None => None,
     };
-    let inspected = skills_inspect_github(url).await?;
-    let candidate = inspected
-        .skills
-        .into_iter()
-        .find(|c| c.folder == existing.folder)
-        .ok_or("Папка скилла больше не найдена в репозитории")?;
+    let subpath = if existing.folder == "." || existing.folder.is_empty() {
+        None
+    } else {
+        Some(existing.folder.clone())
+    };
+    let required_folders: Vec<String> = if let Some(c) = &existing.collection {
+        c.members.iter().map(|m| m.folder.clone()).collect()
+    } else {
+        vec![if existing.folder.is_empty() {
+            ".".into()
+        } else {
+            existing.folder.clone()
+        }]
+    };
+    let inspected = inspect_github_parsed(
+        ParsedGithubUrl {
+            owner: owner.to_owned(),
+            repo: repo.to_owned(),
+            branch,
+            subpath,
+        },
+        Some(&required_folders),
+    )
+    .await?;
+    let mut collection = existing.collection.clone();
+    let (description, files) = if let Some(c) = &mut collection {
+        (existing.description.clone(), c.refresh(&inspected.skills)?)
+    } else {
+        let candidate = inspected
+            .skills
+            .into_iter()
+            .find(|s| s.folder == existing.folder)
+            .ok_or("Папка скилла больше не найдена в репозитории")?;
+        (candidate.description, candidate.files)
+    };
     let updated = skills_import_github(
         app.clone(),
         state,
         GithubImportRequest {
             id: existing.id.clone(),
             name: existing.name.clone(),
-            description: candidate.description,
+            description,
             author: inspected.author,
             license: inspected.license,
             repository: inspected.repository,
             revision: inspected.revision,
-            folder: candidate.folder,
-            files: candidate.files,
+            folder: existing.folder,
+            files,
+            collection,
             overwrite: true,
         },
     )
@@ -905,7 +1099,10 @@ pub async fn mcp_inspect_github(url: String) -> Result<GithubMcpInspectResult, S
         return Err("GitHub временно ограничил число запросов. Попробуйте позже".into());
     }
     if !repo_resp.status().is_success() {
-        return Err(format!("GitHub вернул HTTP {}", repo_resp.status().as_u16()));
+        return Err(format!(
+            "GitHub вернул HTTP {}",
+            repo_resp.status().as_u16()
+        ));
     }
     let repo_json: serde_json::Value = repo_resp.json().await.map_err(|e| e.to_string())?;
     let branch = parsed.branch.clone().unwrap_or_else(|| {
@@ -1016,12 +1213,7 @@ pub async fn mcp_inspect_github(url: String) -> Result<GithubMcpInspectResult, S
         Some(t) => Some(t),
         None => fetch_text("readme.md").await,
     };
-    let preview: String = readme
-        .as_deref()
-        .unwrap_or("")
-        .chars()
-        .take(1400)
-        .collect();
+    let preview: String = readme.as_deref().unwrap_or("").chars().take(1400).collect();
     if let Some(ref rd) = readme {
         for line in rd.lines().take(15) {
             if let Some(h) = line.trim().strip_prefix("# ") {
@@ -1121,7 +1313,10 @@ mod github_import_tests {
 
     #[test]
     fn normalizes_slugs_and_scans_security() {
-        assert_eq!(normalize_skill_id("Rust Port Reviewer!"), "rust-port-reviewer");
+        assert_eq!(
+            normalize_skill_id("Rust Port Reviewer!"),
+            "rust-port-reviewer"
+        );
         assert_eq!(normalize_skill_id("123-test"), "skill-123-test");
 
         let (clean_risk, clean_warn) = scan_skill_security("# Clean Skill\nWrite clear Rust code.");

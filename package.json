@@ -22,6 +22,7 @@
     "test:sidebar": "node tools/checks/check-sidebar-activity.mjs",
     "test:agent-real": "node tools/checks/check-agent-real.mjs",
     "test:skills": "node tools/checks/check-skills.mjs",
+    "test:subagents": "node tools/checks/check-subagents.mjs",
     "test:chemistry": "node tools/checks/check-chemistry.mjs",
     "test:storage": "node tools/checks/check-workspace-storage.mjs",
     "test:mcp:install": "node tools/checks/check-mcp-packages.mjs",

@@ -28,7 +28,7 @@
 
 ---
 
-CosmoCode is an open-source Windows desktop workspace for everyday thinking, research, writing, documents, notes, and software work. Run local models through Ollama or connect your own cloud API keys — all in one quiet interface that keeps your projects, files, and Obsidian vault close at hand.
+CosmoCode is an open-source Windows desktop workspace for everyday thinking, research, writing, documents, notes, and software work. Run local models through Ollama or llama.cpp, or connect your own cloud API keys — all in one quiet interface that keeps your projects, files, and Obsidian vault close at hand.
 
 https://github.com/user-attachments/assets/3afd367c-2689-47bc-bca4-0f52862e1fdf
 
@@ -140,7 +140,7 @@ See [CHANGELOG.md](CHANGELOG.md) for version history and [document support](docs
 | Area | Current support |
 | --- | --- |
 | **Operating system** | Windows x64 (Tauri 2 + WebView2) |
-| **Local inference** | Ollama (models and weights are downloaded separately; compatibility depends on your installed Ollama version and hardware) |
+| **Local inference** | Ollama or compatible library GGUFs with a [verified llama.cpp runtime](src-tauri/resources/llama/README.md). Weights and optional runtime binaries are separate downloads. |
 | **Cloud APIs** | OpenRouter, Google Gemini, OpenAI, DeepSeek, xAI Grok, and custom OpenAI-compatible endpoints (billed directly by your provider) |
 | **Voice input** | Local Whisper CPU runtime or supported cloud speech APIs |
 

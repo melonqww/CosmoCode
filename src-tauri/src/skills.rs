@@ -44,6 +44,8 @@ pub struct Skill {
     pub origin: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retired_reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collection: Option<skills_github::Collection>,
 }
 fn github_origin() -> String {
     "github".into()
@@ -713,7 +715,7 @@ pub fn skills_read(
         .find(|file| file.path == path)
         .ok_or("Ресурс отсутствует в установленном скилле")?;
     Ok(
-        serde_json::json!({"id":id,"path":path,"content":resource(&package_path(&root,&id)?,file)?,"resources":skill.files.iter().map(|file| &file.path).collect::<Vec<_>>(),"source":if skill.origin=="user" {format!("personal:{}",skill.id)}else{format!("https://github.com/{}/tree/{}/{}",skill.repository,skill.revision,skill.folder)}}),
+        serde_json::json!({"id":id,"path":path,"content":resource(&package_path(&root,&id)?,file)?,"resources":skills_github::visible_resources(&skill, &path),"source":if skill.origin=="user" {format!("personal:{}",skill.id)}else{format!("https://github.com/{}/tree/{}/{}",skill.repository,skill.revision,skill.folder)}}),
     )
 }
 
@@ -1000,9 +1002,10 @@ fn custom_catalog(root: &Path) -> Result<Vec<Skill>, String> {
         else {
             continue;
         };
+        let file_limit = if skill.collection.is_some() { 257 } else { 33 };
         if skill.id == id
             && skill.origin == "user"
-            && skill.files.len() <= 33
+            && skill.files.len() <= file_limit
             && skill
                 .files
                 .iter()
@@ -1120,6 +1123,7 @@ fn create_personal(root: &Path, input: PersonalSkill) -> Result<Skill, String> {
         files,
         origin: "user".into(),
         retired_reason: None,
+        collection: None,
     };
     let stage = root.join(format!(
         ".create-{}-{}",

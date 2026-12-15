@@ -1,133 +1,45 @@
 use serde::Serialize;
-use serde_json::{json, Value};
-use std::path::PathBuf;
+use serde_json::Value;
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
-    time::Duration,
 };
 use tauri::{Manager, State};
 use tokio::sync::Notify;
 
-fn ollama_executable() -> Option<(PathBuf, bool)> {
-    let mut folders = Vec::new();
-    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
-        folders.push(PathBuf::from(local).join("Programs/Ollama"));
-    }
-    if let Some(user) = std::env::var_os("USERPROFILE") {
-        folders.push(PathBuf::from(user).join("AppData/Local/Programs/Ollama"));
-    }
-    if let Some(programs) = std::env::var_os("ProgramFiles") {
-        folders.push(PathBuf::from(programs).join("Ollama"));
-    }
-    for folder in &folders {
-        let app = folder.join("ollama app.exe");
-        if app.is_file() {
-            return Some((app, false));
-        }
-    }
-    if let Some(paths) = std::env::var_os("PATH") {
-        folders.extend(
-            std::env::split_paths(&paths).filter(|folder| {
-                folder.is_absolute() && !folder.to_string_lossy().starts_with(r"\\")
-            }),
-        );
-    }
-    folders
-        .into_iter()
-        .map(|folder| folder.join("ollama.exe"))
-        .find(|file| file.is_file())
-        .map(|file| (file, true))
-}
-
-async fn ollama_connected() -> bool {
-    ollama_connected_at("http://127.0.0.1:11434/api/version").await
-}
-
-async fn ollama_connected_at(url: &str) -> bool {
-    let Ok(client) = reqwest::Client::builder()
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .connect_timeout(Duration::from_millis(350))
-        .timeout(Duration::from_millis(900))
-        .build()
-    else {
-        return false;
-    };
-    let Ok(response) = client.get(url).send().await else {
-        return false;
-    };
-    if !response.status().is_success() {
-        return false;
-    }
-    response
-        .json::<Value>()
-        .await
-        .ok()
-        .and_then(|data| data["version"].as_str().map(|version| !version.is_empty()))
-        .unwrap_or(false)
+#[tauri::command]
+pub async fn local_runtime_status(app: tauri::AppHandle) -> Value {
+    crate::llama_engine::status(&app).await
 }
 
 #[tauri::command]
-pub async fn local_runtime_status() -> Value {
-    let connected = ollama_connected().await;
-    json!({"connected":connected,"installed":connected || ollama_executable().is_some()})
+pub async fn launch_ollama(app: tauri::AppHandle) -> Result<(), String> {
+    crate::llama_engine::restart(&app).await
 }
 
-#[tauri::command]
-pub async fn launch_ollama() -> Result<(), String> {
-    if ollama_connected().await {
-        return Ok(());
-    }
-    let (file, serve) =
-        ollama_executable().ok_or("Ollama не установлена. Установите её с официального сайта.")?;
-    let mut command = std::process::Command::new(file);
-    if serve {
-        command.arg("serve");
-    }
-    command
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x08000000);
-    }
-    command
-        .spawn()
-        .map_err(|error| format!("Не удалось запустить Ollama: {error}"))?;
-    Ok(())
-}
-
-#[cfg(test)]
-mod runtime_tests {
-    #[tokio::test]
-    async fn runtime_health_checks_version_without_inference() {
-        use std::io::{Read, Write};
-        for (body, expected) in [
-            (r#"{"version":"test-version"}"#, true),
-            (r#"{"ready":true}"#, false),
-        ] {
-            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-            let address = listener.local_addr().unwrap();
-            let server = std::thread::spawn(move || {
-                let (mut stream, _) = listener.accept().unwrap();
-                let mut request = [0; 1024];
-                let count = stream.read(&mut request).unwrap();
-                assert!(String::from_utf8_lossy(&request[..count]).starts_with("GET /api/version "));
-                write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body).unwrap();
-            });
-            assert_eq!(
-                super::ollama_connected_at(&format!("http://{address}/api/version")).await,
-                expected
-            );
-            server.join().unwrap();
-        }
-    }
-}
-
+const RECOMMENDED_REPOS: [(&str, &str, &str); 4] = [
+    ("qwen3.5:4b", "unsloth/Qwen3.5-4B-GGUF", "Q4_K_M"),
+    ("qwen3.5:9b", "unsloth/Qwen3.5-9B-GGUF", "Q4_K_M"),
+    ("qwen3:14b", "Qwen/Qwen3-14B-GGUF", "Q4_K_M"),
+    ("qwen3.5:27b", "unsloth/Qwen3.5-27B-GGUF", "Q4_K_M"),
+];
 const TAGS: [&str; 4] = ["qwen3.5:4b", "qwen3.5:9b", "qwen3:14b", "qwen3.5:27b"];
+
+fn resolve_download_source(model: &str) -> Option<(String, String)> {
+    let lower = model.to_ascii_lowercase();
+    if let Some((_, repo, quant)) = RECOMMENDED_REPOS.iter().find(|(tag, _, _)| *tag == lower) {
+        return Some(((*repo).to_string(), (*quant).to_string()));
+    }
+    let rest = model
+        .strip_prefix("hf.co/")
+        .or_else(|| model.strip_prefix("huggingface.co/"))?;
+    let (repo, quant) = rest.rsplit_once(':').unwrap_or((rest, ""));
+    if crate::hugging_face::valid_repo(repo) {
+        Some((repo.to_string(), quant.to_string()))
+    } else {
+        None
+    }
+}
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Progress {
@@ -170,6 +82,7 @@ mod download_tests {
 
     #[tokio::test]
     async fn parallel_models_keep_separate_cancellation_and_registration() {
+        use std::time::Duration;
         let mut registry = Registry::default();
         let first = Arc::new(Notify::new());
         let second = Arc::new(Notify::new());
@@ -296,86 +209,27 @@ pub async fn start_model_download(
     });
     Ok(())
 }
-fn accept_line(
-    app: &tauri::AppHandle,
-    model: &str,
-    line: &[u8],
-    layers: &mut HashMap<String, (u64, u64)>,
-) -> Result<bool, String> {
-    if line.iter().all(u8::is_ascii_whitespace) {
-        return Ok(false);
-    }
-    let data: Value = serde_json::from_slice(line).map_err(|_| "invalid_response")?;
-    if let Some(error) = data["error"].as_str() {
-        return Err(error.to_owned());
-    }
-    let status = data["status"].as_str().unwrap_or("");
-    if let (Some(digest), Some(total)) = (data["digest"].as_str(), data["total"].as_u64()) {
-        layers.insert(
-            digest.to_owned(),
-            (data["completed"].as_u64().unwrap_or(0).min(total), total),
-        );
-    }
-    let state = app.state::<ModelDownloads>();
-    let mut registry = state.0.lock().map_err(|_| "download_state")?;
-    if let Some(job) = registry.jobs.get_mut(model) {
-        job.stage = if status.contains("verifying") {
-            "verifying"
-        } else if status.contains("writing") || status.contains("removing") {
-            "installing"
-        } else if data["digest"].is_string() {
-            "downloading"
-        } else {
-            "preparing"
-        }
-        .into();
-        job.completed = layers.values().map(|(done, _)| *done).sum();
-        job.total = layers.values().map(|(_, total)| *total).sum();
-    }
-    Ok(status == "success")
-}
 async fn pull(app: &tauri::AppHandle, model: &str, cancel: Arc<Notify>) -> Result<(), String> {
-    let client = reqwest::Client::builder()
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .connect_timeout(Duration::from_secs(5))
-        .read_timeout(Duration::from_secs(120))
-        .build()
-        .map_err(|error| error.to_string())?;
-    let mut response = tokio::select! {
-        _ = cancel.notified() => return Err("cancelled".into()),
-        result = client.post("http://127.0.0.1:11434/api/pull").json(&json!({"model":model,"stream":true})).send() => result.map_err(|_| "connection")?,
-    };
-    if !response.status().is_success() {
-        return Err(format!("HTTP {}", response.status()));
-    }
-    let mut buffer = Vec::new();
-    let mut layers = HashMap::new();
-    let mut success = false;
-    loop {
-        let chunk = tokio::select! {
-            _ = cancel.notified() => return Err("cancelled".into()),
-            result = response.chunk() => result.map_err(|error| error.to_string())?,
-        };
-        let Some(chunk) = chunk else {
-            break;
-        };
-        buffer.extend_from_slice(&chunk);
-        while let Some(end) = buffer.iter().position(|byte| *byte == b'\n') {
-            success |= accept_line(app, model, &buffer[..end], &mut layers)?;
-            buffer.drain(..=end);
-        }
-        if buffer.len() > 1024 * 1024 {
-            return Err("invalid_response".into());
-        }
-    }
-    if !buffer.is_empty() {
-        success |= accept_line(app, model, &buffer, &mut layers)?;
-    }
-    if !success {
-        return Err("incomplete".into());
-    }
-    Ok(())
+    let (repo, quant) = resolve_download_source(model).ok_or_else(|| "unknown_model".to_string())?;
+    let app_for_progress = app.clone();
+    let model_name = model.to_string();
+    crate::model_library::download_gguf_tag(
+        app,
+        model,
+        &repo,
+        &quant,
+        cancel,
+        move |stage, completed, total| {
+            if let Ok(mut registry) = app_for_progress.state::<ModelDownloads>().0.lock() {
+                if let Some(job) = registry.jobs.get_mut(&model_name) {
+                    job.stage = stage.to_string();
+                    job.completed = completed;
+                    job.total = total;
+                }
+            }
+        },
+    )
+    .await
 }
 
 #[tauri::command]
@@ -386,12 +240,14 @@ pub async fn busy_models(
 }
 #[tauri::command]
 pub async fn delete_local_model(
+    app: tauri::AppHandle,
     model: String,
     downloads: State<'_, ModelDownloads>,
     tasks: State<'_, crate::inference::ModelResidencyState>,
 ) -> Result<(), String> {
     let name = model.to_lowercase();
-    if !crate::hugging_face::valid_hf_tag(&model)
+    if !name.starts_with("gguf:")
+        && !crate::hugging_face::valid_hf_tag(&model)
         && !TAGS.iter().any(|tag| {
             name == *tag
                 || (name.starts_with(&format!("{tag}-"))
@@ -416,49 +272,9 @@ pub async fn delete_local_model(
         }
         registry.deleting = true;
     }
-    let result = async {
-        let client = reqwest::Client::builder()
-            .no_proxy()
-            .redirect(reqwest::redirect::Policy::none())
-            .connect_timeout(Duration::from_secs(5))
-            .timeout(Duration::from_secs(30))
-            .build()
-            .map_err(|_| "connection")?;
-        let resident: Value = client
-            .get("http://127.0.0.1:11434/api/ps")
-            .send()
-            .await
-            .map_err(|_| "connection")?
-            .error_for_status()
-            .map_err(|_| "connection")?
-            .json()
-            .await
-            .map_err(|_| "invalid_response")?;
-        let running = resident
-            .get("models")
-            .and_then(Value::as_array)
-            .ok_or("invalid_response")?;
-        if running.iter().any(|item| {
-            ["name", "model"].iter().any(|key| {
-                item[*key]
-                    .as_str()
-                    .is_some_and(|tag| tag.eq_ignore_ascii_case(&model))
-            })
-        }) {
-            return Err("model_busy".to_string());
-        }
-        let response = client
-            .delete("http://127.0.0.1:11434/api/delete")
-            .json(&json!({"model":model}))
-            .send()
-            .await
-            .map_err(|_| "connection")?;
-        if !response.status().is_success() {
-            return Err(format!("HTTP {}", response.status()));
-        }
-        Ok(())
-    }
-    .await;
+    // Release any idle llama-server handle before deleting model files on Windows.
+    app.state::<crate::llama_engine::Engine>().shutdown();
+    let result = crate::model_library::delete_gguf_by_tag(&app, &model);
     {
         let mut registry = downloads.0.lock().map_err(|_| "download_state")?;
         registry.deleting = false;

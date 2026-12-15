@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listLocalModels, type LocalModel } from "./localInference";
 import { modelDisplayName } from "./modelCatalog";
 import { beginTransfer, updateTransfer, finishTransfer } from "./transferActivity";
-const launchPendingMessage = "Ollama ещё запускается. Подключение будет проверено автоматически.";
+const launchPendingMessage = "llama-server ещё запускается. Подключение будет проверено автоматически.";
 export type ModelDownload = {
   model: string;
   state: "running" | "pausing" | "paused" | "cancelling" | "cancelled" | "completed" | "failed";
@@ -12,11 +12,26 @@ export type ModelDownload = {
   total: number;
   error?: string;
 };
+export type RuntimeState = "ready" | "missing" | "outdated" | "invalid";
+export type RuntimeStatusPayload = {
+  connected: boolean;
+  installed: boolean;
+  state?: RuntimeState;
+  version?: string | null;
+  minVersion?: string;
+  path?: string | null;
+  error?: string | null;
+};
 export type ModelSetupState = ReturnType<typeof useModelSetup>;
 export function useModelSetup() {
   const [models, setModels] = useState<LocalModel[]>([]),
     [connected, setConnected] = useState(false),
-    [installed, setInstalled] = useState(false);
+    [installed, setInstalled] = useState(false),
+    [runtimeState, setRuntimeState] = useState<RuntimeState>("missing"),
+    [runtimeVersion, setRuntimeVersion] = useState<string | null>(null),
+    [minVersion, setMinVersion] = useState("b4800"),
+    [runtimePath, setRuntimePath] = useState<string | null>(null),
+    [runtimeError, setRuntimeError] = useState<string | null>(null);
   const [downloads, setDownloads] = useState<ModelDownload[]>([]),
     [busyModels, setBusyModels] = useState<string[]>([]);
   const [deleting, setDeleting] = useState<string | null>(null),
@@ -38,15 +53,24 @@ export function useModelSetup() {
     if (inFlight.current) return inFlight.current;
     const request = (async () => {
       const result = await Promise.allSettled([
-        invoke<{ connected: boolean; installed: boolean }>("local_runtime_status"),
+        invoke<RuntimeStatusPayload>("local_runtime_status"),
         invoke<ModelDownload[]>("model_downloads"),
         invoke<string[]>("busy_models"),
       ]);
       if (!alive.current) return;
-      const runtime =
-        result[0].status === "fulfilled" ? result[0].value : { connected: false, installed: false };
+      const runtime: RuntimeStatusPayload =
+        result[0].status === "fulfilled"
+          ? result[0].value
+          : { connected: false, installed: false, state: "missing" };
       setConnected(runtime.connected);
-      if (result[0].status === "fulfilled") setInstalled(runtime.installed);
+      if (result[0].status === "fulfilled") {
+        setInstalled(runtime.installed);
+        setRuntimeState(runtime.state ?? (runtime.connected ? "ready" : "missing"));
+        setRuntimeVersion(runtime.version ?? null);
+        if (runtime.minVersion) setMinVersion(runtime.minVersion);
+        setRuntimePath(runtime.path ?? null);
+        setRuntimeError(runtime.error ?? null);
+      }
       if (runtime.connected) setError((current) => (current === launchPendingMessage ? "" : current));
       const jobs = result[1].status === "fulfilled" ? result[1].value : [];
       const finished = jobs.some(
@@ -61,8 +85,7 @@ export function useModelSetup() {
         setBusyModels((current) => (JSON.stringify(current) === JSON.stringify(busy) ? current : busy));
       }
       if (
-        runtime.connected &&
-        (forceInventory || !wasConnected.current || finished || Date.now() - lastInventory.current >= 30000)
+        forceInventory || runtime.connected !== wasConnected.current || finished || Date.now() - lastInventory.current >= 30000
       ) {
         try {
           const fresh = await listLocalModels();
@@ -133,6 +156,8 @@ export function useModelSetup() {
     };
     void poll();
     document.addEventListener("visibilitychange", visible);
+    const libraryChanged = () => void refresh(false);
+    window.addEventListener("cosmocode-library-changed", libraryChanged);
     window.addEventListener("focus", visible);
     return () => {
       stopped = true;
@@ -140,9 +165,10 @@ export function useModelSetup() {
       alive.current = false;
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", visible);
+      window.removeEventListener("cosmocode-library-changed", libraryChanged);
       window.removeEventListener("focus", visible);
     };
-  }, [fetchOnce]);
+  }, [fetchOnce, refresh]);
   async function launch() {
     if (launching) return;
     setLaunching(true);
@@ -226,6 +252,11 @@ export function useModelSetup() {
     models,
     connected,
     installed,
+    runtimeState,
+    runtimeVersion,
+    minVersion,
+    runtimePath,
+    runtimeError,
     downloads,
     busyModels,
     deleting,

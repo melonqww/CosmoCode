@@ -15,7 +15,9 @@ import { UserQuestionSession, type UserQuestion } from "./lib/userQuestions";
 import { useCatalogNotices } from "./lib/catalogNotices";
 import { defaultCompletionSound, playCompletionSound } from "./lib/completionSounds";
 import { matchesChatFilter, type ChatFilter } from "./lib/chatFilter";
-import { McpWorkspace } from "./components/McpWorkspace";
+import { useAutomationScheduler } from "./lib/useAutomationScheduler";
+import { useChatLifecycle } from "./lib/useChatLifecycle";
+import { globalSubagentQueue } from "./lib/subagentRuntime";
 import { refreshSkillAvailability } from "./lib/skills";
 import { startCatalogUpdates } from "./lib/catalogUpdates";
 import { useSkillCommands } from "./lib/useSkillCommands";
@@ -34,9 +36,7 @@ import { createForkedChat, getForkFamily, MAX_FORKS_PER_CHAT } from "./lib/chatF
 import { type PlanArtifact } from "./components/chat/PlanCard";
 import { useProjectReorder } from "./lib/projectReorder";
 import obsidianLogo from "./assets/obsidian-logo.svg";
-import { ObsidianWorkspace } from "./components/ObsidianWorkspace";
-import { DocumentLibrary } from "./components/DocumentLibrary";
-import { PersonalNotesWorkspace } from "./components/PersonalNotes";
+
 import {
   usePersonalNotes,
   type NoteCapture,
@@ -62,17 +62,11 @@ import { useChatDrafts } from "./lib/chatDrafts";
 import { useFileDrop } from "./lib/fileDrop";
 import { useChatHistory } from "./lib/chatHistory";
 import { ToolApprovalDialog } from "./components/ToolApprovalDialog";
-import { AutomationsWorkspace } from "./components/AutomationsWorkspace";
 import { AppTitlebar } from "./components/AppTitlebar";
-import {
-  AUTOMATIONS_CHANGED_EVENT,
-  loadAutomations,
-  markAutomationError,
-  markAutomationTriggered,
-  type Automation,
-} from "./lib/automations";
 import { type ToolApproval } from "./lib/agentTools";
 import {
+  lazy,
+  Suspense,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -94,10 +88,8 @@ import {
   stopLocalChat,
 } from "./lib/localInference";
 import {
-  archiveRecord,
   isRunActive,
   maintainArchive,
-  restoreRecord,
 } from "./lib/chatLifecycle";
 import {
   defaults,
@@ -124,7 +116,12 @@ import {
   SidebarIcon,
 } from "./components/app/AppIcons";
 import { TooltipLayer } from "./components/app/TooltipLayer";
-import { SettingsPage } from "./components/settings/SettingsPage";
+const SettingsPage = lazy(() => import("./components/settings/SettingsPage").then((m) => ({ default: m.SettingsPage })));
+const AutomationsWorkspace = lazy(() => import("./components/AutomationsWorkspace").then((m) => ({ default: m.AutomationsWorkspace })));
+const McpWorkspace = lazy(() => import("./components/McpWorkspace").then((m) => ({ default: m.McpWorkspace })));
+const DocumentLibrary = lazy(() => import("./components/DocumentLibrary").then((m) => ({ default: m.DocumentLibrary })));
+const PersonalNotesWorkspace = lazy(() => import("./components/PersonalNotes").then((m) => ({ default: m.PersonalNotesWorkspace })));
+const ObsidianWorkspace = lazy(() => import("./components/ObsidianWorkspace").then((m) => ({ default: m.ObsidianWorkspace })));
 import {
   DEFAULT_API_CONTEXT_WINDOW,
 } from "./components/settings/ApiProviderSettings";
@@ -251,14 +248,7 @@ function App() {
     folderId?: string | null;
     draftKey?: string;
   } | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<{
-    kind: "chat" | "project" | "folder";
-    id: string;
-    name: string;
-  } | null>(null);
-  const [deleteBusy, setDeleteBusy] = useState(false);
-  const [deleteError, setDeleteError] = useState("");
-  const deletionInProgress = useRef(false);
+
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [search, setSearch] = useState("");
   const [chatFilter, setChatFilter] = useState<ChatFilter>("all");
@@ -266,13 +256,6 @@ function App() {
   const [storageOpen, setStorageOpen] = useState(false);
   const [integrationsOpen, setIntegrationsOpen] = useState(false);
   const [automationsOpen, setAutomationsOpen] = useState(false);
-  const [automations, setAutomations] = useState<Automation[]>(() => loadAutomations());
-  useEffect(() => {
-    const refresh = () => setAutomations(loadAutomations());
-    refresh();
-    window.addEventListener(AUTOMATIONS_CHANGED_EVENT, refresh);
-    return () => window.removeEventListener(AUTOMATIONS_CHANGED_EVENT, refresh);
-  }, []);
   const [storageTab, setStorageTab] = useState<"documents" | "notes" | "obsidian">("documents");
   const [obsidianMounted, setObsidianMounted] = useState(false);
   const obsidianVisible = !settingsOpen && storageOpen && !integrationsOpen && storageTab === "obsidian";
@@ -302,7 +285,7 @@ function App() {
     settingsOpen && settingsCategory === "model",
   );
   useEffect(() => {
-    if (modelSetup.connected) void advisor.refresh();
+    if (modelSetup.connected || modelSetup.models.some(m => m.name.startsWith("gguf:"))) void advisor.refresh();
   }, [modelSetup.connected, modelSetup.models, advisor.refresh]);
   const shownSearchNotices = useRef(new Set<string>());
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -339,13 +322,22 @@ function App() {
   useEffect(() => {
     if (documentPreview) setPlanPreview(null);
   }, [documentPreview]);
-  const [projectTab, setProjectTab] = useState<"files" | "context" | "diff">("files");
+  const [projectTab, setProjectTab] = useState<"files" | "context" | "diff" | "subagents">("files");
+  const [activeSubagentId, setActiveSubagentId] = useState<string | null>(null);
   const [changesRevision, setChangesRevision] = useState(0);
   useEffect(() => {
     setDocumentPreview(null);
     setDiffTarget(null);
+    setActiveSubagentId(null);
     setProjectTab((current) => (current === "diff" ? "files" : current));
   }, [selectedChatId]);
+  function openSubagentInDrawer(subagentId: string) {
+    setDocumentPreview(null);
+    setPlanPreview(null);
+    setActiveSubagentId(subagentId);
+    setProjectTab("subagents");
+    setProjectPanelOpen(true);
+  }
   function openChanges(requestId: string, path?: string) {
     setDocumentPreview(null);
     setDiffTarget({ requestId, path });
@@ -391,6 +383,7 @@ function App() {
   const {
     draft,
     setDraft,
+    setDraftForKey,
     pendingLinks,
     setPendingLinks,
     files,
@@ -468,13 +461,19 @@ function App() {
   >([]);
   function resolveToolApproval(allowed: boolean, requestId?: string) {
     const entries = approvalQueue.current;
-    const selected = requestId ? entries.filter((item) => item.requestId === requestId) : entries.slice(0, 1);
+    const selected = requestId
+      ? entries.filter((item) => item.requestId === requestId || item.requestId.startsWith(`${requestId}:`))
+      : entries.slice(0, 1);
     approvalQueue.current = entries.filter((item) => !selected.includes(item));
     selected.forEach((item) => item.resolve(allowed));
     setToolApproval(approvalQueue.current[0]?.request ?? null);
   }
   function requestToolApproval(request: ToolApproval, requestId: string, chatTitle: string) {
-    if (![...activeInference.current.values()].some((run) => run.requestId === requestId && !run.cancel))
+    if (
+      ![...activeInference.current.values()].some(
+        (run) => (run.requestId === requestId || requestId.startsWith(`${run.requestId}:`)) && !run.cancel,
+      )
+    )
       return Promise.resolve(false);
     return new Promise<boolean>((resolve) => {
       approvalQueue.current.push({ requestId, request: { ...request, chatTitle, requestId }, resolve });
@@ -524,9 +523,9 @@ function App() {
   selectedChatRef.current = selectedChatId;
   const visibleChatRef = useRef<string | null>(null);
   const visibleRouteRef = useRef<string | null>(null);
-  visibleRouteRef.current = settingsOpen || storageOpen ? null : selectedChatId;
+  visibleRouteRef.current = settingsOpen || storageOpen || automationsOpen ? null : selectedChatId;
   const [windowActive, setWindowActive] = useState(() => document.visibilityState !== "hidden" && document.hasFocus());
-  visibleChatRef.current = settingsOpen || storageOpen || !windowActive ? null : selectedChatId;
+  visibleChatRef.current = settingsOpen || storageOpen || automationsOpen || !windowActive ? null : selectedChatId;
   useEffect(() => {
     const update = () => setWindowActive(document.visibilityState !== "hidden" && document.hasFocus());
     window.addEventListener("focus", update);
@@ -691,8 +690,9 @@ function App() {
       selectedChatId,
       Math.max(0, (selectedChat?.messages.length ?? 0) - visibleMessages),
       selectedChat?.messages.length ?? 0,
+      activeSubagentId,
     );
-  }, [selectedChatId, visibleMessages, selectedChat?.messages.length, setHistoryViewport]);
+  }, [selectedChatId, visibleMessages, selectedChat?.messages.length, activeSubagentId, setHistoryViewport]);
   useEffect(() => {
     if (!selectedChat) {
       setHistoryLoading(false);
@@ -723,7 +723,7 @@ function App() {
       : null;
   const selectedProject = projects.find((project) => project.id === selectedProjectId) ?? null;
   const query = search.trim().toLocaleLowerCase();
-  const activeChats = useMemo(() => chats.filter((chat) => !chat.archived && !chat.forkRootId), [chats]);
+  const activeChats = useMemo(() => chats.filter((chat) => !chat.archived && !chat.forkRootId && !chat.parentChatId), [chats]);
   const forkFamily = useMemo(() => getForkFamily(chats, selectedChat), [chats, selectedChat]);
   const [forkBusy, setForkBusy] = useState(false);
   async function forkCurrentChat() {
@@ -860,7 +860,7 @@ function App() {
     setActiveThinking((current) => (current?.model === activeModelId ? current : null));
     const target=isActiveApiModel?resolveApiTarget(activeModelId):null;
     const command=isActiveApiModel?"api_model_thinking_support":"model_thinking_support";
-    if((isActiveApiModel&&!target)||(!isActiveApiModel&&!modelSetup.connected))return;
+    if((isActiveApiModel&&!target)||(!isActiveApiModel&&!modelSetup.connected&&!activeModelId.startsWith("gguf:")))return;
     const args=target?{baseUrl:target.baseUrl,apiKey:target.apiKey,model:target.modelId}:{model:activeModelId};
     void invoke<{mode:string;values:(string|boolean)[];default?:string|boolean}>(command,args)
       .then(controls=>{if(alive)setActiveThinking({model:activeModelId,...controls});})
@@ -893,7 +893,7 @@ function App() {
   )?.context;
   const estimatedContext = automaticContextWindow(
     contextUsed + Math.ceil(draft.length / 2),
-    outputBudget(settings.effort),
+    outputBudget(contextLimit),
     contextLimit,
     maximumAssessment.modelContextLimit,
   );
@@ -1242,7 +1242,7 @@ function App() {
     const maximum = await advisor.evaluate(modelName, context);
     const evaluatedContext = automaticContextWindow(
       contextUsed + Math.ceil(draft.length / 2),
-      outputBudget(settings.effort),
+      outputBudget(context),
       context,
       maximum.modelContextLimit,
     );
@@ -1448,180 +1448,46 @@ function App() {
       setNotice(t("Не удалось добавить папку: {{value0}}", { value0: String(error) }));
     }
   }
-  function deleteChat(chat: Chat) {
-    setDeleteTarget({ kind: "chat", id: chat.id, name: chat.title });
-    setDeleteError("");
-    setContextMenu(null);
-  }
-  function deleteProject(project: Project) {
-    setDeleteTarget({ kind: "project", id: project.id, name: project.name });
-    setDeleteError("");
-    setContextMenu(null);
-  }
-  function deleteFolder(id: string) {
-    const folder = projects
-      .flatMap((project) => project.chatFolders ?? [])
-      .find((folder) => folder.id === id);
-    if (!folder) return;
-    setDeleteTarget({ kind: "folder", id, name: folder.name });
-    setDeleteError("");
-    setContextMenu(null);
-  }
-  async function confirmDeletion() {
-    const target = deleteTarget;
-    if (!target || deletionInProgress.current || isAppExiting()) return;
-    deletionInProgress.current = true;
-    setDeleteBusy(true);
-    setDeleteError("");
-    try {
-      if (target.kind === "chat") {
-        const run = activeInference.current.get(target.id);
-        if (run) {
-          await stopGeneration(target.id);
-          await run.done;
-        }
-        setChats((current) => current.filter((chat) => chat.id !== target.id));
-        if (selectedChatRef.current === target.id) {
-          setSelectedChatId(null);
-          setPendingChat(null);
-          setDraft("");
-          setPendingLinks([]);
-          setFiles([]);
-        }
-      } else if (target.kind === "folder") {
-        const project = projects.find((project) =>
-          project.chatFolders?.some((folder) => folder.id === target.id),
-        );
-        const folder = project?.chatFolders?.find((folder) => folder.id === target.id);
-        if (project && folder) {
-          const parentId = folder.parentId ?? null;
-          setProjects((current) =>
-            current.map((item) =>
-              item.id === project.id
-                ? {
-                    ...item,
-                    chatFolders: (item.chatFolders ?? [])
-                      .filter((child) => child.id !== target.id)
-                      .map((child) => (child.parentId === target.id ? { ...child, parentId } : child)),
-                  }
-                : item,
-            ),
-          );
-          setChats((current) =>
-            current.map((chat) =>
-              chat.projectId === project.id && chat.folderId === target.id
-                ? { ...chat, folderId: parentId }
-                : chat,
-            ),
-          );
-          setPendingChat((current) =>
-            current?.projectId === project.id && current.folderId === target.id
-              ? { ...current, folderId: parentId, draftKey: current.draftKey ?? composerKey }
-              : current,
-          );
-          setExpanded((current) => ({
-            ...Object.fromEntries(Object.entries(current).filter(([id]) => id !== target.id)),
-            [project.id]: true,
-            ...(parentId ? { [parentId]: true } : {}),
-          }));
-        }
-      } else {
-        const projectChats = chats.filter((chat) => chat.projectId === target.id);
-        const runs = projectChats.flatMap((chat) => {
-          const run = activeInference.current.get(chat.id);
-          return run ? [run] : [];
-        });
-        await Promise.all(runs.map((run) => stopGeneration(run.chatId)));
-        await Promise.all(runs.map((run) => run.done));
-        setProjects((current) => current.filter((project) => project.id !== target.id));
-        setProjectModes((current) => Object.fromEntries(Object.entries(current).filter(([id]) => id !== target.id)));
-        setChats((current) => current.filter((chat) => chat.projectId !== target.id));
-        if (projectChats.some((chat) => chat.id === selectedChatRef.current)) {
-          setSelectedChatId(null);
-          setDraft("");
-          setFiles([]);
-          setPendingLinks([]);
-        }
-        setPendingChat((current) => current?.projectId === target.id ? null : current);
-        setProjectEditor((current) => (current?.id === target.id ? null : current));
-      }
-      setDeleteTarget(null);
-    } catch (reason) {
-      setDeleteError(String(reason));
-    } finally {
-      deletionInProgress.current = false;
-      setDeleteBusy(false);
-    }
-  }
-
-  function hierarchyPinned(kind: ContextMenu["kind"], id: string) {
-    return kind === "chat"
-      ? !!chats.find((item) => item.id === id)?.pinned
-      : kind === "project"
-        ? !!projects.find((item) => item.id === id)?.pinned
-        : !!projects.flatMap((item) => item.chatFolders ?? []).find((item) => item.id === id)?.pinned;
-  }
-  function toggleHierarchyPinned(kind: ContextMenu["kind"], id: string) {
-    if (kind === "chat") {
-      const chat = chats.find((item) => item.id === id);
-      if (chat) togglePinned(chat);
-    } else if (kind === "project")
-      setProjects((current) =>
-        current.map((project) => (project.id === id ? { ...project, pinned: !project.pinned } : project)),
-      );
-    else
-      setProjects((current) =>
-        current.map((project) => ({
-          ...project,
-          chatFolders: project.chatFolders?.map((folder) =>
-            folder.id === id ? { ...folder, pinned: !folder.pinned } : folder,
-          ),
-        })),
-      );
-    setContextMenu(null);
-  }
-
-  function togglePinned(chat: Chat) {
-    setChats((current) =>
-      current.map((item) => (item.id === chat.id ? { ...item, pinned: !item.pinned } : item)),
-    );
-  }
-  function archiveChat(chat: Chat) {
-    const now = Date.now();
-    if (activeInference.current.has(chat.id)) void stopGeneration(chat.id);
-    setChats((current) =>
-      current.map((item) =>
-        item.id === chat.id
-          ? {
-              ...archiveRecord(item, now),
-              pinned: false,
-              messages: item.messages.map((message) =>
-                isRunActive(message.run)
-                  ? { ...message, run: { ...message.run!, status: "interrupted", finishedAt: now } }
-                  : message,
-              ),
-            }
-          : item,
-      ),
-    );
-    if (selectedChatId === chat.id) setSelectedChatId(null);
-  }
-  function restoreChat(chat: Chat) {
-    const validProjectId =
-      chat.projectId && projects.some((project) => project.id === chat.projectId) ? chat.projectId : null;
-    setChats((current) =>
-      current.map((item) =>
-        item.id === chat.id ? { ...restoreRecord(item), projectId: validProjectId } : item,
-      ),
-    );
-    if (validProjectId) setExpanded((current) => ({ ...current, [validProjectId]: true }));
-    revealChatFolder(chat);
-    setPendingChat(null);
-    setSelectedChatId(chat.id);
-    setSettingsOpen(false);
-    setStorageOpen(false);
-    setAutomationsOpen(false);
-  }
+  const {
+    deleteTarget,
+    setDeleteTarget,
+    deleteBusy,
+    deleteError,
+    deleteChat,
+    deleteProject,
+    deleteFolder,
+    confirmDeletion,
+    togglePinned,
+    hierarchyPinned,
+    toggleHierarchyPinned,
+    archiveChat,
+    restoreChat,
+    deleteArchivedChat,
+  } = useChatLifecycle({
+    chats,
+    setChats,
+    projects,
+    setProjects,
+    selectedChatId,
+    selectedChatRef,
+    setSelectedChatId,
+    setPendingChat,
+    setDraft,
+    setPendingLinks,
+    setFiles,
+    composerKey,
+    setExpanded,
+    setProjectModes,
+    setProjectEditor,
+    setContextMenu,
+    setSettingsOpen,
+    setStorageOpen,
+    setAutomationsOpen,
+    revealChatFolder,
+    activeInference,
+    stopGeneration,
+    isAppExiting,
+  });
   function showContextMenu(event: ReactMouseEvent, kind: ContextMenu["kind"], id: string) {
     event.preventDefault();
     setContextMenu({
@@ -1884,6 +1750,7 @@ function App() {
   async function stopAllGenerations() {
     hardwareChoiceSequence.current++;
     setHardwareChoice(null);
+    globalSubagentQueue.stopAll();
     const runs = [...activeInference.current.values()];
     await Promise.all(runs.map((run) => stopGeneration(run.chatId, true)));
     await Promise.all(runs.map((run) => run.done));
@@ -1963,6 +1830,7 @@ function App() {
         setRevisionSelection,
         setDiffTarget,
         setProjectTab,
+        setChangesRevision,
         planningEnabled,
         visualEnabled,
         documentEnabled,
@@ -1989,87 +1857,18 @@ function App() {
     );
   }
   const anyChatRunning = chats.some((chat) => chat.messages.some((message) => isRunActive(message.run)));
-  function triggerAutomation(item: Automation) {
-    const failAutomation = (reason: string) => {
-      markAutomationError(item.id, reason);
-      if (item.notifyOnStart !== false) {
-        setNotice(t("Ошибка автоматизации «{{name}}»: {{reason}}", { name: item.name, reason }));
-      }
-    };
-    const rawPrompt = item.prompt.trim();
-    if (!rawPrompt) {
-      failAutomation(t("Инструкция автоматизации пуста."));
-      return;
-    }
-    const fullPrompt =
-      item.goalMode && !/(?:^|\s)\/goal(?:\s|$)/i.test(rawPrompt) ? `/goal ${rawPrompt}` : rawPrompt;
-    if (item.projectId && !projects.some((project) => project.id === item.projectId)) {
-      failAutomation(t("Привязанный проект был удалён. Обновите настройки автоматизации."));
-      return;
-    }
-    const mode = item.chatMode ?? (item.targetChatId ? "existing" : "new_each_run");
-    const existingChat =
-      (mode === "existing" || mode === "reuse_new") && item.targetChatId
-        ? chats.find((chat) => chat.id === item.targetChatId && !chat.archived)
-        : undefined;
-    if (mode === "existing" && !existingChat) {
-      failAutomation(
-        t("Выбранный чат не найден или находится в архиве. Выберите другой чат в настройках автоматизации."),
-      );
-      return;
-    }
-    const targetChatId = existingChat?.id ?? crypto.randomUUID();
-    const targetProjectId = existingChat?.projectId ?? item.projectId ?? null;
-    const targetProject = targetProjectId
-      ? projects.find((project) => project.id === targetProjectId) ?? null
-      : null;
-    const cleanSnippet = rawPrompt.replace(/\s+/g, " ").trim();
-    const autoChatTitle = `${t("Автоматизация")} — ${cleanSnippet}`.slice(0, 64);
-    markAutomationTriggered(item.id, targetChatId);
-    if (item.notifyOnStart !== false) {
-      setNotice(t("Запущена автоматизация «{{name}}»", { name: item.name }));
-      if (notificationSettings.current.notifications) {
-        void notifyChatFinished(item.name, t("Автоматизация запущена в фоне."), false, "auto:" + item.id).catch(
-          () => {},
-        );
-      }
-    }
-    void send(undefined, true, undefined, undefined, {
-      draft: fullPrompt,
-      setDraft: () => {},
-      files: [],
-      setFiles: () => {},
-      pendingLinks: [],
-      setPendingLinks: () => {},
-      selectedChat: existingChat ?? null,
-      selectedChatId: targetChatId,
-      selectedProject: targetProject,
-      pendingChat: existingChat ? null : { id: targetChatId, projectId: targetProjectId, folderId: null },
-      isCurrentChatRunning: false,
-      composerMode: "send",
-      setSelectedChatId: () => {},
-      setDiffTarget: () => {},
-      setProjectTab: () => {},
-      planningEnabled: false,
-      visualEnabled: false,
-      documentEnabled: false,
-      automationName: item.name,
-      automationTitle: existingChat ? undefined : autoChatTitle,
-      onAutomationError: (reason) => markAutomationError(item.id, reason),
-    });
-  }
-  useEffect(() => {
-    const checkDue = () => {
-      if (shuttingDown || !draftsReady || !historyReady || anyChatRunning) return;
-      const now = Date.now();
-      const due = loadAutomations()
-        .filter((item) => item.enabled && item.nextRunAt && new Date(item.nextRunAt).getTime() <= now)
-        .sort((a, b) => new Date(a.nextRunAt!).getTime() - new Date(b.nextRunAt!).getTime())[0];
-      if (due) triggerAutomation(due);
-    };
-    const timer = window.setInterval(checkDue, 20_000);
-    return () => window.clearInterval(timer);
-  }, [shuttingDown, draftsReady, historyReady, anyChatRunning]);
+  const { automations, triggerAutomation } = useAutomationScheduler({
+    chats,
+    projects,
+    shuttingDown,
+    draftsReady,
+    historyReady,
+    resourceSchedulerReady: resourceScheduler.ready,
+    anyChatRunning,
+    notificationSettings,
+    setNotice,
+    send,
+  });
   function onInputKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.nativeEvent.isComposing || draftUndo.onKeyDown(event) || skillCommands.onKeyDown(event)) return;
     if (event.key === "Enter" && !event.shiftKey) {
@@ -2259,6 +2058,7 @@ function App() {
         ref={scrollPanelRef}
       >
         {settingsOpen ? (
+          <Suspense fallback={<div className="workspace-loading-fallback" aria-busy="true" />}>
           <SettingsPage
             initialSpeech={settingsVoiceRequested}
             modelSetup={{
@@ -2292,11 +2092,13 @@ function App() {
             settings={settings}
             patchSettings={patchSettings}
             onBackup={createProfileBackup}
-            archivedChats={chats.filter((chat) => chat.archived)}
+            archivedChats={chats.filter((chat) => chat.archived && !chat.forkRootId && !chat.parentChatId)}
             onRestore={restoreChat}
-            onDeleteArchived={(chat) => setChats((current) => current.filter((item) => item.id !== chat.id))}
+            onDeleteArchived={deleteArchivedChat}
           />
+          </Suspense>
         ) : automationsOpen ? (
+          <Suspense fallback={<div className="workspace-loading-fallback" aria-busy="true" />}>
           <AutomationsWorkspace
             sidebarControl={
               <button
@@ -2314,7 +2116,7 @@ function App() {
             busyRunning={anyChatRunning}
             onCreateWithAi={() => {
               startChat();
-              setDraft("/automation ");
+              setDraftForKey("new:general", "/automation ");
               window.setTimeout(() => {
                 const input = messageInput.current;
                 if (input) {
@@ -2329,7 +2131,9 @@ function App() {
               if (found) selectChat(found);
             }}
           />
+          </Suspense>
         ) : storageOpen && integrationsOpen ? (
+          <Suspense fallback={<div className="workspace-loading-fallback" aria-busy="true" />}>
           <McpWorkspace
             sidebarControl={
               <button
@@ -2342,6 +2146,7 @@ function App() {
               </button>
             }
           />
+          </Suspense>
         ) : storageOpen ? (
           <>
             <header className="main-header storage-header">
@@ -2388,6 +2193,7 @@ function App() {
                 </button>
               </div>
             </header>
+            <Suspense fallback={<div className="workspace-loading-fallback" aria-busy="true" />}>
             {storageTab === "obsidian" ? null : storageTab === "notes" ? (
               <PersonalNotesWorkspace
                 store={personalNotes}
@@ -2416,6 +2222,7 @@ function App() {
                 }}
               />
             )}
+            </Suspense>
           </>
         ) : (
           <>
@@ -2486,6 +2293,7 @@ function App() {
               latestReplyId={latestReplyId}
               setDiffTarget={setDiffTarget}
               setProjectTab={setProjectTab}
+              onOpenSubagent={openSubagentInDrawer}
               copiedMessage={copiedMessage}
               copyMessage={copyMessage}
               selectRevision={selectRevision}
@@ -2610,6 +2418,7 @@ function App() {
                   setOpenSearchSettings(false);
                   patchSettings({
                     apiProvider: {
+                      ...settings.apiProvider,
                       preset: settings.apiProvider?.preset ?? "openrouter",
                       baseUrl: settings.apiProvider?.baseUrl ?? "https://openrouter.ai/api/v1",
                       apiKey: settings.apiProvider?.apiKey ?? "",
@@ -2638,7 +2447,9 @@ function App() {
             />
           </>
         )}
-        {(obsidianMounted || obsidianVisible) && <ObsidianWorkspace
+        {(obsidianMounted || obsidianVisible) && (
+          <Suspense fallback={null}>
+          <ObsidianWorkspace
           active={obsidianVisible}
           vaultPath={settings.obsidianVaultPath}
           onVaultChange={(obsidianVaultPath) => patchSettings({ obsidianVaultPath })}
@@ -2649,7 +2460,9 @@ function App() {
           defaultContext={settings.defaultContext}
           effort={settings.effort}
           hotkeys={settings.hotkeys}
-        />}
+        />
+          </Suspense>
+        )}
       </main>
 
       <RightPanels
@@ -2670,8 +2483,13 @@ function App() {
         setProjects={setProjects}
         projectTab={projectTab}
         setProjectTab={setProjectTab}
+        activeSubagentId={activeSubagentId}
+        setActiveSubagentId={setActiveSubagentId}
+        loadSubagentMessages={(chat) => loadHistoryRange(chat, 0, chat.messages.length)}
+        onFlushHistory={flushHistory}
         projectMemoryEnabled={settings.projectMemoryEnabled !== false}
         diffTarget={diffTarget}
+        openChanges={openChanges}
         changesRevision={changesRevision}
         setChangesRevision={setChangesRevision}
         isCurrentChatRunning={isCurrentChatRunning}

@@ -465,6 +465,7 @@ export async function compactMemory(options: {
         throw new Error(
           "Источник сводки не помещается без обрезания. Исходная память сохранена; увеличьте окно.",
         );
+      if (options.canceled()) throw new Error("Генерация остановлена");
       const rootLabel = label.split(".")[0];
       const groupCalls = (callsPerGroup.get(rootLabel) ?? 0) + 1;
       if (groupCalls > 6 || generationCalls >= maximumCalls)

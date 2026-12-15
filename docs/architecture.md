@@ -1,6 +1,6 @@
 # Architecture
 
-CosmoCode is a Windows desktop application for everyday tasks, development, and notes. Ollama runs local models; the selected API provider serves cloud models. The application stores conversations, assembles context, and supplies tools. Model weights are downloaded separately.
+CosmoCode is a Windows desktop application for everyday tasks, development, and notes. Rust routes installed Ollama tags to Ollama and compatible library GGUFs to a local llama.cpp server. The selected API provider serves cloud models. The application stores conversations, assembles context, and supplies tools. Model weights are downloaded separately.
 
 ## Subsystems
 
@@ -12,7 +12,11 @@ CosmoCode is a Windows desktop application for everyday tasks, development, and 
 
 ## Models and context
 
-The Hugging Face catalog works independently of Ollama availability. Installing a compatible Ollama model and downloading files into the library are different operations. A downloaded file still needs a compatible engine.
+The Hugging Face catalog works independently of Ollama availability. Installing a compatible Ollama model and downloading files into the library are different operations. A completed library manifest can expose a chat model as `gguf:<installation-id>/<file>`. Only the first file of a complete shard group is selectable. A single matching mmproj in the same installation can supply vision. The runtime resolves the identifier through the manifest and rejects unlisted paths.
+
+The optional [llama-server runtime](../src-tauri/resources/llama/README.md) must be installed separately when absent from the package. The backend checks SHA-256 pins for the executable and DLLs before launch. It searches the application resources, UserData/runtime/llama, then the installed Ollama runtime on Windows unless COSMOCODE_DISABLE_OLLAMA_RUNTIME is set. Mismatched files stop the launch. Ollama tags keep their HTTP backend.
+
+The resource scheduler uses GGUF layer and KV metadata. The direct backend owns one slot on a private loopback port. Windows closes a kill-on-close Job Object on exit. Cancelling a turn drops its HTTP stream. A resident process can serve later requests, including different thinking preferences. Idle expiry and resource pressure coordinate with active model tasks. The token meter consumes stream usage and llama.cpp timings. Cold token counts are estimates until the tokenizer is available. Image processing costs depend on the projector.
 
 For API models, context and reasoning capabilities combine provider metadata with registries such as models.dev. Local models use local engine metadata and compatibility checks. Unknown capability must remain distinct from confirmed lack of support.
 
@@ -39,3 +43,9 @@ Debug builds support local development. The release Cargo profile enables optimi
 ## Local artifacts
 
 `Architecture/` holds personal materials, local plans, archives, one-off scripts and tests, and diagnostic reports. It is ignored by Git and must never be committed or pushed. Reusable regression checks remain in the source tree. Standard dependency, build, and runtime resource directories retain their required locations and remain ignored. Historical reports do not verify the current commit.
+
+## GitHub skill collections
+
+Select two or more skills during GitHub import to choose a collection, a combined skill or independent installations. A collection exposes a command such as `/studio` for its index and `/studio:motion` for a specific member. A combined skill uses one command and asks the model to combine relevant sections. Both grouped modes store one versioned package. Independent installations keep their own commands and may succeed individually.
+
+The generated index lists exact `read_skill` arguments. Each member keeps its original instructions and text resources under `sections/<id>/`. Only the selected member's resources are listed on a section read. Imports remain text-only. Discovery shows up to 40 skills per scope. A group accepts up to 256 upstream files and 16 MiB, subject to individual skill and manifest limits. Refresh matches the original folders and preserves user-defined section IDs. A missing member aborts the update. See [the collection implementation](../src-tauri/src/skill_collection.rs).

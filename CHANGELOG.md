@@ -6,6 +6,9 @@ Changes are recorded here before publication. A section under Unreleased does no
 
 ### Added
 
+- Native `llama-server` local inference engine (replacing Ollama HTTP dependency), with automatic `llama-server` discovery (`b4800+`), one-click Windows installation from official `ggml-org/llama.cpp` releases, direct Hugging Face GGUF downloads, prompt caching, dynamic GPU device selection, and automatic OOM recovery (`q8_0` KV cache, context step-down, and CPU fallback).
+- Isolated project subagents (`spawn_subagent` / `message_parent`) with dedicated context, persistent memory and repo map, resource-aware local/API scheduling, fuzzy model matching, real file edits with Diff & rollback support, persistent history and renaming, independent parent Stop, and a dedicated Subagents panel.
+- GitHub skill imports now support one collection with direct section commands, a combined skill with a selective index, or independent installs. Group updates preserve selected folders and replace the package only after validation. Root skills include nested text resources while excluding nested skills.
 - Local document conversion without LibreOffice: Office files to PDF through WebView2, PDF text to editable Word, PDF page images to Word/PowerPoint, typed CSV/TSV import and selected-sheet export. Source files remain unchanged and fidelity limits are reported.
 
 - XLSX themes, smart tables, conditional formatting, dropdown and numeric validation; native editable charts and simple PivotTables; budget/inventory/project starter workbooks with dashboards. Exact cell/formula edits create immutable versions, refresh generated linked objects and support snapshot-based undo.
@@ -20,6 +23,7 @@ Changes are recorded here before publication. A section under Unreleased does no
 
 ### Changed
 
+- Generation output limits are decoupled from reasoning effort: cloud API chats use each provider's native maximum output limit without `max_tokens` throttling, while local models scale output budgets with context size (`contextLimit / 2`, respecting `models.dev` limits and manual overrides) alongside balanced history compaction.
 - PDF finalization resolves the pending artifact manifest before the PDF binary exists and applies source page dimensions.
 
 - PPTX adds classic/editorial/minimal templates, ten palettes and six font choices, native process/section/quote layouts, local PNG/JPEG image snapshots with alternative text and captions, and speaker notes. Compact local-model PPTX requests receive a smaller creation schema while full execution validation remains in place.
@@ -31,6 +35,7 @@ Changes are recorded here before publication. A section under Unreleased does no
 
 ### Fixed
 
+- Fixed Windows completion toast delivery (`0x80070490`), GGUF effort-level parsing from chat templates, thinking toggle vs effort-level controls, subagent checkpoint IDs, detached subagent status updates after parent Stop, failed subagent reasoning spinners, and per-chunk API stream idle timeouts.
 - A thinking-only model turn no longer removes tools before an unfinished document request can retry. Empty-response recovery is bounded, preserves refusal guards, avoids duplicate document writes and reports unconfirmed completion instead of inventing saved changes.
 - PPTX uses shared rich-text/list/table handling for Markdown and structured slides; keeps exhibit explanations visible, lays out table columns and continuation pages by content, and checks actual slide counts before exact-count requests run. Pie categories have a legend, long bar labels remain readable, and exported paragraph/table structure is verified.
 - DOCX honors page orientation, allocates table columns by content, keeps ordinary rows together and lets oversized rows flow. Markdown separators use native rules; PDF-only cover flags are reported when supplied for Word.
@@ -43,7 +48,7 @@ Changes are recorded here before publication. A section under Unreleased does no
 - PDF reading now includes supported filled form values, identifies pages without readable text even in mixed documents, and reports clearer password and invalid-file errors.
 - Expanded PDF regression checks to cover Cyrillic form values, page ranges, unread-page warnings, a 120-page document, chunk limits, English PDF instructions, and transfer into model messages.
 
-## 0.1.1
+## 0.1.1 (beta)
 
 ### Added
 
@@ -52,7 +57,7 @@ Changes are recorded here before publication. A section under Unreleased does no
 - `/goal` mode for continued multi-step tasks, with Windows keep-awake and local engine recovery support.
 - In-app GitHub release checks and downloads, and Windows tray controls.
 
-## 0.1.0
+## 0.1.0 (beta)
 
 ### Added
 

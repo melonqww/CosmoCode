@@ -249,7 +249,7 @@ export function SkillsCatalog({
         " " +
         skillCommand(item) +
         " " +
-        item.author
+        item.author + " " + (item.collection ? item.keywords : "")
       )
         .toLocaleLowerCase()
         .includes(search),
@@ -278,7 +278,7 @@ export function SkillsCatalog({
                   {label(skill, skill.name)}
                   {notices.unread.some((item) => item.id === skill.id) && <CatalogUpdateDot />}
                 </strong>
-                <small>/{skillCommand(skill)}</small>
+                <small>/{skillCommand(skill)} {skill.collection && <>· {skill.collection.unified ? t("Единый навык") : t("Коллекция")} ({skill.collection.members.length})</>}</small>
                 <span>{label(skill, skill.description)}</span>
                 {state.updates?.includes(skill.id) && (
                   <small className="mcp-update-caption">{t("Доступно обновление")}</small>
@@ -376,6 +376,13 @@ export function SkillsCatalog({
             <div className="mcp-config-body">
               <code className="skill-command-name">/{skillCommand(selected)}</code>
               <p className="skill-description">{label(selected, selected.details)}</p>
+              {selected.collection && <div className="skill-group-options">
+                <strong>{selected.collection.unified ? t("Единый навык") : t("Коллекция")} · {selected.collection.members.length}</strong>
+                {selected.collection.members.map(member => <details key={member.id}>
+                  <summary>{member.name} {!selected.collection?.unified && <code>/{skillCommand(selected)}:{member.id}</code>}</summary>
+                  <p>{member.description}</p><small>{member.folder}</small>
+                </details>)}
+              </div>}
               {installed && configuring && (
                 <div className="skill-command-settings">
                   <label htmlFor="skill-command-input">{t("Команда скилла")}</label>

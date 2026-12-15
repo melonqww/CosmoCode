@@ -1,6 +1,7 @@
 import type { ResourceTask } from "../../lib/resourceScheduler";
 import { t } from "../../i18n";
 import { SourceList } from "./SourceList";
+import { SubagentList, type SubagentRef } from "./SubagentList";
 import { useEffect, useRef, useState } from "react";
 import { AssistantText } from "./AssistantText";
 import { CopyResultIcon, DisclosureIcon, TerminalIcon } from "../ui/Icons";
@@ -22,12 +23,14 @@ export function AgentActivity({
   sources = [],
   resource,
   questions = [],
+  onOpenSubagent,
 }: {
   questions?: UserQuestion[];
   resource?: ResourceTask;
   events: AgentEvent[];
   run?: AgentRun;
   sources?: ToolSource[];
+  onOpenSubagent?: (subagentId: string) => void;
 }) {
   const active = isRunActive(run);
   const [open, setOpen] = useState(active);
@@ -59,10 +62,21 @@ export function AgentActivity({
               : run.status === "interrupted"
                 ? t("Прервано · {{value0}}", { value0: elapsed })
                 : t("Выполнено за {{value0}}", { value0: elapsed });
+  const subagents: SubagentRef[] = [];
+  for (const ev of events) {
+    if (ev.subagent?.id) {
+      const idx = subagents.findIndex((s) => s.id === ev.subagent!.id);
+      if (idx >= 0) subagents[idx] = ev.subagent;
+      else subagents.push(ev.subagent);
+    }
+  }
   return (
     <section className="agent-activity" aria-label={t("Ход работы")}>
       <div className="activity-status-row">
         {sources.length > 0 && <SourceList sources={sources} />}
+        {subagents.length > 0 && (
+          <SubagentList subagents={subagents} onOpenSubagent={onOpenSubagent} />
+        )}
         <button
           type="button"
           className="activity-summary"
@@ -121,7 +135,17 @@ export function AgentActivity({
                   ? t("Редактирование {{value0}}", { value0: event.filePath ?? t("файла") })
                   : event.kind === "command"
                     ? `${working ? t("Выполняется команда") : event.status === "interrupted" ? t("Прервана команда") : event.status === "failed" ? t("Команда завершилась с ошибкой") : t("Выполнена команда")} ${event.command ?? event.title}`
-                    : t(event.title);
+                    : event.toolName === "spawn_subagent"
+                      ? event.subagent?.name
+                        ? working
+                          ? t("Субагент работает: {{name}}", { name: event.subagent.name })
+                          : t("Субагент создан: {{name}}", { name: event.subagent.name })
+                        : t("Создание субагента")
+                      : event.toolName === "message_parent"
+                        ? working
+                          ? t("Отправка сообщения родителю")
+                          : t("Отправил сообщение родителю")
+                        : t(event.title);
             if (event.toolName === "update_plan" || event.toolName === "save_plan_artifact")
               return (
                 <div key={event.id ?? index} className={"agent-event tool " + (event.status ?? "")}>

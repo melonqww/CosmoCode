@@ -17,6 +17,15 @@ export function hydrateChats(chats: Chat[]): Chat[] {
   return maintainArchive(chats).map((chat) => ({
     ...chat,
     executionPlans: pauseExecutionPlans(chat.executionPlans ?? []),
+    ...(chat.subagent && (chat.subagent.status === "running" || chat.subagent.status === "queued")
+      ? {
+          subagent: {
+            ...chat.subagent,
+            status: "stopped" as const,
+            finishedAt: chat.subagent.finishedAt ?? Date.now(),
+          },
+        }
+      : {}),
     messages: chat.messages.map((message) =>
       message.run && isRunActive(message.run) ? { ...message, run: recoverRun(message.run) } : message,
     ),

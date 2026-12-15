@@ -40,7 +40,7 @@ await build({entryPoints:['src/lib/agentTools.ts'],outfile:'tests/.skills-runtim
   b.onResolve({filter:/(^|\/)i18n$/},()=>({path:'i18n',namespace:'fixture'}));b.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export const t=s=>s',loader:'js'}));
   b.onResolve({filter:/^@tauri-apps\/api\/core$/},()=>({path:'ipc',namespace:'ipc'}));b.onLoad({filter:/.*/,namespace:'ipc'},()=>({contents:mock,loader:'js'}));
 }}]});
-await build({stdin:{contents:"export {selectedSkillReporter,mergeAgentActivity} from './src/lib/selectedSkillActivity'; export * from './src/lib/skillCommands'; export * from './src/lib/skillPreferences'; export {toInferenceMessages} from './src/lib/localInference'; export {prepareSourceMessages} from './src/lib/contextSources'; export {mcpFunctionName} from './src/lib/mcpAgent'; export {mcpStatus,mcpConfigKey} from './src/lib/mcpStatus'; export {integrationActivity,integrationActivityTitle} from './src/lib/integrationActivity';",resolveDir:process.cwd()},outfile:'tests/.skills-runtime/commands.mjs',bundle:true,platform:'node',format:'esm',plugins:[{name:'command-fixture',setup(b){
+await build({stdin:{contents:"export {collectionRequest,findSkills} from './src/lib/skills'; export {selectedSkillReporter,mergeAgentActivity} from './src/lib/selectedSkillActivity'; export * from './src/lib/skillCommands'; export * from './src/lib/skillPreferences'; export {toInferenceMessages} from './src/lib/localInference'; export {prepareSourceMessages} from './src/lib/contextSources'; export {mcpFunctionName} from './src/lib/mcpAgent'; export {mcpStatus,mcpConfigKey} from './src/lib/mcpStatus'; export {integrationActivity,integrationActivityTitle} from './src/lib/integrationActivity';",resolveDir:process.cwd()},outfile:'tests/.skills-runtime/commands.mjs',bundle:true,platform:'node',format:'esm',plugins:[{name:'command-fixture',setup(b){
   b.onResolve({filter:/(^|\/)i18n$/},()=>({path:'i18n',namespace:'fixture'}));b.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export const t=s=>s',loader:'js'}));
   b.onResolve({filter:/^@tauri-apps\/api\/core$/},()=>({path:'ipc',namespace:'ipc'}));b.onLoad({filter:/.*/,namespace:'ipc'},()=>({contents:mock,loader:'js'}));
 }}]});
@@ -183,3 +183,27 @@ assert.equal(integrationActivityTitle({...legacy,status:'running'},false),'Чт�
 console.log('PASS MCP startup, reuse and failure activity; truthful configured status; old skill histories expose only metadata');
 
 const finalReport=JSON.parse(await readFile('tests/.skills-runtime/check-results.json','utf8'));finalReport.checks.push('builtin skill author, personal commands and managed creation approval/refusal/planning');await writeFile('tests/.skills-runtime/check-results.json',JSON.stringify(finalReport,null,2));
+
+const {collectionRequest,findSkills}=await import('../../tests/.skills-runtime/commands.mjs');
+const items=['alpha','beta'].map(id=>({
+  customId:id,customName:id.toUpperCase(),folder:'packs/'+id,description:'Use '+id,
+  files:['SKILL.md','refs/a.md'].map(path=>({path,source:'packs/'+id+'/'+path,bytes:3}))
+}));
+const group=collectionRequest({repository:'test/repo',scope:'packs',branch:'main',revision:'a'.repeat(40)},items,'test-pack','Test pack',false);
+assert.deepEqual(group.files.map(f=>f.path),['sections/alpha/SKILL.md','sections/alpha/refs/a.md','sections/beta/SKILL.md','sections/beta/refs/a.md']);
+assert.equal(group.folder,'packs');
+globalThis.skillFixtureCustom=[{...builtin,...group,keywords:'alpha beta',origin:'user'}];
+globalThis.skillFixtureInstalled=[{id:group.id,revision:group.revision,installedAt:2}];
+globalThis.skillFixtureFiles={'test-pack/SKILL.md':'index only','test-pack/sections/alpha/SKILL.md':'alpha only','test-pack/sections/beta/SKILL.md':'beta only'};
+assert.equal((await loadRequestedSkillInstructions('/test-pack'))[0].content,'index only');
+assert.equal((await loadRequestedSkillInstructions('/test-pack:beta'))[0].content,'beta only');
+assert.deepEqual((await loadRequestedSkillInstructions('/test-pack:alpha /test-pack:beta')).map(item=>item.content),['alpha only','beta only']);
+assert.equal(duplicateSkillCommand('/test-pack:alpha /test-pack:beta'),null);
+assert.equal(duplicateSkillCommand('/test-pack:alpha /test-pack:alpha'),'test-pack:alpha');
+assert.equal(findSkills(globalThis.skillFixtureCustom,'beta')[0].id,'test-pack');
+assert.deepEqual(requestedSkillIds('`/test-pack:alpha`'),[]);
+await assert.rejects(loadRequestedSkillInstructions('/test-pack:unknown'));
+globalThis.skillFixtureCustom[0].collection.unified=true;
+assert.equal((await loadRequestedSkillInstructions('/test-pack'))[0].content,'index only');
+assert.deepEqual(requestedSkillIds('/test-pack:beta'),[]);
+console.log('PASS grouped GitHub import, namespaced resources, section commands and combined skill index');

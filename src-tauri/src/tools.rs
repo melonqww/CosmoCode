@@ -66,9 +66,13 @@ pub struct ToolState {
     files: Arc<FileCoordinator>,
     development: crate::managed_tools::DevelopmentRuntime,
 }
+struct ActiveLease {
+    paths: Vec<String>,
+    shared: bool,
+}
 #[derive(Default)]
 struct FileCoordinator {
-    active: Mutex<HashMap<String, Vec<String>>>,
+    active: Mutex<HashMap<String, ActiveLease>>,
     changed: Notify,
 }
 struct FileLease {
@@ -98,6 +102,15 @@ async fn file_lease(
     paths: Vec<String>,
     cancel: Arc<Notify>,
 ) -> Result<FileLease, String> {
+    file_lease_mode(coordinator, owner, paths, false, cancel).await
+}
+async fn file_lease_mode(
+    coordinator: Arc<FileCoordinator>,
+    owner: String,
+    paths: Vec<String>,
+    shared: bool,
+    cancel: Arc<Notify>,
+) -> Result<FileLease, String> {
     let paths = paths
         .into_iter()
         .map(|p| {
@@ -119,8 +132,11 @@ async fn file_lease(
                 .active
                 .lock()
                 .map_err(|_| "Недоступна защита файлов")?;
-            if !active.values().any(|other| overlaps(&paths, other)) {
-                active.insert(owner.clone(), paths);
+            if !active
+                .values()
+                .any(|other| (!shared || !other.shared) && overlaps(&paths, &other.paths))
+            {
+                active.insert(owner.clone(), ActiveLease { paths, shared });
                 return Ok(FileLease {
                     owner,
                     coordinator: coordinator.clone(),
@@ -152,9 +168,8 @@ fn canonical_target(path: PathBuf) -> Option<String> {
         resolved.push(part);
     }
     Some(
-        resolved
+        crate::fs_util::strip_windows_prefix(&resolved)
             .to_string_lossy()
-            .trim_start_matches(r"\\?\")
             .replace('\\', "/")
             .to_lowercase(),
     )
@@ -561,7 +576,11 @@ pub async fn prepare_agent_tools(
                         Err(std::io::Error::other("Путь не является папкой"))
                     }
                 })
-                .map(|p| p.to_string_lossy().trim_start_matches(r"\\?\").to_string())
+                .map(|p| {
+                    crate::fs_util::strip_windows_prefix(&p)
+                        .to_string_lossy()
+                        .into_owned()
+                })
                 .map_err(|e| e.to_string())
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -641,6 +660,8 @@ pub async fn prepare_agent_tools(
     );
     Ok(result)
 }
+static TOOL_EXEC_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
 #[tauri::command]
 pub async fn execute_agent_tool(
     app: tauri::AppHandle,
@@ -667,16 +688,42 @@ pub async fn execute_agent_tool(
     if session.mode == "confirm" && !approved {
         return Err("Нужно подтверждение пользователя".into());
     }
+    let is_read_only = matches!(
+        name.as_str(),
+        "read_text_file"
+            | "read_multiple_files"
+            | "list_directory"
+            | "search_files"
+            | "get_file_info"
+            | "code_search"
+            | "code_intelligence"
+            | "read_document"
+            | "read_word_document"
+            | "read_spreadsheet"
+            | "list_note_folders"
+            | "read_web_page"
+            | "web_search"
+            | "news_search"
+            | "image_search"
+    );
+    let exec_key = if is_read_only {
+        format!(
+            "{request_id}:tool:{}",
+            TOOL_EXEC_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        )
+    } else {
+        request_id.clone()
+    };
     let cancel = Arc::new(Notify::new());
     {
         let mut active = inference
             .0
             .lock()
             .map_err(|_| "Недоступно состояние генерации")?;
-        if active.contains_key(&request_id) {
+        if active.contains_key(&exec_key) {
             return Err("Операция этой задачи уже выполняется".into());
         }
-        active.insert(request_id.clone(), cancel.clone());
+        active.insert(exec_key.clone(), cancel.clone());
     }
     let result=async {
         if crate::personal_notes::agent::is_tool(&name) {
@@ -685,7 +732,7 @@ pub async fn execute_agent_tool(
             if policy["requiresApproval"]==true&&!approved{return Err("Нужно подтверждение пользователя".into());}
             let mut current=policy["paths"].as_array().ok_or("Нет путей вложений")?.iter().filter_map(Value::as_str).map(str::to_owned).collect::<Vec<_>>();
             if approved {let mut expected=approved_paths.clone();expected.sort();current.sort();if expected!=current{return Err("Пути вложений изменились после подтверждения".into());}}
-            let _lease=if name=="create_personal_note"&&!current.is_empty(){Some(file_lease(state.files.clone(),request_id.clone(),current.clone(),cancel.clone()).await?)}else{None};
+            let _lease=if name=="create_personal_note"&&!current.is_empty(){Some(file_lease(state.files.clone(),exec_key.clone(),current.clone(),cancel.clone()).await?)}else{None};
             return crate::personal_notes::agent::execute(app.clone(),name.clone(),args.clone(),note_draft,current,cancel.clone()).await;
         }
         let managed=matches!(name.as_str(),"process_session"|"code_intelligence");
@@ -693,7 +740,7 @@ pub async fn execute_agent_tool(
         let mut paths=session.roots.clone();paths.extend(approved_paths.clone());
         // Shell scripts cannot be confined to cwd, so they take an exclusive file lease.
         if name=="run_command"{paths.clear();}
-        let _lease=if file_tool{Some(file_lease(state.files.clone(),request_id.clone(),paths,cancel.clone()).await?)}else{None};
+        let _lease=if file_tool{Some(file_lease_mode(state.files.clone(),exec_key.clone(),paths,is_read_only,cancel.clone()).await?)}else{None};
         let mut targets:Vec<String>=Vec::new();
         if file_tool||managed {
             let input=json!({"action":"policy","config":session.config,"roots":session.roots,"mode":session.mode,"name":name,"args":args,"toolSchema":session.schemas.get(&name)});
@@ -732,7 +779,7 @@ pub async fn execute_agent_tool(
         .0
         .lock()
         .map_err(|_| "Недоступно состояние генерации")?
-        .remove(&request_id);
+        .remove(&exec_key);
     result
 }
 #[tauri::command]
@@ -777,7 +824,11 @@ pub async fn agent_tool_policy(
             .request(&app, input, Arc::new(Notify::new()))
             .await?
     } else {
-        task_adapter(&app, input, &request_id, &inference).await?
+        let policy_key = format!(
+            "{request_id}:policy:{}",
+            TOOL_EXEC_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        );
+        task_adapter(&app, input, &policy_key, &inference).await?
     };
     Ok(
         json!({"requiresApproval":policy["requiresApproval"],"reason":policy["reason"],"paths":policy["paths"],"outsidePaths":policy["outsidePaths"],"unconfinedCommand":policy["unconfinedCommand"]}),
@@ -930,6 +981,45 @@ mod audit_tests {
         drop(first);
         assert!(coordinator.active.lock().unwrap().is_empty());
     }
+    #[tokio::test]
+    async fn shared_read_leases_run_in_parallel_and_block_exclusive_writes() {
+        let coordinator = Arc::new(FileCoordinator::default());
+        let r1 = file_lease_mode(
+            coordinator.clone(),
+            "read-1".into(),
+            vec!["d:/project".into()],
+            true,
+            Arc::new(Notify::new()),
+        )
+        .await
+        .unwrap();
+        let r2 = file_lease_mode(
+            coordinator.clone(),
+            "read-2".into(),
+            vec!["d:/project/src".into()],
+            true,
+            Arc::new(Notify::new()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(coordinator.active.lock().unwrap().len(), 2);
+        let cancel = Arc::new(Notify::new());
+        let waiting = cancel.clone();
+        let coord = coordinator.clone();
+        let write = tokio::spawn(async move {
+            file_lease(coord, "write-1".into(), vec!["d:/project".into()], waiting).await
+        });
+        tokio::task::yield_now().await;
+        assert!(!write.is_finished());
+        drop(r1);
+        tokio::task::yield_now().await;
+        assert!(!write.is_finished());
+        drop(r2);
+        let lease = write.await.unwrap().unwrap();
+        assert_eq!(coordinator.active.lock().unwrap().len(), 1);
+        drop(lease);
+        assert!(coordinator.active.lock().unwrap().is_empty());
+    }
 }
 
 pub(crate) fn allow_mcp(state: &ToolState, request_id: &str) -> Result<bool, String> {
@@ -960,11 +1050,15 @@ fn project_git_payload(mut request: Value) -> Result<Value, String> {
         return Err("Некорректный запрос Git".into());
     }
     let root = std::fs::canonicalize(request["root"].as_str().ok_or("Нет папки проекта")?)
+        .map(|p| crate::fs_util::strip_windows_prefix(&p))
         .map_err(|e| e.to_string())?;
     request["root"] = json!(root);
     request["action"] = json!("project_git");
     Ok(request)
 }
+static PROJECT_GIT_LEASE_SEQ: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(1);
+
 #[tauri::command]
 pub async fn project_git(
     app: tauri::AppHandle,
@@ -979,10 +1073,7 @@ pub async fn project_git(
     let cancel = Arc::new(Notify::new());
     let id = format!(
         "project-git-{}",
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos()
+        PROJECT_GIT_LEASE_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
     );
     let _lease = file_lease(state.files.clone(), id, vec![root], cancel.clone()).await?;
     adapter(&app, request, cancel).await

@@ -49,10 +49,15 @@ function formatSchedule(schedule: AutomationSchedule): string {
   });
 }
 
-function defaultOnceDatetime(): string {
-  const d = new Date(Date.now() + 60 * 60_000);
+function toLocalDatetimeInput(value: Date | string): string {
+  const d = typeof value === "string" ? new Date(value) : value;
+  if (Number.isNaN(d.getTime())) return defaultOnceDatetime();
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function defaultOnceDatetime(): string {
+  return toLocalDatetimeInput(new Date(Date.now() + 60 * 60_000));
 }
 
 export function AutomationsWorkspace({
@@ -101,6 +106,7 @@ export function AutomationsWorkspace({
         (chat) =>
           !chat.archived &&
           !chat.forkRootId &&
+          !chat.parentChatId &&
           (projectId ? chat.projectId === projectId : !chat.projectId),
       ),
     [chats, projectId],
@@ -164,7 +170,7 @@ export function AutomationsWorkspace({
     setTime(item.schedule.kind === "daily" || item.schedule.kind === "weekly" ? item.schedule.time : "09:00");
     setDays(item.schedule.kind === "weekly" ? item.schedule.days : [1, 2, 3, 4, 5]);
     setEveryMinutes(item.schedule.kind === "interval" ? item.schedule.everyMinutes : 60);
-    setRunAt(item.schedule.kind === "once" ? item.schedule.runAt.slice(0, 16) : defaultOnceDatetime());
+    setRunAt(item.schedule.kind === "once" ? toLocalDatetimeInput(item.schedule.runAt) : defaultOnceDatetime());
     setNotifyOnStart(item.notifyOnStart !== false);
     setProjectId(item.projectId ?? "");
     const resolvedMode: AutomationChatMode =

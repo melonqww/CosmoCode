@@ -225,7 +225,9 @@ export async function streamLocalChat(
         model: target.modelId,
         messages: openAiMessages,
         tools: tools.length > 0 ? tools : undefined,
-        maxTokens: outputLimit > 0 ? outputLimit : undefined,
+        // For normal/project/subagent chat, omit max_tokens so cloud providers
+        // automatically use the model's full native output limit without 400 errors.
+        maxTokens: purpose === "chat" ? undefined : outputLimit > 0 ? outputLimit : undefined,
         contextLimit: contextLimit > 0 ? contextLimit : undefined,
         purpose,
         effort: effort === "Минимальное" ? "min" : effort === "Максимальное" ? "max" : "medium",
@@ -260,13 +262,20 @@ export async function listLocalModels(): Promise<LocalModel[]> {
   return result.models.filter((model) => model.capabilities?.includes("completion") ?? true);
 }
 export function stopLocalChat(requestId: string) {
-  const preparing=preparingStreams.get(requestId);
-  if(preparing)preparing.canceled=true;
+  if (!requestId) return Promise.resolve();
+  const childPrefix = `${requestId}:`;
+  for (const [id, preparing] of preparingStreams) {
+    if (id === requestId || id.startsWith(childPrefix)) {
+      preparing.canceled = true;
+    }
+  }
   void invoke("api_stop_chat", { requestId }).catch(() => {});
   return invoke("cancel_local_chat", { requestId });
 }
-export function outputBudget(effort: string) {
-  return effort === "Минимальное" ? 2048 : effort === "Максимальное" ? 16384 : 8192;
+export function outputBudget(contextLimit: number) {
+  const safeContext =
+    Number.isFinite(contextLimit) && contextLimit > 0 ? Math.floor(contextLimit) : 32000;
+  return Math.max(4096, Math.floor(safeContext / 2));
 }
 
 export function toInferenceMessages(messages: SavedMessage[]): InferenceMessage[] {

@@ -67,10 +67,12 @@ export function SettingsPage({
   useEffect(() => {
     resizeTextArea(promptRef.current, 180);
   }, [settings.prompt, category]);
+  const activeLocalContext =
+    settings.modelContexts?.[settings.localModel ?? "qwen3.5:4b"] ?? settings.defaultContext ?? 32000;
   const initialMemoryContext = automaticContextWindow(
     0,
-    outputBudget(settings.effort),
-    settings.modelContexts?.[settings.localModel ?? "qwen3.5:4b"] ?? settings.defaultContext ?? 32000,
+    outputBudget(activeLocalContext),
+    activeLocalContext,
     assessment.modelContextLimit,
   );
   const initialAssessment = assessHardware(advisor.hardware, advisor.model, initialMemoryContext);

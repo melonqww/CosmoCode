@@ -72,6 +72,8 @@ pub struct InstalledModel {
     bytes: u64,
     installed_at: u64,
     files: Vec<ModelFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    alias: Option<String>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -435,6 +437,7 @@ async fn execute_download(
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap_or_default()
                 .as_millis() as u64,
+            alias: None,
         };
         fs::write(
             folder.join("installed.json"),
@@ -1200,6 +1203,7 @@ mod library_scan_tests {
                 bytes: 5,
                 sha256: None,
             }],
+            alias: None,
         };
         fs::write(
             root.join("complete/installed.json"),
@@ -1270,4 +1274,648 @@ mod library_scan_tests {
         ));
         fs::remove_dir_all(root).unwrap();
     }
+}
+
+// A chat ID is looked up in completed library manifests, never interpreted as a path.
+#[derive(Clone, Debug)]
+pub(crate) struct LocalGguf {
+    pub name: String,
+    pub files: Vec<PathBuf>,
+    pub projector: Option<PathBuf>,
+    pub digest: String,
+    pub meta: Arc<crate::gguf::Metadata>,
+}
+impl LocalGguf {
+    pub fn details(&self) -> serde_json::Value {
+        let mut v = self.meta.show(self.projector.is_some());
+        v["name"] = serde_json::json!(self.name);
+        v["model"] = v["name"].clone();
+        v["size"] = v["sizeBytes"].clone();
+        v["digest"] = serde_json::json!(self.digest);
+        v
+    }
+}
+fn shards(path: &str) -> Option<Vec<String>> {
+    let base = path.strip_suffix(".gguf")?;
+    if let Some((head, n)) = base.rsplit_once("-of-") {
+        if n.len() == 5 && n.bytes().all(|b| b.is_ascii_digit()) {
+            let prefix = head.strip_suffix("-00001")?;
+            let count = n.parse::<usize>().ok().filter(|v| (1..=512).contains(v))?;
+            return Some(
+                (1..=count)
+                    .map(|i| format!("{prefix}-{i:05}-of-{n}.gguf"))
+                    .collect(),
+            );
+        }
+    }
+    Some(vec![path.to_owned()])
+}
+fn installed_ggufs(root: &Path, wanted: Option<&str>) -> Result<Vec<LocalGguf>, String> {
+    static CACHE: std::sync::OnceLock<Mutex<HashMap<String, Arc<crate::gguf::Metadata>>>> =
+        std::sync::OnceLock::new();
+    let mut out = Vec::new();
+    for entry in scan_library(root)? {
+        let base = root.join(&entry.id);
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            if fs::symlink_metadata(&base).map_or(true, |m| m.file_attributes() & 0x400 != 0) {
+                continue;
+            }
+        }
+        let resolve = |name: &str| -> Option<PathBuf> {
+            let expected = entry.files.iter().find(|f| f.path == name)?;
+            let mut file = base.clone();
+            for component in name.split('/') {
+                file.push(component);
+                let md = fs::symlink_metadata(&file).ok()?;
+                if md.is_symlink() {
+                    return None;
+                }
+                #[cfg(windows)]
+                {
+                    use std::os::windows::fs::MetadataExt;
+                    if md.file_attributes() & 0x400 != 0 {
+                        return None;
+                    }
+                }
+            }
+            let meta = file.metadata().ok()?;
+            (meta.is_file() && meta.len() == expected.bytes).then_some(file)
+        };
+        let is_projector = |p: &str| p.to_ascii_lowercase().contains("mmproj");
+        let mut projectors = entry
+            .files
+            .iter()
+            .filter(|f| is_projector(&f.path) && f.path.ends_with(".gguf"))
+            .collect::<Vec<_>>();
+        projectors.sort_by_key(|f| {
+            let lower = f.path.to_ascii_lowercase();
+            if lower.contains("bf16") {
+                0
+            } else if lower.contains("f16") {
+                1
+            } else {
+                2
+            }
+        });
+        let projector = projectors.iter().find_map(|f| resolve(&f.path));
+        for model in &entry.files {
+            if is_projector(&model.path) {
+                continue;
+            }
+            let Some(parts) = shards(&model.path) else {
+                continue;
+            };
+            let name = entry
+                .alias
+                .clone()
+                .filter(|a| {
+                    !a.is_empty() && !out.iter().any(|existing: &LocalGguf| existing.name == *a)
+                })
+                .unwrap_or_else(|| format!("gguf:{}/{}", entry.id, model.path));
+            if name.len() > 512 || wanted.is_some_and(|id| id != name) {
+                continue;
+            }
+            let Some(files) = parts.iter().map(|p| resolve(p)).collect::<Option<Vec<_>>>() else {
+                continue;
+            };
+            let mut hash = Sha256::new();
+            hash.update(&entry.revision);
+            hash.update(&name);
+            for p in files.iter().chain(projector.iter()) {
+                let m = p.metadata().map_err(|e| e.to_string())?;
+                hash.update(format!("{:?}:{:?}:{}", p, m.modified(), m.len()));
+            }
+            let digest = format!("{:x}", hash.finalize());
+            let cache = CACHE.get_or_init(Default::default);
+            let cached = cache
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .get(&digest)
+                .cloned();
+            let meta = if let Some(m) = cached {
+                m
+            } else {
+                let Ok(m) = crate::gguf::inspect(&files) else {
+                    continue;
+                };
+                if m.number("block_count") == 0
+                    || m.kv_bytes().is_none()
+                    || m.number("pooling_type") > 0
+                    || matches!(m.arch(), "clip" | "mmproj" | "bert")
+                {
+                    continue;
+                }
+                let m = Arc::new(m);
+                let mut cache = cache.lock().unwrap_or_else(|e| e.into_inner());
+                if cache.len() >= 128 {
+                    cache.clear()
+                }
+                cache.insert(digest.clone(), m.clone());
+                m
+            };
+            out.push(LocalGguf {
+                name,
+                files,
+                projector: projector.clone(),
+                digest,
+                meta,
+            });
+        }
+    }
+    scan_ollama_blob_store(&mut out, wanted, CACHE.get_or_init(Default::default));
+    Ok(out)
+}
+fn ollama_models_root() -> Option<PathBuf> {
+    std::env::var_os("OLLAMA_MODELS")
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("USERPROFILE")
+                .or_else(|| std::env::var_os("HOME"))
+                .map(|home| PathBuf::from(home).join(".ollama/models"))
+        })
+        .filter(|dir| dir.is_dir())
+}
+fn scan_ollama_blob_store(
+    out: &mut Vec<LocalGguf>,
+    wanted: Option<&str>,
+    cache: &Mutex<HashMap<String, Arc<crate::gguf::Metadata>>>,
+) {
+    let Some(base) = ollama_models_root() else {
+        return;
+    };
+    let manifests_root = base.join("manifests");
+    if !manifests_root.is_dir() {
+        return;
+    }
+    let blobs_root = base.join("blobs");
+    let mut stack = vec![(manifests_root.clone(), Vec::<String>::new())];
+    while let Some((dir, parts)) = stack.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Ok(md) = fs::symlink_metadata(&path) else {
+                continue;
+            };
+            if md.is_symlink() {
+                continue;
+            }
+            let Some(seg) = entry.file_name().to_str().map(str::to_owned) else {
+                continue;
+            };
+            let mut next_parts = parts.clone();
+            next_parts.push(seg);
+            if md.is_dir() {
+                if next_parts.len() < 4 {
+                    stack.push((path, next_parts));
+                }
+                continue;
+            }
+            if !md.is_file() || next_parts.len() != 4 {
+                continue;
+            }
+            let (registry, ns, repo, tag) = (
+                &next_parts[0],
+                &next_parts[1],
+                &next_parts[2],
+                &next_parts[3],
+            );
+            let name = if registry == "registry.ollama.ai" && ns == "library" {
+                format!("{repo}:{tag}")
+            } else if registry == "registry.ollama.ai" {
+                format!("{ns}/{repo}:{tag}")
+            } else {
+                format!("{registry}/{ns}/{repo}:{tag}")
+            };
+            if wanted.is_some_and(|w| w != name) || out.iter().any(|existing| existing.name == name)
+            {
+                continue;
+            }
+            let Ok(bytes) = fs::read(&path) else {
+                continue;
+            };
+            let Ok(manifest) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+                continue;
+            };
+            let Some(layers) = manifest["layers"].as_array() else {
+                continue;
+            };
+            let mut model_blob: Option<PathBuf> = None;
+            let mut projector_blob: Option<PathBuf> = None;
+            for layer in layers {
+                let Some(media) = layer["mediaType"].as_str() else {
+                    continue;
+                };
+                let Some(hash) = layer["digest"]
+                    .as_str()
+                    .and_then(|d| d.strip_prefix("sha256:"))
+                    .filter(|h| h.len() == 64 && h.bytes().all(|b| b.is_ascii_hexdigit()))
+                else {
+                    continue;
+                };
+                let file = blobs_root.join(format!("sha256-{hash}"));
+                if !file.is_file() {
+                    continue;
+                }
+                if media == "application/vnd.ollama.image.model" && model_blob.is_none() {
+                    model_blob = Some(file);
+                } else if media == "application/vnd.ollama.image.projector"
+                    && projector_blob.is_none()
+                {
+                    projector_blob = Some(file);
+                }
+            }
+            let Some(model_file) = model_blob else {
+                continue;
+            };
+            let mut hasher = Sha256::new();
+            hasher.update(b"ollama-blob:");
+            hasher.update(&name);
+            for p in std::iter::once(&model_file).chain(projector_blob.iter()) {
+                if let Ok(m) = p.metadata() {
+                    hasher.update(format!("{:?}:{:?}:{}", p, m.modified(), m.len()));
+                }
+            }
+            let digest = format!("{:x}", hasher.finalize());
+            let cached = cache
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .get(&digest)
+                .cloned();
+            let meta = if let Some(m) = cached {
+                m
+            } else {
+                let Ok(m) = crate::gguf::inspect(std::slice::from_ref(&model_file)) else {
+                    continue;
+                };
+                if m.number("block_count") == 0
+                    || m.kv_bytes().is_none()
+                    || m.number("pooling_type") > 0
+                    || matches!(m.arch(), "clip" | "mmproj" | "bert")
+                {
+                    continue;
+                }
+                let m = Arc::new(m);
+                let mut guard = cache.lock().unwrap_or_else(|e| e.into_inner());
+                if guard.len() >= 128 {
+                    guard.clear();
+                }
+                guard.insert(digest.clone(), m.clone());
+                m
+            };
+            out.push(LocalGguf {
+                name,
+                files: vec![model_file],
+                projector: projector_blob,
+                digest,
+                meta,
+            });
+        }
+    }
+}
+pub(crate) async fn ggufs(
+    app: &tauri::AppHandle,
+    model: Option<String>,
+) -> Result<Vec<LocalGguf>, String> {
+    let base = root(app)?;
+    tauri::async_runtime::spawn_blocking(move || installed_ggufs(&base, model.as_deref()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+pub(crate) async fn gguf(app: &tauri::AppHandle, model: &str) -> Result<LocalGguf, String> {
+    ggufs(app, Some(model.to_owned()))
+        .await?
+        .pop()
+        .ok_or_else(|| "Модель GGUF недоступна или отсутствуют части модели".into())
+}
+
+fn pick_gguf_variant_files(files: &[ModelFile], quant: &str) -> Vec<ModelFile> {
+    let is_proj = |p: &str| p.to_ascii_lowercase().contains("mmproj");
+    let ggufs: Vec<&ModelFile> = files
+        .iter()
+        .filter(|f| f.path.to_ascii_lowercase().ends_with(".gguf") && !is_proj(&f.path))
+        .collect();
+    if ggufs.is_empty() {
+        return Vec::new();
+    }
+    let matches_quant = |path: &str, q: &str| -> bool {
+        let lower = path.to_ascii_lowercase();
+        let needle = q.to_ascii_lowercase();
+        if needle.is_empty() {
+            return false;
+        }
+        // Match quant surrounded by non-alphanumeric delimiters (e.g. -Q4_K_M.gguf or .q4_k_m-00001-of-00002.gguf)
+        for (idx, _) in lower.match_indices(&needle) {
+            let before_ok = idx == 0
+                || !lower.as_bytes()[idx - 1].is_ascii_alphanumeric();
+            let after_idx = idx + needle.len();
+            let after_ok = after_idx >= lower.len()
+                || !lower.as_bytes()[after_idx].is_ascii_alphanumeric();
+            if before_ok && after_ok {
+                return true;
+            }
+        }
+        false
+    };
+    let mut selected_primary: Option<&ModelFile> = None;
+    let candidates: Vec<&ModelFile> = if !quant.is_empty() {
+        ggufs
+            .iter()
+            .copied()
+            .filter(|f| matches_quant(&f.path, quant))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let pool = if !candidates.is_empty() {
+        candidates
+    } else {
+        let mut fallback = Vec::new();
+        for pref in ["q4_k_m", "q4_k_s", "q4_0", "q5_k_m", "q8_0"] {
+            let found: Vec<&ModelFile> = ggufs
+                .iter()
+                .copied()
+                .filter(|f| matches_quant(&f.path, pref))
+                .collect();
+            if !found.is_empty() {
+                fallback = found;
+                break;
+            }
+        }
+        if fallback.is_empty() {
+            ggufs.clone()
+        } else {
+            fallback
+        }
+    };
+    for f in &pool {
+        if shards(&f.path).is_some() {
+            selected_primary = Some(*f);
+            break;
+        }
+    }
+    let Some(primary) = selected_primary else {
+        return Vec::new();
+    };
+    let shard_paths = shards(&primary.path).unwrap_or_default();
+    let mut result = Vec::new();
+    for sp in &shard_paths {
+        if let Some(f) = files.iter().find(|f| f.path == *sp) {
+            result.push(f.clone());
+        } else {
+            return Vec::new();
+        }
+    }
+    // Include best vision projector (mmproj) if present in the repo.
+    let mut projectors: Vec<&ModelFile> = files
+        .iter()
+        .filter(|f| is_proj(&f.path) && f.path.to_ascii_lowercase().ends_with(".gguf"))
+        .collect();
+    projectors.sort_by_key(|f| {
+        let lower = f.path.to_ascii_lowercase();
+        if lower.contains("bf16") {
+            0
+        } else if lower.contains("f16") {
+            1
+        } else {
+            2
+        }
+    });
+    if let Some(proj) = projectors.first() {
+        result.push((*proj).clone());
+    }
+    result
+}
+
+pub(crate) async fn download_gguf_tag(
+    app: &tauri::AppHandle,
+    tag: &str,
+    repo: &str,
+    quant: &str,
+    cancel: Arc<Notify>,
+    mut on_progress: impl FnMut(&str, u64, u64),
+) -> Result<(), String> {
+    on_progress("preparing", 0, 0);
+    let source = tokio::select! {
+        _ = cancel.notified() => return Err("cancelled".into()),
+        value = model_repository_files(repo.to_string()) => value.map_err(|_| "hf_network".to_string())?,
+    };
+    let selected = pick_gguf_variant_files(&source.files, quant);
+    if selected.is_empty() {
+        return Err("hf_no_variant".into());
+    }
+    let total = selected
+        .iter()
+        .try_fold(0u64, |sum, f| sum.checked_add(f.bytes))
+        .ok_or("hf_response")?;
+    let mut hasher = Sha256::new();
+    hasher.update(b"tag:");
+    hasher.update(tag.to_ascii_lowercase().as_bytes());
+    let id = format!("gguf-{}", &format!("{:x}", hasher.finalize())[..16]);
+    let base = root(app)?;
+    fs::create_dir_all(&base).map_err(|e| e.to_string())?;
+    let base = fs::canonicalize(base).map_err(|e| e.to_string())?;
+    let folder = base.join(&id);
+    fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(15))
+        .read_timeout(Duration::from_secs(60))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let mut completed = 0u64;
+    on_progress("downloading", 0, total);
+    let mut last = std::time::Instant::now();
+    for entry in &selected {
+        let path = folder.join(&entry.path);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        if path.is_file()
+            && fs::metadata(&path).ok().map(|m| m.len()) == Some(entry.bytes)
+        {
+            completed = completed.saturating_add(entry.bytes);
+            on_progress("downloading", completed, total);
+            continue;
+        }
+        let url = resolve_url(&source.repo, &source.revision, &entry.path)?;
+        let fut = fetch_file(&client, url, &path, entry, |count| {
+            if last.elapsed() > Duration::from_millis(150) {
+                on_progress("downloading", completed.saturating_add(count), total);
+                last = std::time::Instant::now();
+            }
+        });
+        tokio::select! {
+            _ = cancel.notified() => return Err("cancelled".into()),
+            res = fut => res?,
+        };
+        completed = completed.saturating_add(entry.bytes);
+        on_progress("downloading", completed, total);
+    }
+    on_progress("installing", total, total);
+    let installed = InstalledModel {
+        id,
+        repo: source.repo,
+        revision: source.revision,
+        task: source.task,
+        family: source.family,
+        billions: source.billions,
+        bytes: total,
+        installed_at: std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as u64,
+        files: selected,
+        alias: Some(tag.to_string()),
+    };
+    fs::write(
+        folder.join("installed.json"),
+        serde_json::to_vec(&installed).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+pub(crate) fn delete_gguf_by_tag(app: &tauri::AppHandle, tag: &str) -> Result<(), String> {
+    let base = root(app)?;
+    if base.is_dir() {
+        let canonical_base = fs::canonicalize(&base).map_err(|e| e.to_string())?;
+        for entry in fs::read_dir(&canonical_base).map_err(|e| e.to_string())?.flatten() {
+            let folder = entry.path();
+            if !folder.is_dir() {
+                continue;
+            }
+            let Ok(bytes) = fs::read(folder.join("installed.json")) else {
+                continue;
+            };
+            let Ok(model) = serde_json::from_slice::<InstalledModel>(&bytes) else {
+                continue;
+            };
+            let matches_alias = model
+                .alias
+                .as_deref()
+                .is_some_and(|a| a.eq_ignore_ascii_case(tag));
+            let matches_gguf_id = model.files.iter().any(|f| {
+                format!("gguf:{}/{}", model.id, f.path).eq_ignore_ascii_case(tag)
+            });
+            if matches_alias || matches_gguf_id {
+                if fs::canonicalize(&folder).is_ok_and(|p| p.parent() == Some(&canonical_base)) {
+                    fs::remove_dir_all(&folder).map_err(|e| e.to_string())?;
+                    return Ok(());
+                }
+            }
+        }
+    }
+    // Fallback: remove legacy Ollama manifest file if the model was discovered from ~/.ollama/models.
+    if let Some(ollama_base) = ollama_models_root() {
+        let (name, mtag) = tag.rsplit_once(':').unwrap_or((tag, "latest"));
+        let parts: Vec<_> = name.split('/').collect();
+        let (registry, namespace, repository) = match parts.as_slice() {
+            [repo] => ("registry.ollama.ai", "library", *repo),
+            [namespace, repo] => ("registry.ollama.ai", *namespace, *repo),
+            [registry, namespace, repo] => (*registry, *namespace, *repo),
+            _ => return Err("unknown_model".into()),
+        };
+        if ![registry, namespace, repository, mtag]
+            .iter()
+            .any(|part| !valid_file(part) || part.contains('/'))
+        {
+            let manifest = ollama_base
+                .join("manifests")
+                .join(registry)
+                .join(namespace)
+                .join(repository)
+                .join(mtag);
+            if manifest.is_file() {
+                fs::remove_file(&manifest).map_err(|e| e.to_string())?;
+                return Ok(());
+            }
+        }
+    }
+    Err("unknown_model".into())
+}
+#[test]
+fn only_first_shard_is_selectable() {
+    assert_eq!(
+        shards("a/model-00001-of-00002.gguf").unwrap()[1],
+        "a/model-00002-of-00002.gguf"
+    );
+    assert!(shards("model-00002-of-00002.gguf").is_none());
+    assert!(shards("model-00001-of-99999.gguf").is_none());
+}
+
+#[test]
+fn pick_gguf_variant_files_selects_quant_shards_and_projector() {
+    let files = vec![
+        ModelFile { path: "model-Q4_K_M-00001-of-00002.gguf".into(), bytes: 100, sha256: None },
+        ModelFile { path: "model-Q4_K_M-00002-of-00002.gguf".into(), bytes: 200, sha256: None },
+        ModelFile { path: "model-Q8_0.gguf".into(), bytes: 400, sha256: None },
+        ModelFile { path: "mmproj-F16.gguf".into(), bytes: 50, sha256: None },
+        ModelFile { path: "mmproj-BF16.gguf".into(), bytes: 55, sha256: None },
+    ];
+    let picked = pick_gguf_variant_files(&files, "Q4_K_M");
+    let names: Vec<&str> = picked.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(
+        names,
+        vec![
+            "model-Q4_K_M-00001-of-00002.gguf",
+            "model-Q4_K_M-00002-of-00002.gguf",
+            "mmproj-BF16.gguf",
+        ]
+    );
+    let q8 = pick_gguf_variant_files(&files, "Q8_0");
+    let q8_names: Vec<&str> = q8.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(q8_names, vec!["model-Q8_0.gguf", "mmproj-BF16.gguf"]);
+}
+
+#[tokio::test]
+#[ignore = "downloads a tiny GGUF from Hugging Face over the network"]
+async fn live_hf_tiny_gguf_download() {
+    let repo = "ggml-org/tinygemma3-GGUF";
+    let source = model_repository_files(repo.to_string()).await.unwrap();
+    let picked = pick_gguf_variant_files(&source.files, "Q8_0");
+    assert!(!picked.is_empty(), "expected Q8_0 GGUF in {repo}");
+    let primary = picked
+        .iter()
+        .find(|f| !f.path.to_ascii_lowercase().contains("mmproj"))
+        .unwrap();
+    eprintln!(
+        "repo={} revision={} picked={} bytes={}",
+        source.repo, source.revision, primary.path, primary.bytes
+    );
+    let folder = std::env::temp_dir().join(format!(
+        "cosmocode-hf-tiny-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::create_dir_all(&folder).unwrap();
+    let target = folder.join(&primary.path);
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent).unwrap();
+    }
+    let client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(15))
+        .read_timeout(Duration::from_secs(60))
+        .build()
+        .unwrap();
+    let mut last_progress = 0u64;
+    let url = resolve_url(&source.repo, &source.revision, &primary.path).unwrap();
+    fetch_file(&client, url, &target, primary, |done| last_progress = done)
+        .await
+        .unwrap();
+    assert_eq!(last_progress, primary.bytes);
+    let meta = crate::gguf::inspect(std::slice::from_ref(&target)).unwrap();
+    eprintln!(
+        "downloaded & inspected GGUF: arch={} params={} ctx={} kv={:?}",
+        meta.arch(),
+        meta.parameters,
+        meta.number("context_length"),
+        meta.kv_bytes()
+    );
+    assert!(meta.number("block_count") > 0);
+    let _ = fs::remove_dir_all(&folder);
 }

@@ -61,7 +61,8 @@ type ConversationMessagesProps = {
   openChanges: (requestId: string, path?: string) => void;
   latestReplyId: string | undefined;
   setDiffTarget: Dispatch<SetStateAction<{ requestId: string; path?: string } | null>>;
-  setProjectTab: Dispatch<SetStateAction<"files" | "context" | "diff">>;
+  setProjectTab: Dispatch<SetStateAction<"files" | "context" | "diff" | "subagents">>;
+  onOpenSubagent?: (subagentId: string) => void;
   copiedMessage: number | null;
   copyMessage: (text: string, index: number) => Promise<void>;
   selectRevision: (pager: RevisionPager, next: number) => Promise<void>;
@@ -102,6 +103,7 @@ export function ConversationMessages({
   latestReplyId,
   setDiffTarget,
   setProjectTab,
+  onOpenSubagent,
   copiedMessage,
   copyMessage,
   selectRevision,
@@ -174,6 +176,7 @@ export function ConversationMessages({
                           : message.run
                       }
                       sources={message.sources ?? []}
+                      onOpenSubagent={onOpenSubagent}
                     />
                   ) : null}
                   {!message.run && message.sources?.length ? (

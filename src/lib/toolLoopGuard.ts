@@ -265,6 +265,12 @@ export class ToolLoopGuard {
       if (normalized) this.deniedPaths.add(normalized);
     }
   }
+  canConsumeActions(limit: number, count: number) {
+    return (
+      this.actionCount + count <= limit &&
+      (!this.completionUsed || this.completionActions + count <= 6)
+    );
+  }
   consume(limit: number) {
     return ++this.actionCount <= limit;
   }

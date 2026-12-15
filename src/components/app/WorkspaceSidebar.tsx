@@ -8,9 +8,8 @@ import type { Chat, ContextMenu, Project } from "../../types/workspace";
 import { CatalogUpdateDot } from "../CatalogUpdateDot";
 import { ChatFilterMenu } from "../chat/ChatFilterMenu";
 import { DisclosureIcon, PinnedStarIcon } from "../ui/Icons";
-import { McpIcon } from "../McpWorkspace";
 import { SidebarTaskIndicator } from "../SidebarTaskIndicator";
-import { FolderIcon, MoreIcon, PlusIcon, SearchIcon, StorageIcon } from "./AppIcons";
+import { FolderIcon, McpIcon, MoreIcon, PlusIcon, SearchIcon, StorageIcon } from "./AppIcons";
 import { ChatRow } from "./ChatRow";
 
 type WorkspaceSidebarProps = {

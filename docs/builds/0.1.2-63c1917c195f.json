@@ -1,0 +1,36 @@
+{
+  "version": "0.1.2",
+  "platform": "windows-x64",
+  "profile": "release",
+  "configuration": "src-tauri/tauri.release.conf.json",
+  "baseCommit": "af26f46734486229bb64b142162de37ec11aeb49",
+  "dirty": true,
+  "localBuild": true,
+  "packagedAt": "2026-12-13T09:31:27.5064851+05:00",
+  "signed": false,
+  "artifacts": [
+    {
+      "sha256": "f3e197ebacb18b529419b555ddf7b2cc37c313655c6f2ac792eb15f72911d590",
+      "file": "CosmoCode.exe",
+      "bytes": 27194368
+    },
+    {
+      "sha256": "63c1917c195f1f67bc1fdb80f19513afaf9d935e75992377f019f035bb4a9702",
+      "file": "CosmoCode_0.1.2_x64-setup.exe",
+      "bytes": 54884455
+    }
+  ],
+  "verification": [
+    "cargo test --offline --lib (128 passed, 13 ignored)",
+    "llama_engine live_stream (Qwen3.5 2B)",
+    "Regression suite (50 passed)",
+    "Installer logic, migration and prerequisites fixtures",
+    "Isolated release runtime: 26 adapter tools, GGUF and Ollama Qwen3.5 2B responses",
+    "NSIS retry: verified unique __TAURI_BUNDLE_TYPE_VAR_NSS in tested executable"
+  ],
+  "limitations": [
+    "Installer not run",
+    "Optional llama-server runtime and model weights not bundled",
+    "No Rust MoE live run"
+  ]
+}

@@ -117,6 +117,7 @@ function formatModelToken(part: string): string {
 }
 
 export function modelDisplayName(tag: string): string {
+  if (tag.startsWith("gguf:")) return tag.split("/").pop()!.replace(/\.gguf$/i, "");
   if (tag.startsWith("api:")) {
     const rest = tag.slice(4);
     const colonIdx = rest.indexOf(":");
@@ -207,7 +208,7 @@ export function catalogWithInstalled(models: LocalModel[]): CatalogModel[] {
       family: base?.family ?? model.name.split(":")[0],
       parameters: model.details?.parameter_size ?? (billions ? `${billions}B` : ""),
       billions,
-      description: "Установлена в вашей Ollama.",
+      description: "GGUF · llama.cpp",
       downloadable: false,
     });
   }

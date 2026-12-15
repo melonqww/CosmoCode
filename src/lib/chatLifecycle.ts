@@ -36,6 +36,20 @@ export type AgentEvent = {
   toolName?: string;
   evidence?: { status: string; reason: string };
   artifact?: DocumentArtifact;
+  subagent?: {
+    id: string;
+    chatId: string;
+    name: string;
+    task: string;
+    model: string;
+    modelDisplayName: string;
+    effort?: string;
+    contextLimit: number;
+    status: "queued" | "running" | "completed" | "failed" | "stopped";
+    messagesToParent?: { id: string; text: string; status?: string; sentAt: number }[];
+    artifacts?: DocumentArtifact[];
+    stepCount?: number;
+  };
   id?: string;
   title: string;
   detail?: string;

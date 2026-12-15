@@ -131,19 +131,19 @@ export function useChatDrafts(key: string) {
       active = false;
     };
   }, [key, ready, loadAttempt]);
-  const update = useCallback(
-    <K extends keyof Draft>(field: K, value: SetStateAction<Draft[K]>) => {
-      const previous = store.current.get(key) ?? empty();
+  const updateForKey = useCallback(
+    <K extends keyof Draft>(targetKey: string, field: K, value: SetStateAction<Draft[K]>) => {
+      const previous = store.current.get(targetKey) ?? empty();
       const next = {
         ...previous,
         [field]:
           typeof value === "function" ? (value as (current: Draft[K]) => Draft[K])(previous[field]) : value,
       };
-      store.current.set(key, next);
-      modified.current.add(key);
+      store.current.set(targetKey, next);
+      modified.current.add(targetKey);
       {
-        if (field === "files") dirtyFiles.current.set(key, next.files);
-        dirty.current.set(key, next);
+        if (field === "files") dirtyFiles.current.set(targetKey, next.files);
+        dirty.current.set(targetKey, next);
         if (timer.current) clearTimeout(timer.current);
         timer.current = setTimeout(() => {
           void flush().catch(() => {});
@@ -151,7 +151,11 @@ export function useChatDrafts(key: string) {
       }
       setRevision((value) => value + 1);
     },
-    [key, flush],
+    [flush],
+  );
+  const update = useCallback(
+    <K extends keyof Draft>(field: K, value: SetStateAction<Draft[K]>) => updateForKey(key, field, value),
+    [key, updateForKey],
   );
   // Revision triggers a render after edits and hydration; the map keeps all chat drafts.
   void revision;
@@ -161,6 +165,10 @@ export function useChatDrafts(key: string) {
     pendingLinks: current.links,
     files: current.files,
     setDraft: useCallback((value: SetStateAction<string>) => update("text", value), [update]),
+    setDraftForKey: useCallback(
+      (targetKey: string, value: SetStateAction<string>) => updateForKey(targetKey, "text", value),
+      [updateForKey],
+    ),
     setPendingLinks: useCallback((value: SetStateAction<string[]>) => update("links", value), [update]),
     setFiles: useCallback((value: SetStateAction<File[]>) => update("files", value), [update]),
     ready: ready && loadedFiles.current.has(key),

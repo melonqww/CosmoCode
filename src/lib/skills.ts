@@ -4,9 +4,15 @@ import builtinCatalog from "../../tools/builtin-skills.json";
 import type { ToolDefinition } from "./taskTools";
 import {runExtensionInstall,cancelExtensionResource} from "./extensionTransfers";
 
+export type SkillCollection = {
+  branch: string;
+  unified: boolean;
+  members: { id: string; name: string; folder: string; description: string }[];
+};
 export type Skill = (typeof reviewedCatalog)[number] & {
   origin?: "github" | "builtin" | "user";
   retiredReason?: string;
+  collection?: SkillCollection;
 };
 export const skillCatalog: Skill[] = [...(builtinCatalog as Skill[]), ...reviewedCatalog];
 function mergePersonal(custom: Skill[] = [], catalog: Skill[] = reviewedCatalog) {
@@ -59,6 +65,8 @@ export type GithubInspectResult = {
   license: string;
   stars: number;
   skills: GithubSkillCandidate[];
+  limited?: boolean;
+  scope?: string;
 };
 export type GithubImportRequest = {
   id: string;
@@ -70,8 +78,28 @@ export type GithubImportRequest = {
   revision: string;
   folder: string;
   files: GithubSkillFileCandidate[];
-  overwrite?: boolean;
+  collection?: SkillCollection;
 };
+export function collectionRequest(
+  source: GithubInspectResult,
+  selected: (GithubSkillCandidate & {customId:string; customName:string})[],
+  command: string, name:string, unified:boolean,
+): GithubImportRequest {
+  const members = selected.map(item => ({
+    id: item.customId.trim().replace(/^\/+/, "").toLowerCase(),
+    name: item.customName.trim(), folder: item.folder,
+    description: Array.from(item.description).slice(0,220).join(""),
+  }));
+  const files = selected.flatMap((item, i) => item.files.map(f => ({
+    ...f, path: "sections/" + members[i].id + "/" + f.path,
+  })));
+  return {
+    id: command, name: name.trim(), author: source.author, license: source.license,
+    description: members.map(m => m.name).join(" · ").slice(0,200),
+    repository: source.repository, revision: source.revision, folder: source.scope || ".",
+    collection: { members, branch: source.branch, unified }, files,
+  };
+}
 export const localSkills = {
   list: async () => {
     const state = await invoke<SkillState>("skills_list");

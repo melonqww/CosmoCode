@@ -145,10 +145,23 @@ fn local_support(body: &Value) -> ImageSupport {
 }
 #[tauri::command]
 pub async fn model_image_support(
+    app: tauri::AppHandle,
     model: String,
     base_url: Option<String>,
     api_key: Option<String>,
 ) -> ImageSupport {
+    if base_url.is_none()
+        && crate::inference::LocalBackend::for_model(&model)
+            == crate::inference::LocalBackend::Llama
+    {
+        return match crate::model_library::gguf(&app, &model).await {
+            Ok(m) => local_support(&m.details()),
+            Err(_) => ImageSupport::from(None, "metadata_unavailable"),
+        };
+    }
+    lookup(model, base_url, api_key).await
+}
+async fn lookup(model: String, base_url: Option<String>, api_key: Option<String>) -> ImageSupport {
     // API lookup is cache-only: never contact a provider or issue a generation probe here.
     if let Some(base) = base_url {
         return api_support(&base, api_key.as_deref().unwrap_or(""), &model);
@@ -290,7 +303,7 @@ mod tests {
             ("unknown-vision-999b", ImageState::Unknown),
         ] {
             assert_eq!(
-                model_image_support(
+                lookup(
                     model.into(),
                     Some(base.clone()),
                     Some("fixture-token".into())

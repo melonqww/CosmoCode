@@ -71,3 +71,12 @@
 .github-risk-badge.caution{color:#eab308;border-color:rgba(234,179,8,.35)}
 .github-risk-badge.warning{color:#f97316;border-color:rgba(249,115,22,.45)}
 @media(max-width:600px){.github-import-fields{grid-template-columns:1fr}}
+
+.skill-group-options {display:grid;gap:10px;padding:12px;border:1px solid var(--line);border-radius:10px;font-size:13px;overflow-wrap:anywhere}
+.skill-group-options small,.skill-group-options code {color:var(--muted)}
+.skill-group-options summary {cursor:pointer}
+.skill-group-options input[type=checkbox]{margin-right:8px;vertical-align:middle}
+.skill-group-modes {display:flex;flex-wrap:wrap;gap:4px}
+.skill-group-modes button {flex:1;padding:7px 10px;background:transparent;color:inherit;border:1px solid var(--line);border-radius:7px;font:inherit;cursor:pointer}
+.skill-group-modes button[aria-pressed=true] {background:var(--hover);border-color:var(--line-strong);font-weight:600}
+.skill-group-options .github-import-fields input {min-width:0;padding:8px;color:inherit;background:transparent;border:1px solid var(--line);border-radius:6px}

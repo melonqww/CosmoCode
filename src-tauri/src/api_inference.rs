@@ -29,10 +29,10 @@ fn normalize_base_url(raw: &str) -> String {
     raw.trim().trim_end_matches('/').to_owned()
 }
 
-fn build_client() -> Result<Client, String> {
+fn build_stream_client() -> Result<Client, String> {
     Client::builder()
         .connect_timeout(Duration::from_secs(15))
-        .timeout(Duration::from_secs(300))
+        .read_timeout(Duration::from_secs(90))
         .build()
         .map_err(|e| format!("HTTP client error: {e}"))
 }
@@ -127,9 +127,15 @@ async fn fetch_google_model_metadata(
 
 #[tauri::command]
 pub fn api_stop_chat(request_id: String) -> Result<(), String> {
-    if let Ok(mut map) = API_CANCELS.lock() {
-        if let Some(notify) = map.remove(&request_id) {
-            notify.notify_waiters();
+    if request_id.is_empty() {
+        return Ok(());
+    }
+    let child_prefix = format!("{request_id}:");
+    if let Ok(map) = API_CANCELS.lock() {
+        for (id, notify) in map.iter() {
+            if id == &request_id || id.starts_with(&child_prefix) {
+                notify.notify_one();
+            }
         }
     }
     Ok(())
@@ -144,7 +150,7 @@ pub async fn api_test_connection(
     if base.is_empty() {
         return Err("Укажите Base URL провайдера".into());
     }
-    let client = build_client()?;
+    let client = build_stream_client()?;
     let url = format!("{base}/models");
     let mut req = client.get(&url);
     let key = api_key.trim();
@@ -235,10 +241,10 @@ impl Drop for CancelGuard {
 }
 
 #[derive(Default, Debug, Clone, PartialEq, Eq)]
-struct StreamedToolCall {
-    id: String,
-    name: String,
-    args: String,
+pub(crate) struct StreamedToolCall {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) args: String,
     extra_content: Option<Value>,
 }
 
@@ -249,7 +255,7 @@ fn looks_like_complete_json_object(raw: &str) -> bool {
         && serde_json::from_str::<Value>(trimmed).is_ok()
 }
 
-fn merge_streamed_tool_call(tool_calls: &mut Vec<StreamedToolCall>, call: &Value) {
+pub(crate) fn merge_streamed_tool_call(tool_calls: &mut Vec<StreamedToolCall>, call: &Value) {
     let incoming_id = call.get("id").and_then(|v| v.as_str()).unwrap_or("").trim();
     let incoming_name = call
         .pointer("/function/name")
@@ -690,7 +696,7 @@ pub async fn api_stream_chat(
     }
     let _guard = CancelGuard(request_id.clone());
 
-    let client = build_client()?;
+    let client = build_stream_client()?;
     let url = format!("{base}/chat/completions");
 
     let mut payload = json!({
@@ -807,15 +813,26 @@ pub async fn api_stream_chat(
     loop {
         let chunk_opt = tokio::select! {
             _ = cancel.notified() => return Err("Генерация остановлена".into()),
-            chunk = resp.chunk() => chunk.map_err(|e| format!("Ошибка чтения потока API: {e}"))?,
+            timed = tokio::time::timeout(Duration::from_secs(90), resp.chunk()) => match timed {
+                Ok(res) => res.map_err(|e| format!("Ошибка чтения потока API: {e}"))?,
+                Err(_) => return Err("Превышено время ожидания ответа от API (проверьте интернет)".into()),
+            },
         };
-        let Some(chunk) = chunk_opt else {
-            break;
+        let eof = match chunk_opt {
+            Some(chunk) => {
+                if buffer.len().saturating_add(chunk.len()) > 16 * 1024 * 1024 {
+                    return Err("Ответ API слишком большой".into());
+                }
+                buffer.extend_from_slice(&chunk);
+                false
+            }
+            None => {
+                if !buffer.is_empty() {
+                    buffer.push(b'\n');
+                }
+                true
+            }
         };
-        if buffer.len().saturating_add(chunk.len()) > 16 * 1024 * 1024 {
-            return Err("Ответ API слишком большой".into());
-        }
-        buffer.extend_from_slice(&chunk);
         while let Some(pos) = buffer.iter().position(|byte| *byte == b'\n') {
             let raw_line: Vec<u8> = buffer.drain(..=pos).collect();
             let line = String::from_utf8_lossy(&raw_line).trim().to_owned();
@@ -982,6 +999,9 @@ pub async fn api_stream_chat(
                 }
             }
         }
+        if eof {
+            break;
+        }
     }
 
     let (rem_thinking, rem_content) = tag_splitter.flush();
@@ -990,6 +1010,20 @@ pub async fn api_stream_chat(
     }
     if !rem_content.is_empty() {
         content.push_str(&rem_content);
+    }
+    if !rem_thinking.is_empty() || !rem_content.is_empty() {
+        let _ = on_event.send(json!({
+            "content": rem_content,
+            "thinking": rem_thinking,
+            "done": false,
+            "stage": if rem_content.is_empty() { "thinking" } else { "answer" },
+            "resetContent": false,
+            "doneReason": "",
+            "promptTokens": prompt_tokens,
+            "outputTokens": output_tokens,
+            "contextTokens": prompt_tokens + output_tokens,
+            "effectiveContext": effective_ctx,
+        }));
     }
 
     let formatted_calls: Vec<Value> = tool_calls
@@ -1081,7 +1115,7 @@ pub async fn api_transcribe_speech(
     {
         return Err("Некорректный идентификатор модели для распознавания речи".into());
     }
-    let client = build_client()?;
+    let client = build_stream_client()?;
     let key = api_key.trim();
 
     if is_google_host(&base) {

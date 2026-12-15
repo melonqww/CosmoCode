@@ -1,7 +1,6 @@
 import { useWorkspaceValue } from "../../lib/workspaceStorage";
 import { useThinkingSupport } from "../../lib/useThinkingSupport";
 import type { ApiProviderConfig } from "../../types/workspace";
-import { CatalogSelect } from "../ui/CatalogSelect";
 import { SnapSlider } from "../ui/SnapSlider";
 import { t } from "../../i18n";
 
@@ -167,7 +166,7 @@ export function ThinkingControls({
           <p className="thinking-explanation">
             {t(
               controls.reason === "engine_ignores_disable"
-                ? "В проверенной связке этих весов и версии Ollama размышление продолжается даже при запросе отключения."
+                ? "В проверенной связке этих весов и версии llama-server размышление продолжается даже при запросе отключения."
                 : "Модель предоставляет только режимы с размышлением. Отключение недоступно.",
             )}
           </p>
@@ -185,28 +184,27 @@ export function ThinkingControls({
         </label>
       )}
       {enabled && levels.length > 0 && (
-        <div className="thinking-level">
-          <span>{t("Глубина размышления")}</span>
-          <CatalogSelect
-            label={t("Глубина размышления")}
-            value={level}
-            options={levels.map((value) => ({
-              value,
-              label:
-                (
-                  {
-                    low: t("Низкая"),
-                    medium: t("Средняя"),
-                    high: t("Высокая"),
-                    minimal: t("Минимальная"),
-                    xhigh: t("Очень высокая"),
-                  } as Record<string, string>
-                )[value] ?? value,
-            }))}
-            onChange={(level) =>
-              setPreferences((current) => ({ ...current, [model]: { enabled: true, level } }))
-            }
+        <div className="thinking-level-slider">
+          <div className="thinking-status">
+            <span>{t("Усилие к задаче")}</span>
+            <strong>{t(LEVEL_LABELS[level] ?? level)}</strong>
+          </div>
+          <SnapSlider
+            value={Math.max(0, levels.indexOf(level))}
+            min={0}
+            max={levels.length - 1}
+            marks={levels.map((_, index) => index)}
+            label={t("Усилие к задаче")}
+            onChange={(index) => {
+              const nextLevel = levels[index] ?? levels[0];
+              setPreferences((current) => ({ ...current, [model]: { enabled: true, level: nextLevel } }));
+            }}
           />
+          <div className="catalog-slider-labels">
+            {levels.map((lvl) => (
+              <span key={lvl}>{t(LEVEL_SHORT_LABELS[lvl] ?? lvl)}</span>
+            ))}
+          </div>
         </div>
       )}
     </div>

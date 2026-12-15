@@ -38,7 +38,7 @@ export function useSkillCommands(
     ? t("Скилл /{{command}} уже есть в поле ввода. Его нельзя добавить дважды.", { command: warningCommand })
     : "";
   const usedIds = skillInvocations(text)
-    .filter((item) => !range || item.start !== range.start)
+    .filter((item) => (!range || item.start !== range.start) && !item.section)
     .map((item) => item.id);
   async function refresh() {
     const sequence = ++request.current;

@@ -56,8 +56,9 @@ console.log('PASS rail keeps every turn in order and groups exactly ten messages
 
 // Exercise the actual App deletion handler, including cancellation ordering.
 const app=ts.createSourceFile('App.tsx',await readFile('src/App.tsx','utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
+const lifecycle=ts.createSourceFile('useChatLifecycle.ts',await readFile('src/lib/useChatLifecycle.ts','utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TS);
 let deletion;
-function find(node){if(ts.isFunctionDeclaration(node)&&node.name?.text==='confirmDeletion')deletion=node.getText(app);ts.forEachChild(node,find);}find(app);
+function find(node){if(ts.isFunctionDeclaration(node)&&node.name?.text==='confirmDeletion')deletion=node.getText(lifecycle);ts.forEachChild(node,find);}find(lifecycle);
 assert(deletion);
 const state={projects:[{id:'p',name:'Project'}],chats:[{id:'a',projectId:'p'},{id:'b',projectId:'p',archived:true},{id:'other',projectId:null}],pending:{projectId:'p'},selected:'a'};
 const set=key=>value=>{state[key]=typeof value==='function'?value(state[key]):value;};

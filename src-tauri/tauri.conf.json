@@ -37,6 +37,7 @@
       "resources/adapters/**/*",
       "resources/legal/**/*",
       "resources/whisper/**/*",
+      "resources/llama/**/*",
       "resources/sounds/**/*"
     ],
     "targets": "all",

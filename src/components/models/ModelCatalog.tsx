@@ -32,14 +32,14 @@ function normalizeDisplay(value: CatalogDisplay): CatalogDisplay {
 }
 function downloadError(error: string) {
   const messages: Record<string, string> = {
-    connection: "Не удалось связаться с Ollama. Запустите её и попробуйте снова.",
+    connection: "Не удалось связаться с локальным движком llama-server. Перезапустите его и попробуйте снова.",
     hf_network: "Нет соединения с Hugging Face. Проверьте интернет и попробуйте снова.",
     hf_rate_limit: "Hugging Face временно ограничил запросы. Попробуйте немного позже.",
     hf_access: "Эта модель требует доступа в аккаунте Hugging Face.",
     hf_response: "Hugging Face вернул некорректный ответ.",
-    hf_no_variant: "Этот вариант GGUF недоступен для загрузки через Ollama.",
+    hf_no_variant: "Этот вариант GGUF недоступен для автоматической загрузки.",
     incomplete: "Загрузка оборвалась. Нажмите скачать, чтобы продолжить.",
-    invalid_response: "Ollama вернула непонятный ответ. Обновите её и попробуйте снова.",
+    invalid_response: "Движок вернул некорректный ответ. Попробуйте снова.",
     download_busy: "Дождитесь завершения текущей загрузки или отмените её.",
     model_busy: "Модель занята. Остановите её задачи и попробуйте снова.",
   };

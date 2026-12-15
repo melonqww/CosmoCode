@@ -23,8 +23,9 @@ import { ApiProviderSettings, ApiSpeechSettings, DEFAULT_API_PROVIDER } from "..
 import { CompactionModelSection } from "../settings/CompactionModelSettings";
 import type { ApiProviderConfig } from "../../types/workspace";
 import "./ModelTuning.css";
-type Profile = Record<string, number | string[]>;
+type Profile = Record<string, number | string | string[]>;
 type Profiles = Record<string, Profile>;
+type LlamaDevice = { id: string; name: string; totalMib?: number | null; freeMib?: number | null };
 export type ResponseTone = "neutral" | "friendly" | "concise" | "detailed";
 export type ResponseEmoji = "default" | "less" | "none";
 export type ResponseStyle = { tone?: ResponseTone; emoji?: ResponseEmoji };
@@ -101,6 +102,7 @@ export function ModelTuning({
   const profile = profiles[model] ?? {};
   const advisor = useHardwareAdvisor(model, true);
   const [limits, setLimits] = useState<{ threads: number } | null>(null);
+  const [llamaDevices, setLlamaDevices] = useState<LlamaDevice[]>([]);
   const [speechSettings, setSpeechSettings] = useWorkspaceValue("cosmocode.speech-settings.v1", {
     model: "base",
     language: "auto",
@@ -111,6 +113,15 @@ export function ModelTuning({
       .then(setLimits)
       .catch(() => {});
   }, []);
+  useEffect(() => {
+    if (!setup.connected) {
+      setLlamaDevices([]);
+      return;
+    }
+    void invoke<LlamaDevice[]>("list_llama_devices")
+      .then((items) => setLlamaDevices(Array.isArray(items) ? items : []))
+      .catch(() => setLlamaDevices([]));
+  }, [setup.connected]);
   useEffect(() => {
     const refresh = () =>
       setSpeechSettings(
@@ -558,6 +569,38 @@ export function ModelTuning({
                 title={t("Процессор и видеокарта")}
                 description={t("Потоки CPU, режим GPU и загрузка модели")}
               >
+                <section className="tuning-context">
+                  <div>
+                    <h2>{t("Устройство вычислений")}</h2>
+                    <p>
+                      {t(
+                        "По умолчанию llama-server выбирает видеокарту автоматически и при нехватке VRAM сам подстраивает контекст и KV-кэш.",
+                      )}
+                    </p>
+                  </div>
+                  <CatalogSelect
+                    label={t("Устройство вычислений")}
+                    value={typeof profile.device === "string" ? profile.device : "auto"}
+                    onChange={(value) => {
+                      setProfiles((current) => {
+                        const next = { ...(current[model] ?? {}) };
+                        if (!value || value === "auto") delete next.device;
+                        else next.device = value;
+                        return { ...current, [model]: next };
+                      });
+                    }}
+                    options={[
+                      { value: "auto", label: t("Автоматически") },
+                      ...llamaDevices.map((dev) => ({
+                        value: dev.id,
+                        label: dev.totalMib
+                          ? `${dev.name} (${(dev.totalMib / 1024).toFixed(1)} ${t("ГБ")})`
+                          : `${dev.id}: ${dev.name}`,
+                      })),
+                      { value: "none", label: t("Только процессор (CPU)") },
+                    ]}
+                  />
+                </section>
                 {schema.filter((field) => ["num_thread", "num_gpu"].includes(field.key)).map(renderField)}
                 <AnimatedDisclosure title={t("Параметры загрузки")}>
                   <>
@@ -943,7 +986,7 @@ function GpuSetting({
         <h3>{t("Вычисления на GPU")}</h3>
         <p>
           {t(
-            "Автоматически — Ollama распределяет слои по доступной видеопамяти. В ручном режиме указывается число слоёв, а не потоков GPU.",
+            "Автоматически — llama-server распределяет слои по доступной видеопамяти. В ручном режиме указывается число слоёв, а не потоков GPU.",
           )}
         </p>
       </div>

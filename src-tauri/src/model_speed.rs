@@ -130,15 +130,10 @@ pub fn save(
 #[tauri::command]
 pub async fn model_speed_history(app: tauri::AppHandle) -> Result<Value, String> {
     let mut data = machine().await?;
-    let http = reqwest::Client::builder()
-        .no_proxy()
-        .timeout(Duration::from_secs(2))
-        .build()
-        .map_err(|e| e.to_string())?;
-    data["engineVersion"] = match http.get("http://127.0.0.1:11434/api/version").send().await {
-        Ok(r) => r.json::<Value>().await.unwrap_or(Value::Null)["version"].clone(),
-        Err(_) => Value::Null,
-    };
+    data["engineVersion"] = crate::llama_engine::runtime(&app)
+        .await
+        .map(|r| Value::String(r.id))
+        .unwrap_or(Value::Null);
     data["profiles"] = crate::storage::preference(&app, "cosmocode.model-runtime.v1")?;
     data["speech"] = crate::storage::preference(&app, crate::speech::SETTINGS_KEY)?;
     data["thinking"] = crate::storage::preference(&app, "cosmocode.thinking-controls.v1")?;

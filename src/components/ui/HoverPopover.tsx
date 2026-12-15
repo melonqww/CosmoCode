@@ -15,10 +15,12 @@ export function HoverPopover({
   label,
   children,
   className = "",
+  icon,
 }: {
   label: string;
   children: ReactNode;
   className?: string;
+  icon?: ReactNode;
 }) {
   const [open, setOpen] = useState(false),
     [position, setPosition] = useState<{ left: number; top: number } | null>(null);
@@ -140,7 +142,7 @@ export function HoverPopover({
           }
         }}
       >
-        <LinkIcon />
+        {icon ?? <LinkIcon />}
       </button>
       {open &&
         createPortal(

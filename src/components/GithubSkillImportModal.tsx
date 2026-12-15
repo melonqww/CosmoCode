@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { translateGithubText } from "../lib/githubImportI18n";
 import {
+  collectionRequest,
   localSkills,
   skillsChanged,
   type GithubInspectResult,
@@ -18,7 +19,11 @@ type EditableCandidate = GithubSkillCandidate & {
 const SLUG_RE = /^[a-z][a-z0-9-]{0,47}$/;
 const STORAGE_KEY = "cosmocode.github-skill-import-draft.v1";
 
+type ImportMode = "collection" | "unified" | "separate";
 type SavedSkillDraft = {
+  mode?: ImportMode;
+  groupName?: string;
+  groupId?: string;
   url: string;
   result: GithubInspectResult | null;
   items: EditableCandidate[];
@@ -31,6 +36,7 @@ function loadDraft(): SavedSkillDraft {
     if (!raw) return { url: "", result: null, items: [], activeIndex: 0 };
     const parsed = JSON.parse(raw) as Partial<SavedSkillDraft>;
     return {
+      mode: parsed.mode, groupId: parsed.groupId, groupName: parsed.groupName,
       url: typeof parsed.url === "string" ? parsed.url : "",
       result: parsed.result ?? null,
       items: Array.isArray(parsed.items) ? parsed.items : [],
@@ -59,18 +65,21 @@ export function GithubSkillImportModal({
   const [result, setResult] = useState<GithubInspectResult | null>(initial.result);
   const [items, setItems] = useState<EditableCandidate[]>(initial.items);
   const [activeIndex, setActiveIndex] = useState(initial.activeIndex);
+  const [mode,setMode] = useState<ImportMode>(initial.mode ?? "collection");
+  const [groupName,setGroupName] = useState(initial.groupName ?? initial.result?.repository.split("/")[1] ?? "");
+  const [groupId,setGroupId] = useState(initial.groupId ?? "");
   const urlRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     try {
       localStorage.setItem(
         STORAGE_KEY,
-        JSON.stringify({ url, result, items, activeIndex }),
+        JSON.stringify({ url, result, items, activeIndex, mode, groupName, groupId }),
       );
     } catch {
       /* Ignore storage quota errors. */
     }
-  }, [url, result, items, activeIndex]);
+  }, [url, result, items, activeIndex, mode, groupName, groupId]);
 
   useEffect(() => {
     if (open) {
@@ -85,6 +94,7 @@ export function GithubSkillImportModal({
   const active = items[activeIndex] ?? null;
   const selectedItems = items.filter((item) => item.selected);
 
+  const grouped = mode !== "separate" && selectedItems.length > 1;
   function dismiss() {
     if (!busy) onClose();
   }
@@ -99,13 +109,22 @@ export function GithubSkillImportModal({
     try {
       const inspected = await localSkills.inspectGithub(url.trim());
       setResult(inspected);
+      const repo = inspected.repository.split("/")[1];
+      setGroupName(repo);
+      setGroupId(("pack-" + repo.toLowerCase().replace(/[^a-z0-9]+/g,"-")).slice(0,48).replace(/-+$/, ""));
+      const used = new Set<string>();
       setItems(
-        inspected.skills.map((skill, idx) => ({
-          ...skill,
-          selected: inspected.skills.length === 1 || idx === 0,
-          customId: skill.suggestedId,
-          customName: skill.name,
-        })),
+        inspected.skills.map((skill, idx) => {
+          let id = skill.suggestedId;
+          for (let n=2; used.has(id); n++) id = skill.suggestedId.slice(0,44) + "-" + n;
+          used.add(id);
+          return {
+            ...skill,
+            selected: idx === 0,
+            customId: id,
+            customName: skill.name,
+          };
+        }),
       );
     } catch (reason) {
       setError(translateGithubText(String(reason), t));
@@ -144,27 +163,45 @@ export function GithubSkillImportModal({
       seenIds.add(cleanId);
     }
 
+    const packId = groupId.trim().replace(/^\/+/, "").toLowerCase();
+    if (grouped && (!SLUG_RE.test(packId) || !groupName.trim())) {
+      setError(t("Укажите название и корректную команду для группы."));
+      return;
+    }
     setImporting(true);
     setError("");
     try {
-      for (const item of selectedItems) {
-        const cleanId = item.customId.trim().replace(/^\/+/, "").toLowerCase();
-        await localSkills.importGithub({
-          id: cleanId,
-          name: item.customName.trim(),
-          description: item.description,
-          author: result.author,
-          license: result.license,
-          repository: result.repository,
-          revision: result.revision,
-          folder: item.folder,
-          files: item.files,
-        });
+      if (grouped) {
+        const request = collectionRequest(result, selectedItems, packId, groupName, mode === "unified");
+        if (request.files.length > 256 || request.files.reduce((sum,f) => sum + f.bytes,0) > 16*1024*1024) {
+          setError(t("Выберите меньше разделов. Максимум 256 файлов и 16 МБ."));
+          return;
+        }
+        await localSkills.importGithub(request);
+      } else {
+        for (const item of selectedItems) {
+          const cleanId = item.customId.trim().replace(/^\/+/, "").toLowerCase();
+          await localSkills.importGithub({
+            id: cleanId,
+            name: item.customName.trim(),
+            description: item.description,
+            author: result.author,
+            license: result.license,
+            repository: result.repository,
+            revision: result.revision,
+            folder: item.folder,
+            files: item.files,
+          });
+          setItems(previous => previous.map(row => row.folder === item.folder ? {...row, selected:false} : row));
+        }
       }
+      setItems([]);
+      setResult(null);
       skillsChanged();
       onImported();
       onClose();
     } catch (reason) {
+      skillsChanged();
       setError(translateGithubText(String(reason), t));
     } finally {
       setImporting(false);
@@ -269,6 +306,30 @@ export function GithubSkillImportModal({
                 {t("Открыть на GitHub")} ↗
               </a>
 
+              {result.limited && <p>{t("Показаны первые 40 навыков. Укажите ссылку на подпапку для остальных.")}</p>}
+              {items.length > 1 && (
+                <div className="skill-group-options">
+                  <label><input type="checkbox" disabled={busy} checked={selectedItems.length === items.length}
+                    onChange={e => setItems(items.map(item => ({...item,selected:e.target.checked})))}/>
+                    {t("Выбрать все")} ({selectedItems.length}/{items.length})</label>
+                  {selectedItems.length > 1 && <>
+                    <div className="skill-group-modes">
+                      {(["collection","unified","separate"] as const).map(value => (
+                        <button key={value} type="button" disabled={busy} aria-pressed={mode===value} onClick={()=>setMode(value)}>
+                          {value==="collection"?t("Коллекция"):value==="unified"?t("Единый навык"):t("По отдельности")}
+                        </button>
+                      ))}
+                    </div>
+                    {grouped ? <>
+                      <small>{mode==="collection" ? t("Одна карточка. Вызов раздела через /команда:раздел.") : t("Одна команда. Модель выбирает нужные разделы по индексу.")}</small>
+                      <div className="github-import-fields">
+                        <label>{t("Название группы")}<input value={groupName} disabled={busy} maxLength={80} onChange={e=>setGroupName(e.target.value)}/></label>
+                        <label>{t("Команда (без /)")}<input value={groupId} maxLength={48} disabled={busy} onChange={e=>setGroupId(e.target.value)}/></label>
+                      </div>
+                    </> : <small>{t("Каждый навык устанавливается отдельно со своей командой.")}</small>}
+                  </>}
+                </div>
+              )}
               {items.length > 1 && (
                 <div className="github-import-list" role="list">
                   {items.map((item, idx) => (
@@ -280,6 +341,7 @@ export function GithubSkillImportModal({
                     >
                       <input
                         type="checkbox"
+                        disabled={busy}
                         checked={item.selected}
                         onChange={(event) => updateItem(idx, { selected: event.target.checked })}
                         onClick={(event) => event.stopPropagation()}
@@ -287,7 +349,7 @@ export function GithubSkillImportModal({
                       />
                       <span className="github-import-list-name">
                         <strong>{item.customName}</strong>
-                        <code>/{item.customId}</code>
+                        <code>{grouped ? (mode === "collection" ? "/" + groupId + ":" : "") : "/"}{item.customId}</code>
                       </span>
                       <span className={`github-risk-badge ${item.riskLevel}`}>
                         {item.riskLevel === "clean"
@@ -304,6 +366,7 @@ export function GithubSkillImportModal({
               {active && (
                 <>
                   <div className="skill-command-settings">
+                    {grouped && <small>{active.folder}</small>}
                     <div className="github-import-fields">
                       <label>
                         <span>{t("Название скилла")}</span>
@@ -317,7 +380,7 @@ export function GithubSkillImportModal({
                         />
                       </label>
                       <label>
-                        <span>{t("Команда (без /)")}</span>
+                        <span>{grouped ? t("Код раздела") : t("Команда (без /)")}</span>
                         <div className="skill-command-field">
                           <span aria-hidden="true">/</span>
                           <input

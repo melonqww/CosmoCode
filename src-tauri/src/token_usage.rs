@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use tauri::Emitter;
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
-/// One record per physical Ollama request, including native finalization.
+/// One record per physical inference request, including native finalization.
 pub struct Meter {
     app: tauri::AppHandle,
     record: Value,

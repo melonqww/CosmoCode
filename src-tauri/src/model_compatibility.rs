@@ -170,7 +170,23 @@ fn with_evidence(
 }
 #[tauri::command]
 pub async fn model_thinking_support(app: tauri::AppHandle, model: String) -> Result<Value, String> {
-    let support = fetch_support(model).await?;
+    let support = if crate::inference::LocalBackend::for_model(&model)
+        == crate::inference::LocalBackend::Llama
+    {
+        let m = crate::model_library::gguf(&app, &model).await?;
+        let engine = crate::llama_engine::runtime(&app)
+            .await
+            .map_or_else(|_| "llama.cpp".to_string(), |r| r.id);
+        let show = m.details();
+        let mut value = classify(&show, &m.digest, &engine);
+        for k in ["digest", "sizeBytes", "details"] {
+            value[k] = show[k].clone();
+        }
+        value["engineVersion"] = json!(engine);
+        value
+    } else {
+        fetch_support(model).await?
+    };
     let Some(key) = evidence_key(&support) else {
         return Ok(support);
     };
@@ -253,6 +269,9 @@ pub(crate) fn observe_response(
         {
             return;
         }
+    }
+    if crate::inference::LocalBackend::for_model(model) == crate::inference::LocalBackend::Llama {
+        return;
     }
     let probe_think = if seen
         && requested != false

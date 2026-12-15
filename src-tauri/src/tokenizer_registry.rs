@@ -108,6 +108,9 @@ pub fn from_metadata(show: &Value) -> Result<(Option<Arc<Tokenizer>>, Framing), 
     Ok((Some(Arc::new(tokenizer)), framing))
 }
 pub async fn prepare(model: &str) {
+    if crate::inference::LocalBackend::for_model(model) == crate::inference::LocalBackend::Llama {
+        return;
+    }
     if profile(model).is_some_and(|p| p.checked.elapsed() < Duration::from_secs(60)) {
         return;
     }

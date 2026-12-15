@@ -77,6 +77,9 @@ fn parse(raw: &str) -> Result<HashMap<String, HashMap<String, Value>>, String> {
                 let context = item["limit"]["context"]
                     .as_u64()
                     .filter(|value| *value > 0 && *value <= 100_000_000);
+                let output_limit = item["limit"]["output"]
+                    .as_u64()
+                    .filter(|value| *value > 0 && *value <= 100_000_000);
                 let empty = Vec::new();
                 let efforts = reasoning["effort"].as_array().unwrap_or(&empty);
                 let recognized = reasoning["supported"] == true
@@ -142,7 +145,7 @@ fn parse(raw: &str) -> Result<HashMap<String, HashMap<String, Value>>, String> {
                 } else {
                     json!(levels)
                 };
-                found.insert(id.to_owned(),json!({"mode":if toggle {"toggle"}else if levels.is_empty(){"unknown"}else{"levels"},"values":values,"default":default,"reason":reason,"canToggle":reasoning["supported"]==true && reasoning["toggle"]==true,"contextWindow":context,"imageInput":image_input,"pricing":item.get("cost").filter(|v|v.is_object()).cloned().or_else(||BUNDLED_PRICING.get(provider).and_then(|models|models.get(id)).cloned())}));
+                found.insert(id.to_owned(),json!({"mode":if toggle {"toggle"}else if levels.is_empty(){"unknown"}else{"levels"},"values":values,"default":default,"reason":reason,"canToggle":reasoning["supported"]==true && reasoning["toggle"]==true,"contextWindow":context,"outputLimit":output_limit,"imageInput":image_input,"pricing":item.get("cost").filter(|v|v.is_object()).cloned().or_else(||BUNDLED_PRICING.get(provider).and_then(|models|models.get(id)).cloned())}));
             }
         } else {
             return Err(format!(
@@ -216,6 +219,39 @@ pub fn lookup(base: &str, model: &str) -> Option<Value> {
 #[tauri::command]
 pub fn models_dev_context(base_url: String, model: String) -> Option<u64> {
     lookup(&base_url, &model)?.get("contextWindow")?.as_u64()
+}
+
+/// Best-effort lookup of a local model tag (e.g. "qwen3.5:4b", "gemma4:12b")
+/// against Models.dev entries that publish an explicit `limit.output`.
+pub fn local_output_limit(model_tag: &str) -> Option<u32> {
+    let norm = |s: &str| -> String {
+        s.to_ascii_lowercase()
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric())
+            .collect()
+    };
+    let needle = norm(model_tag.trim());
+    if needle.len() < 4 {
+        return None;
+    }
+    let all = MODELS.read().ok()?;
+    for provider in ["openrouter", "google", "deepseek", "openai"] {
+        let Some(models) = all.get(provider) else {
+            continue;
+        };
+        for (id, item) in models {
+            let Some(out) = item.get("outputLimit").and_then(Value::as_u64) else {
+                continue;
+            };
+            let bare = id.rsplit('/').next().unwrap_or(id);
+            let candidate = norm(bare);
+            if candidate == needle || candidate.starts_with(&needle) || needle.starts_with(&candidate)
+            {
+                return u32::try_from(out).ok().filter(|&v| v >= 256);
+            }
+        }
+    }
+    None
 }
 #[tauri::command]
 pub fn models_dev_pricing(base_url: String) -> HashMap<String, Value> {

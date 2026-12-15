@@ -2,7 +2,7 @@ import type { Dispatch, SetStateAction } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { t } from "../../i18n";
 import { isRunActive } from "../../lib/chatLifecycle";
-import type { Chat, Project } from "../../types/workspace";
+import type { Chat, Message, Project } from "../../types/workspace";
 import { DocumentPreviewPanel } from "../chat/DocumentArtifacts";
 import { FileChangesPanel } from "../chat/FileChanges";
 import { InsightDialog } from "../ui/InsightDialog";
@@ -11,6 +11,7 @@ import { ProjectGithubPanel, ProjectTokensPanel } from "../ProjectInsights";
 import { ResizablePanel } from "../ui/ResizablePanel";
 import { ProjectContextPanel } from "./ProjectContextPanel";
 import { ProjectFilesPanel } from "./ProjectFilesPanel";
+import { ProjectSubagentsPanel } from "./ProjectSubagentsPanel";
 
 type RightPanelsProps = {
   projectPanelOpen: boolean;
@@ -28,10 +29,15 @@ type RightPanelsProps = {
   chats: Chat[];
   setChats: Dispatch<SetStateAction<Chat[]>>;
   setProjects: Dispatch<SetStateAction<Project[]>>;
-  projectTab: "files" | "context" | "diff";
-  setProjectTab: Dispatch<SetStateAction<"files" | "context" | "diff">>;
+  projectTab: "files" | "context" | "diff" | "subagents";
+  setProjectTab: Dispatch<SetStateAction<"files" | "context" | "diff" | "subagents">>;
+  activeSubagentId: string | null;
+  setActiveSubagentId: Dispatch<SetStateAction<string | null>>;
+  loadSubagentMessages?: (chat: Chat) => Promise<Message[]>;
+  onFlushHistory?: () => Promise<void>;
   projectMemoryEnabled: boolean;
   diffTarget: { requestId: string; path?: string } | null;
+  openChanges: (requestId: string, path?: string) => void;
   changesRevision: number;
   setChangesRevision: Dispatch<SetStateAction<number>>;
   isCurrentChatRunning: boolean;
@@ -64,8 +70,13 @@ export function RightPanels({
   setProjects,
   projectTab,
   setProjectTab,
+  activeSubagentId,
+  setActiveSubagentId,
+  loadSubagentMessages,
+  onFlushHistory,
   projectMemoryEnabled,
   diffTarget,
+  openChanges,
   changesRevision,
   setChangesRevision,
   isCurrentChatRunning,
@@ -124,7 +135,7 @@ export function RightPanels({
               onKeyDown={(event) => {
                 if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
                 event.preventDefault();
-                const tabs = ["files", "context", ...(diffTarget ? ["diff"] : [])] as const;
+                const tabs = ["files", "context", "subagents", ...(diffTarget ? ["diff"] : [])] as const;
                 const index = tabs.indexOf(projectTab);
                 const next =
                   tabs[
@@ -138,29 +149,42 @@ export function RightPanels({
                 document.getElementById("project-" + next + "-tab")?.focus();
               }}
             >
-              {(["files", "context", ...(diffTarget ? ["diff"] : [])] as const).map((tab) => (
-                <button
-                  key={tab}
-                  id={"project-" + tab + "-tab"}
-                  role="tab"
-                  tabIndex={projectTab === tab ? 0 : -1}
-                  aria-selected={projectTab === tab}
-                  aria-controls={"project-" + tab + "-content"}
-                  onClick={() => setProjectTab(tab as typeof projectTab)}
-                >
-                  {t(
-                    tab === "files"
-                      ? "Файлы"
-                      : tab === "context"
-                        ? "Контекст проекта"
-                        : tab === "diff"
-                          ? "Изменения"
-                          : tab === "github"
-                            ? "GitHub"
-                            : "Токены",
-                  )}
-                </button>
-              ))}
+              {(["files", "context", "subagents", ...(diffTarget ? ["diff"] : [])] as const).map((tab) => {
+                const subagentCount =
+                  tab === "subagents"
+                    ? chats.filter(
+                        (c) =>
+                          c.subagent &&
+                          (selectedChatId ? c.parentChatId === selectedChatId : c.projectId === selectedProject.id),
+                      ).length
+                    : 0;
+                return (
+                  <button
+                    key={tab}
+                    id={"project-" + tab + "-tab"}
+                    role="tab"
+                    tabIndex={projectTab === tab ? 0 : -1}
+                    aria-selected={projectTab === tab}
+                    aria-controls={"project-" + tab + "-content"}
+                    onClick={() => setProjectTab(tab as typeof projectTab)}
+                  >
+                    {t(
+                      tab === "files"
+                        ? "Файлы"
+                        : tab === "context"
+                          ? "Контекст проекта"
+                          : tab === "subagents"
+                            ? "Субагенты"
+                            : tab === "diff"
+                              ? "Изменения"
+                              : tab === "github"
+                                ? "GitHub"
+                                : "Токены",
+                    )}
+                    {subagentCount > 0 ? ` (${subagentCount})` : ""}
+                  </button>
+                );
+              })}
             </div>
             {projectTab === "diff" && diffTarget ? (
               <div
@@ -180,15 +204,23 @@ export function RightPanels({
                     setNotice(t("Восстановлен файл: {{value0}}", { value0: label }));
                     setChats((current) =>
                       current.map((chat) =>
-                        chat.id === selectedChatId
+                        chat.id === selectedChatId ||
+                        chat.messages.some(
+                          (message) =>
+                            message.checkpointId === diffTarget.requestId ||
+                            message.id === diffTarget.requestId,
+                        )
                           ? {
                               ...chat,
                               restoredFiles: [...new Set([...(chat.restoredFiles ?? []), path])],
                               messages: chat.messages.map((message) =>
-                                message.checkpointId === diffTarget.requestId
+                                message.checkpointId === diffTarget.requestId ||
+                                message.id === diffTarget.requestId
                                   ? {
                                       ...message,
-                                      rollbackFiles: [...new Set([...(message.rollbackFiles ?? []), path])],
+                                      rollbackFiles: [
+                                        ...new Set([...(message.rollbackFiles ?? []), path]),
+                                      ],
                                     }
                                   : message,
                               ),
@@ -197,6 +229,31 @@ export function RightPanels({
                       ),
                     );
                   }}
+                />
+              </div>
+            ) : projectTab === "subagents" ? (
+              <div
+                id="project-subagents-content"
+                role="tabpanel"
+                aria-labelledby="project-subagents-tab"
+                className="project-tab-content"
+              >
+                <ProjectSubagentsPanel
+                  project={selectedProject}
+                  parentChatId={selectedChatId}
+                  chats={chats}
+                  setChats={setChats}
+                  activeSubagentId={activeSubagentId}
+                  setActiveSubagentId={setActiveSubagentId}
+                  loadSubagentMessages={loadSubagentMessages}
+                  onFlushHistory={onFlushHistory}
+                  onPreviewDocument={(id) => {
+                    setDocumentPreview(id);
+                    setProjectPanelOpen(true);
+                  }}
+                  changesRevision={changesRevision}
+                  onOpenChanges={openChanges}
+                  onClose={() => setProjectPanelOpen(false)}
                 />
               </div>
             ) : projectTab === "context" ? (

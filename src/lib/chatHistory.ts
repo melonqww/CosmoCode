@@ -40,10 +40,11 @@ export function useChatHistory<M extends StoredMessage, C extends StoredChat<M>>
   const drain = useRef<() => Promise<void>>(async () => {});
   latest.current = chats;
   const exiting = useRef(false);
-  const viewport = useRef<{ chatId: string | null; start: number; end: number }>({
+  const viewport = useRef<{ chatId: string | null; start: number; end: number; secondaryChatId?: string | null }>({
     chatId: null,
     start: 0,
     end: 0,
+    secondaryChatId: null,
   });
   const evict = useRef<() => void>(() => {});
   evict.current = () => {
@@ -52,6 +53,7 @@ export function useChatHistory<M extends StoredMessage, C extends StoredChat<M>>
     let changed = false;
     const next = snapshot.map((chat) => {
       if (chat.messages.some((message) => message.run && isRunActive(message.run))) return chat;
+      if (viewport.current.secondaryChatId && viewport.current.secondaryChatId === chat.id) return chat;
       let changedChat = false;
       const messages = chat.messages.map((message, index) => {
         const visible =
@@ -112,10 +114,18 @@ export function useChatHistory<M extends StoredMessage, C extends StoredChat<M>>
       }),
     );
   };
-  const setViewport = useCallback((chatId: string | null, start: number, end: number) => {
-    viewport.current = { chatId, start, end };
-    evict.current();
-  }, []);
+  const setViewport = useCallback(
+    (chatId: string | null, start: number, end: number, secondaryChatId?: string | null) => {
+      viewport.current = {
+        chatId,
+        start,
+        end,
+        secondaryChatId: secondaryChatId !== undefined ? secondaryChatId : viewport.current.secondaryChatId,
+      };
+      evict.current();
+    },
+    [],
+  );
   const isExiting = useCallback(() => exiting.current, []);
   const metadata = (chat: C) => {
     const { messages, ...meta } = chat;

@@ -23,14 +23,7 @@ import {
 } from "../lib/mcp";
 import retired from "../../tools/retired-catalog.json";
 import "./McpWorkspace.css";
-export function McpIcon() {
-  return (
-    <svg className="mcp-navigation-icon" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M4 8h3.5C7 7.4 6.7 6.8 6.7 6.1a2.3 2.3 0 0 1 4.6 0c0 .7-.3 1.3-.8 1.9H15v4.2c.6-.5 1.2-.8 1.9-.8a2.3 2.3 0 0 1 0 4.6c-.7 0-1.3-.3-1.9-.8V20h-4.5c.5-.6.8-1.2.8-1.9a2.3 2.3 0 0 0-4.6 0c0 .7.3 1.3.8 1.9H4a1 1 0 0 1-1-1v-3.8c.6.5 1.2.8 1.9.8a2.3 2.3 0 0 0 0-4.6c-.7 0-1.3.3-1.9.8V9a1 1 0 0 1 1-1Z" />
-      <path d="M19 1.5c.4 1.9 1.1 2.6 3 3-1.9.4-2.6 1.1-3 3-.4-1.9-1.1-2.6-3-3 1.9-.4 2.6-1.1 3-3Z" />
-    </svg>
-  );
-}
+export { McpIcon } from "./app/AppIcons";
 type Entry = Pick<
   McpEntry,
   "id" | "name" | "description" | "repository" | "requirements" | "license" | "version"

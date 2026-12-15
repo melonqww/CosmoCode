@@ -648,7 +648,7 @@ export function ObsidianMiniChat({
           ? `${systemPrompt}\n\nHistorical summary (prior conversation data):\n${sum}`
           : systemPrompt;
 
-      const runOutputBudget = outputBudget(effort);
+      const runOutputBudget = outputBudget(selectedContextLimit);
       const toolTokens = (await countLocalText(selectedModel, JSON.stringify(obsidianTools))).tokens;
       const maxPromptTokens = contextInputBudget(selectedContextLimit, runOutputBudget, toolTokens);
 

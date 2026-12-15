@@ -12,7 +12,10 @@ mod hardware;
 mod history;
 mod http;
 mod hugging_face;
+mod gguf;
 mod inference;
+mod llama_engine;
+mod llama_installer;
 mod lifecycle;
 mod managed_tools;
 mod mcp;
@@ -95,22 +98,25 @@ fn read_project_directory(
     for item in
         fs::read_dir(&directory).map_err(|error| format!("Не удалось прочитать папку: {error}"))?
     {
-        let item = item.map_err(|error| format!("Не удалось прочитать элемент папки: {error}"))?;
+        let Ok(item) = item else {
+            continue;
+        };
         let path = item.path();
-        let metadata = fs::symlink_metadata(&path)
-            .map_err(|error| format!("Не удалось проверить элемент: {error}"))?;
+        let Ok(metadata) = fs::symlink_metadata(&path) else {
+            continue;
+        };
         if metadata.file_type().is_symlink() {
             continue;
         }
-        let canonical = path
-            .canonicalize()
-            .map_err(|error| format!("Не удалось проверить путь элемента: {error}"))?;
+        let Ok(canonical) = path.canonicalize() else {
+            continue;
+        };
         if !canonical.starts_with(&root) {
             continue;
         }
-        let relative = canonical
-            .strip_prefix(&root)
-            .map_err(|_| "Путь находится за пределами папки проекта".to_owned())?;
+        let Ok(relative) = canonical.strip_prefix(&root) else {
+            continue;
+        };
         entries.push(ProjectEntry {
             name: item.file_name().to_string_lossy().into_owned(),
             relative_path: relative.to_string_lossy().replace('\\', "/"),
@@ -135,8 +141,9 @@ fn open_project_file(
     if !path.starts_with(&root) || !path.is_file() {
         return Err("Файл не найден в папке проекта".into());
     }
+    let clean = fs_util::strip_windows_prefix(&path);
     app.opener()
-        .open_path(path.to_string_lossy(), None::<&str>)
+        .open_path(clean.to_string_lossy(), None::<&str>)
         .map_err(|error| format!("Не удалось открыть файл: {error}"))
 }
 
@@ -150,8 +157,9 @@ fn open_project_folder(
     if !directory.is_dir() {
         return Err("Папка не найдена в проекте".into());
     }
+    let clean = fs_util::strip_windows_prefix(&directory);
     app.opener()
-        .open_path(directory.to_string_lossy(), None::<&str>)
+        .open_path(clean.to_string_lossy(), None::<&str>)
         .map_err(|error| format!("Не удалось открыть Проводник: {error}"))
 }
 
@@ -267,6 +275,8 @@ pub fn run() {
     }
     builder
         .manage(inference::InferenceState::default())
+        .manage(llama_engine::Engine::default())
+        .manage(llama_installer::LlamaInstallState::default())
         .manage(resource_scheduler::ResourceScheduler::default())
         .manage(inference::ModelResidencyState::default())
         .manage(lifecycle::ShutdownState::default())
@@ -406,6 +416,9 @@ pub fn run() {
             hugging_face::hf_model_files,
             model_setup::local_runtime_status,
             model_setup::launch_ollama,
+            llama_engine::list_llama_devices,
+            llama_installer::install_llama_server,
+            llama_installer::cancel_llama_install,
             hardware::computer_resources,
             model_setup::start_model_download,
             model_setup::cancel_model_download,
@@ -553,39 +566,11 @@ fn set_keep_awake(enabled: bool) -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn ensure_ollama_running() -> Result<bool, String> {
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(2))
-        .build()
-        .map_err(|e| e.to_string())?;
-    let is_up = || async {
-        client
-            .get("http://127.0.0.1:11434/api/tags")
-            .send()
-            .await
-            .is_ok_and(|r| r.status().is_success())
-    };
-    if is_up().await {
+async fn ensure_ollama_running(app: tauri::AppHandle) -> Result<bool, String> {
+    if crate::llama_engine::runtime(&app).await.is_ok() {
         return Ok(true);
     }
-    let mut cmd = std::process::Command::new("ollama");
-    cmd.arg("serve")
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x08000000);
-    }
-    let _ = cmd.spawn();
-    for _ in 0..15 {
-        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
-        if is_up().await {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+    Ok(crate::llama_engine::restart(&app).await.is_ok())
 }
 
 #[tauri::command]

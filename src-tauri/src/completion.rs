@@ -294,7 +294,27 @@ pub fn show_completion_notification(
     {
         let id = &app.config().identifier;
         let icon = notification_icon(&app)?;
-        show_windows_notification_target(id, &icon, &title, &body, target.as_deref())
+        match show_windows_notification_target(id, &icon, &title, &body, target.as_deref()) {
+            Ok(()) => Ok(()),
+            Err(first_err) => {
+                // Repair Start Menu shortcut + COM activator (handles post-reinstall 0x80070490 "Element not found") and retry once.
+                let _ = setup(&app);
+                std::thread::sleep(std::time::Duration::from_millis(120));
+                if show_windows_notification_target(id, &icon, &title, &body, target.as_deref())
+                    .is_ok()
+                {
+                    return Ok(());
+                }
+                // Final fallback via tauri-plugin-notification so the user still receives the toast.
+                use tauri_plugin_notification::NotificationExt;
+                app.notification()
+                    .builder()
+                    .title(&title)
+                    .body(&body)
+                    .show()
+                    .map_err(|_| first_err)
+            }
+        }
     }
     #[cfg(not(windows))]
     {
@@ -534,7 +554,7 @@ fn register_windows_notification(id: &str, icon: &std::path::Path) -> Result<(),
     }
     Ok(())
 }
-#[cfg(windows)]
+#[cfg(all(windows, test))]
 fn show_windows_notification(
     id: &str,
     icon: &std::path::Path,
@@ -546,7 +566,8 @@ fn show_windows_notification(
 #[cfg(windows)]
 fn show_windows_notification_target(id: &str, icon: &std::path::Path, title: &str, body: &str, target: Option<&str>) -> Result<(), String> {
     register_windows_notification(id, icon)?;
-    if !windows_notifications_enabled(id)? {
+    // If Windows reports Element not found (0x80070490) on Setting(), still attempt delivery / fallback rather than failing early.
+    if let Ok(false) = windows_notifications_enabled(id) {
         return Err("Windows has disabled notifications for CosmoCode. Enable them in Windows notification settings.".into());
     }
     use windows::{core::HSTRING, Data::Xml::Dom::XmlDocument, UI::Notifications::{ToastNotification,ToastNotificationManager}};
@@ -556,7 +577,14 @@ fn show_windows_notification_target(id: &str, icon: &std::path::Path, title: &st
     let document = XmlDocument::new().map_err(|e|e.to_string())?;
     document.LoadXml(&HSTRING::from(xml)).map_err(|e|e.to_string())?;
     let toast = ToastNotification::CreateToastNotification(&document).map_err(|e|e.to_string())?;
-    ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(id)).and_then(|notifier|notifier.Show(&toast)).map_err(|e|e.to_string())
+    ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(id))
+        .and_then(|notifier| notifier.Show(&toast))
+        .or_else(|_| {
+            // Fallback to the process's explicit AUMID notifier if CreateToastNotifierWithId returned 0x80070490.
+            ToastNotificationManager::CreateToastNotifier()
+                .and_then(|notifier| notifier.Show(&toast))
+        })
+        .map_err(|e| e.to_string())
 }
 #[cfg(all(windows, debug_assertions))]
 pub fn verify_native(app: tauri::AppHandle, report: PathBuf) {

@@ -92,30 +92,36 @@ const BUILTIN_SLASH_COMMANDS = new Set(["goal", "automation"]);
 
 export function skillInvocations(text: string) {
   const commands = skillCommandOverrides();
-  const result: { id: string; command: string; start: number; end: number }[] = [];
+  const result: { id: string; command: string; start: number; end: number; section?: string }[] = [];
   if (/^create skill(?:\s|$)/i.test(text))
     result.push({ id: "create-skill", command: "create-skill", start: 0, end: 12 });
   const excluded = codeRanges(text);
-  const pattern = /(?:^|\s)\/([a-z][a-z0-9-]*)(?=$|[\s,;!?)]|\.(?=\s|$))/gi;
+  const pattern = /(?:^|\s)\/([a-z][a-z0-9-]*)(?::([a-z][a-z0-9-]*))?(?=$|[\s,;!?)]|\.(?=\s|$))/gi;
   for (const match of text.matchAll(pattern)) {
-    const start = match.index + match[0].length - match[1].length - 1;
+    const start = match.index + match[0].indexOf("/");
+    const section = match[2]?.toLowerCase();
     if (excluded.some((range) => start >= range.start && start < range.end)) continue;
     const command = match[1].toLowerCase();
     if (BUILTIN_SLASH_COMMANDS.has(command)) {
+      if (section) continue;
       result.push({ id: command, command, start, end: start + match[1].length + 1 });
       continue;
     }
     const skill = skillCatalog.find((item) => skillCommand(item, commands) === command);
-    if (!skill) continue;
-    result.push({ id: skill.id, command, start, end: start + match[1].length + 1 });
+    if (!skill || (section && (!skill.collection || skill.collection.unified))) continue;
+    result.push({ id: skill.id, command, start, end: match.index + match[0].length, ...(section ? {section} : {}) });
   }
   return result;
+}
+function invocationKey(skill: { id: string; section?: string }) {
+  return skill.section ? `${skill.id}:${skill.section}` : skill.id;
 }
 export function duplicateSkillCommand(text: string) {
   const seen = new Set<string>();
   for (const skill of skillInvocations(text)) {
-    if (seen.has(skill.id)) return skill.command;
-    seen.add(skill.id);
+    const key = invocationKey(skill);
+    if (seen.has(key)) return skill.section ? `${skill.command}:${skill.section}` : skill.command;
+    seen.add(key);
   }
   return null;
 }
@@ -138,17 +144,24 @@ export async function loadRequestedSkillInstructions(text: string): Promise<Skil
     throw new Error(
       t("Скилл /{{command}} уже есть в поле ввода. Его нельзя добавить дважды.", { command: duplicate }),
     );
-  const ids = requestedSkillIds(text);
-  if (!ids.length) return [];
+  const invocations = skillInvocations(text).filter((skill) => !BUILTIN_SLASH_COMMANDS.has(skill.id));
+  if (!invocations.length) return [];
   // Every read revalidates installation and hashes in Rust. Failure blocks sending:
   // a slash invocation must never silently become a request without its instructions.
   return Promise.all(
-    ids.map(async (id) => {
-      const skill = skillCatalog.find((skill) => skill.id === id)!;
+    invocations.map(async (invocation) => {
+      const skill = skillCatalog.find((item) => item.id === invocation.id)!;
       // Preparing prompt context is not an action performed by the model.
-      const resource = await localSkills.read(id, "SKILL.md");
+      const section = invocation.section;
+      if (section && !skill.collection?.members.some((m) => m.id === section)) {
+        throw new Error(t("Раздел коллекции не найден. Откройте карточку скилла и проверьте команду."));
+      }
+      const resource = await localSkills.read(
+        invocation.id,
+        section ? "sections/" + section + "/SKILL.md" : "SKILL.md",
+      );
       return {
-        id,
+        id: invocation.id,
         revision: skill.revision,
         source: resource.source,
         content: resource.content,

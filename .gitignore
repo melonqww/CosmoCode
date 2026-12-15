@@ -5,6 +5,8 @@ dist-ssr/
 /src-tauri/target/
 /src-tauri/gen/schemas/
 /src-tauri/resources/adapters/
+/src-tauri/resources/llama/*
+!/src-tauri/resources/llama/README.md
 /src-tauri/resources/legal/
 /tools/vendor/
 

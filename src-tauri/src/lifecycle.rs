@@ -1,4 +1,7 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::{
+    sync::atomic::{AtomicBool, Ordering},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -64,7 +67,8 @@ pub(crate) fn request_exit(app: &tauri::AppHandle) {
     // The startup-error screen has no history-save event listener.
     // It owns no profile and can exit directly without waiting for JS.
     if crate::storage::root(app).is_err() {
-        app.exit(0);
+        app.state::<crate::llama_engine::Engine>().shutdown();
+    app.exit(0);
         return;
     }
     let state = app.state::<ShutdownState>();
@@ -120,6 +124,40 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         automations,
         quit,
     });
+    let ticker_app = app.handle().clone();
+    tauri::async_runtime::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_secs(15));
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut last_mono = Instant::now();
+        let mut last_wall = SystemTime::now();
+        // Consume the immediate initial tick so startup waits one cycle before firing.
+        interval.tick().await;
+        loop {
+            interval.tick().await;
+            if ticker_app.state::<ShutdownState>().0.load(Ordering::SeqCst) {
+                break;
+            }
+            let now_mono = Instant::now();
+            let now_wall = SystemTime::now();
+            let mono_secs = now_mono.saturating_duration_since(last_mono).as_secs();
+            let wall_secs = now_wall
+                .duration_since(last_wall)
+                .map(|d| d.as_secs())
+                .unwrap_or(mono_secs);
+            let woke = wall_secs > mono_secs.saturating_add(30);
+            last_mono = now_mono;
+            last_wall = now_wall;
+            let timestamp_ms = now_wall
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_millis() as u64)
+                .unwrap_or(0);
+            let _ = ticker_app.emit_to(
+                "main",
+                "cosmocode-automation-tick",
+                serde_json::json!({ "woke": woke, "timestampMs": timestamp_ms }),
+            );
+        }
+    });
     Ok(())
 }
 #[tauri::command]
@@ -141,6 +179,7 @@ pub fn complete_app_exit(
     }
     crate::model_setup::cancel_all(&app);
     crate::speech::cancel_all(&app);
+    app.state::<crate::llama_engine::Engine>().shutdown();
     app.exit(0);
     Ok(())
 }
