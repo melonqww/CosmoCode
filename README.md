@@ -111,7 +111,7 @@ Connect your local Obsidian vault directly inside CosmoCode:
 
 ## Quick start (Windows x64 Beta)
 
-CosmoCode is currently in **beta (`0.1.2`)** and targets **Windows x64**.
+CosmoCode is currently in **beta (`0.1.3`)** and targets **Windows x64**.
 
 1. **Download the installer** — get the `-setup.exe` from [GitHub Releases](https://github.com/melonqww/CosmoCode/releases) and verify its SHA-256 checksum against `SHA256SUMS.txt` from the same release. *(GitHub source archives contain source code only.)*
 2. **Install** — setup includes bundled adapters and runtime resources. If WebView2 or the x64 Microsoft Visual C++ Runtime are missing or outdated, setup downloads hash-verified packages from Microsoft (requires Internet access and may require Windows administrator approval). You can choose whether CosmoCode starts at Windows sign-in.
@@ -124,12 +124,12 @@ CosmoCode is currently in **beta (`0.1.2`)** and targets **Windows x64**.
 
 ---
 
-## What's new in 0.1.2
+## What's new in 0.1.3
 
-- **PDF and Word** — search pages and sections, recognize scans with Windows OCR and make targeted edits in a new DOCX copy.
-- **Presentations** — slide templates, palettes, images and speaker notes.
-- **Excel** — formulas, charts, simple PivotTables, edit history and CSV/TSV import and export.
-- **Conversion** — export DOCX, PPTX and XLSX to PDF without LibreOffice. Recover editable PDF text in Word or insert pages as images in Word and PowerPoint.
+- **Leaner default context (~44% fewer initial prompt tokens)** — heavy document/spreadsheet schemas now load on demand via `request_tools` or immediately when Document mode (`+`) is enabled.
+- **More reliable agent tool loop** — clearer `Confirm all` mode prompt so models trigger the native approval dialog, `batch = 4` parallel reads for 5B–13B models, and recovery that keeps tools active after `length`-truncated reasoning on read-only turns.
+- **Safer Windows file & command execution** — `edit_file` preserves `CRLF` line endings on Windows files, and `run_command` validates missing working directories before dispatch without permanently locking out subsequent commands.
+- **Verified test & build hygiene** — fixed `context_harness`, `check-plan-progress`, `check-development-tools` LSP check, `check-obsidian-sessions`, and `smoke-adapters` catalog checks.
 
 See [CHANGELOG.md](CHANGELOG.md) for version history and [document support](docs/documents.md) for format and reading limits.
 

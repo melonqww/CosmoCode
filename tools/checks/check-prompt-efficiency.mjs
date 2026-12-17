@@ -51,13 +51,14 @@ const run=async(query,responses,extra={})=>{
 await check('Document capability group creates once without keyword gating or duplicate content',async()=>{
  const result=await run('Создай презентацию о планетах',[{toolCalls:[call('request_tools',{groups:['documents']})]},{toolCalls:[call('create_document',{format:'pptx',slides})]},{content:'Презентация создана.'}]);
  const calls=result.log.filter(item=>item.name==='local_chat');assert.equal(calls.length,3);assert.equal(result.executed,1);
- assert(calls[0].args.request.messages[0].content.includes('create_document'));assert(!calls[0].args.request.tools.some(tool=>tool.function.name==='update_plan'));assert(!calls[0].args.request.tools.some(tool=>tool.function.name==='read_document'));
- assert(calls[1].args.request.messages[0].content.includes('omit duplicate content'));assert(!result.log.some(item=>item.name==='execute_agent_tool'&&item.args.name==='update_plan'));
+ assert(!calls[0].args.request.tools.some(tool=>tool.function.name==='create_document'));assert(!calls[0].args.request.tools.some(tool=>tool.function.name==='update_plan'));assert(!calls[0].args.request.tools.some(tool=>tool.function.name==='read_document'));
+ assert(calls[1].args.request.tools.some(tool=>tool.function.name==='create_document'));assert(calls[1].args.request.messages[0].content.includes('omit duplicate content'));assert(!result.log.some(item=>item.name==='execute_agent_tool'&&item.args.name==='update_plan'));
  assert(!result.log.find(item=>item.name==='execute_agent_tool').args.args.content);
 });
-await check('Greetings omit document/plan rules; work requests expose document creation directly',async()=>{
+await check('Greetings omit document/plan rules; document mode exposes creation directly and discovery loads on demand',async()=>{
  const plain=await run('Привет',[{content:'Привет!'}]);const initial=plain.log.find(item=>item.name==='local_chat');assert(!initial.args.request.messages[0].content.includes('Documents:'));assert(!initial.args.request.messages[0].content.includes('Execution progress:'));
- const discovered=await run('Оформи памятку для скачивания',[{toolCalls:[call('request_tools',{groups:['documents']})]},{content:'Недостаточно данных для документа.'}]);const calls=discovered.log.filter(item=>item.name==='local_chat');assert(calls[0].args.request.tools.some(tool=>tool.function.name==='create_document'));assert(calls[1].args.request.messages[0].content.includes('Documents:'));
+ const discovered=await run('Оформи памятку для скачивания',[{toolCalls:[call('request_tools',{groups:['documents']})]},{content:'Недостаточно данных для документа.'}]);const calls=discovered.log.filter(item=>item.name==='local_chat');assert(!calls[0].args.request.tools.some(tool=>tool.function.name==='create_document'));assert(calls[1].args.request.tools.some(tool=>tool.function.name==='create_document'));assert(calls[1].args.request.messages[0].content.includes('Documents:'));
+ const direct=await run('Оформи памятку для скачивания',[{content:'Готово.'}],{documentRequested:true});const directFirst=direct.log.find(item=>item.name==='local_chat');assert(directFirst.args.request.tools.some(tool=>tool.function.name==='create_document'));
 });
 await check('Explicit execution plans remain available and complete Markdown documents still validate',async()=>{
  const planned=await run('Сначала составь план работы над презентацией',[{content:'План'}]);assert(planned.log.find(item=>item.name==='local_chat').args.request.tools.some(tool=>tool.function.name==='update_plan'));

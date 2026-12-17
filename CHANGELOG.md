@@ -2,6 +2,21 @@
 
 Changes are recorded here before publication. A section under Unreleased does not mean that its installer has been published or independently tested on every supported machine.
 
+## 0.1.3 (beta)
+
+### Changed
+
+- Reduced initial prompt overhead (~44% fewer tokens on non-document turns) by loading heavy document/spreadsheet schemas on demand through `request_tools` or directly when Document mode (`+`) is enabled.
+- Clarified `Confirm all` access mode instructions so models invoke tools directly to trigger CosmoCode's native approval dialog instead of asking in plain chat text.
+- Raised default tool batch size for 5B–13B local models from 3 to 4 (matching `MAX_PARALLEL_READS`), and refined `create_spreadsheet` schema guidance and error messages.
+
+### Fixed
+
+- Preserved Windows `CRLF` line endings in `edit_file` when editing existing `CRLF` files.
+- Added working-directory preflight validation to `run_command` so missing/invalid `cwd` (`ENOENT`/`ENOTDIR`) returns `executed: false` instead of permanently marking `run_command` as uncertain.
+- Retained tools and switched to minimal effort on bounded recovery after `length`-truncated thinking following read-only steps, resetting retry state on subsequent tool calls.
+- Repaired `context_harness`, `check-plan-progress` (`.png` loader), `check-development-tools` (relative `./source` LSP fixture), `check-obsidian-sessions` (non-empty SVG stub), and `smoke-adapters` (`searchReady: true`).
+
 ## 0.1.2 (beta)
 
 ### Added

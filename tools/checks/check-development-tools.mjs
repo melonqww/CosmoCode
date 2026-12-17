@@ -92,7 +92,7 @@ try{
  await check('real TypeScript LSP definitions/references/hover and UTF-16 positions',async()=>{
   await writeFile(path.join(root,'tsconfig.json'),JSON.stringify({compilerOptions:{strict:true,target:'ES2022',module:'ESNext',moduleResolution:'Bundler'},include:['*.ts']}));
   await writeFile(path.join(root,'source.ts'),'export function twice(value: number): number { return value * 2; }\n');
-  await writeFile(path.join(root,'use.ts'),'import { twice } from "../source";\nconst emoji = "😀"; const answer = twice(2);\n');
+  await writeFile(path.join(root,'use.ts'),'import { twice } from "./source";\nconst emoji = "😀"; const answer = twice(2);\n');
   const args={action:'definition',path:'use.ts',line:2,column:34};
   const line=(await readFile(path.join(root,'use.ts'),'utf8')).split('\n')[1];args.column=line.indexOf('twice')+1;
   const definition=await lsp.execute({...input,args});assert.equal(definition.available,true);assert(definition.items.some(item=>versionKey(item.path)===versionKey(path.join(root,'source.ts'))),JSON.stringify(definition));

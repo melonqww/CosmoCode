@@ -1,3 +1,15 @@
+#[allow(dead_code)]
+mod inference {
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    pub(crate) enum LocalBackend {
+        Llama,
+    }
+    impl LocalBackend {
+        pub(crate) fn for_model(_model: &str) -> Self {
+            Self::Llama
+        }
+    }
+}
 #[path = "../src/source_index.rs"]
 mod source_index;
 #[path = "../src/token_count.rs"]

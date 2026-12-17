@@ -20,7 +20,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { Agent, fetch as pinnedFetch } from "undici";
 import { Readability } from "@mozilla/readability";
 import { parseHTML } from "linkedom";
-import { realpath, stat, rm, rmdir, lstat } from "node:fs/promises";
+import { realpath, stat, rm, rmdir, lstat, readFile, writeFile } from "node:fs/promises";
 import { lookup } from "node:dns/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -338,7 +338,27 @@ async function executeAdapter(input) {
             parameters.path = await checkedPath(input, args.path, ["write_file", "create_directory"].includes(name));
         if (name === 'read_text_file' && (args.startLine !== undefined || args.lineCount !== undefined || parameters.head === undefined && parameters.tail === undefined))
             return readCodeSection(parameters.path, { ...args, startLine: args.startLine ?? 1, lineCount: args.lineCount ?? 200 });
-        return await withServer("files", input, c => c.callTool({ name, arguments: parameters }));
+        let preserveCrlf = false;
+        if (name === "edit_file" && parameters.dryRun !== true) {
+            try {
+                const before = await readFile(parameters.path, "utf8");
+                preserveCrlf = before.includes("\r\n") && !/(^|[^\r])\n/.test(before);
+            } catch {
+                preserveCrlf = false;
+            }
+        }
+        const fsResult = await withServer("files", input, c => c.callTool({ name, arguments: parameters }));
+        if (preserveCrlf && fsResult?.isError !== true && fsResult?.error == null) {
+            try {
+                const after = await readFile(parameters.path, "utf8");
+                if (/(^|[^\r])\n/.test(after)) {
+                    await writeFile(parameters.path, after.replace(/\r?\n/g, "\r\n"), "utf8");
+                }
+            } catch {
+                // Keep MCP edit result if line-ending restoration fails unexpectedly.
+            }
+        }
+        return fsResult;
     }
     if (name === "code_search") {
         if (!input.config.code)
@@ -395,6 +415,21 @@ export async function runAdapter(input) {
         } catch (error) {
             if (error.code !== 'ENOENT') throw error;
             return { isError: true, executed: false, error: { code: 'ENOENT', message: 'Parent directory does not exist. Create the requested parent directory inside the authorized project, then retry this write.' }, verification: { status: 'failed', kind: 'preflight', changed: false } };
+        }
+    }
+    // A missing or non-directory working path is a known pre-dispatch failure,
+    // not an uncertain command execution. Keep this before checkpoints/exec.
+    if (input.action === 'execute' && input.name === 'run_command') {
+        try {
+            const cwd = await checkedPath(input, input.args.path);
+            if (!(await stat(cwd)).isDirectory()) {
+                return { isError: true, executed: false, error: { code: 'ENOTDIR', message: 'Рабочий путь должен быть папкой.' }, verification: { status: 'failed', kind: 'preflight', changed: false } };
+            }
+        } catch (error) {
+            if (error.code === 'ENOENT') {
+                return { isError: true, executed: false, error: { code: 'ENOENT', message: `Working directory does not exist: ${input.args.path}. Use "." or an existing directory inside the project root.` }, verification: { status: 'failed', kind: 'preflight', changed: false } };
+            }
+            throw error;
         }
     }
     if (input.action === 'execute' && input.name === 'apply_patch') {

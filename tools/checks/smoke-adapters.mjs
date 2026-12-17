@@ -6,7 +6,7 @@ process.argv[2]="--library";
 const {runAdapter}=await import("../../src-tauri/resources/adapters/adapter.mjs");
 const root=await mkdtemp(path.join(tmpdir(),"photon-adapters-"));
 const config={files:true,code:true,web:true,pages:true};
-const input={config,roots:[root]};
+const input={config,roots:[root],searchReady:true};
 const report=[];
 async function check(name,action){try{const detail=await action();report.push({name,ok:true,detail});console.log(JSON.stringify(report.at(-1)));}catch(error){report.push({name,ok:false,error:String(error)});console.log(JSON.stringify(report.at(-1)));}}
 try{

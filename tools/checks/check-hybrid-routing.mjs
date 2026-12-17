@@ -63,7 +63,7 @@ try {
 
   // 2. The same enabled core is visible for every tier and language.
   const apiTools = mod.selectTaskTools(catalog, "Bitte schau dir dieses Projekt an", false, "api");
-  const expectedCore=["code_search", "create_document", "list_directory", "read_document", "read_text_file", "web_search", "write_file"];
+  const expectedCore=["code_search", "list_directory", "read_text_file", "web_search", "write_file"];
   assert.deepEqual(apiTools.map(t=>t.function.name).sort(), expectedCore);
 
   // 3. Large local models fail-open to read-only inspection on non-RU/EN prompts

@@ -495,6 +495,7 @@ async function runWithToolsInternal(options: {
   if (subagentsEnabled) selected.add("spawn_subagent");
   if (messageParentEnabled) selected.add("message_parent");
   if (!options.planning && options.documentRequested) {
+    if (byName.has("read_document")) selected.add("read_document");
     if (byName.has("create_document")) selected.add("create_document");
     if (byName.has("edit_document")) selected.add("edit_document");
     if (byName.has("read_word_document")) selected.add("read_word_document");
@@ -729,7 +730,7 @@ async function runWithToolsInternal(options: {
         if (!options.canceled()) reportSelected(chunk, fitted.messages);
         options.onUpdate(chunk);
       },
-      forceTextSummary ? "Минимальное" : options.effort,
+      forceTextSummary || emptyFinalRetries > 0 ? "Минимальное" : options.effort,
       "chat",
       tools,
     );
@@ -740,17 +741,24 @@ async function runWithToolsInternal(options: {
         if (emptyFinalRetries < 1) {
           emptyFinalRetries += 1;
           const hasDocument = guard.completionResults.has("create_document") || guard.completionResults.has("edit_document") || ((guard.completionResults.has("create_spreadsheet") || guard.completionResults.has("convert_document")) || guard.completionResults.has("edit_spreadsheet"));
+          const hasMutation = [...guard.completionResults].some(
+            (name) => !PARALLEL_READ_ONLY_TOOLS.has(name) && name !== "request_tools" && name !== "update_plan",
+          );
           // A thinking-only turn is not a finished task. Keep the permitted
-          // tools and their instructions for one recovery attempt. Once a
-          // document exists, ask only for its summary to avoid duplicate writes.
+          // tools and their instructions for one recovery attempt when no
+          // mutating work has completed yet (including length-truncated turns
+          // after read-only inspection). Once a document or mutation exists,
+          // ask only for a summary to avoid duplicate writes.
           const retryWithTools = !toolsStopped && !finalPlanReview &&
             !guard.taskContinuationBlocked() && active.length > 0 &&
-            (guard.completionResults.size === 0 || options.documentRequested && !hasDocument);
+            (guard.completionResults.size === 0 || (!hasMutation && response.doneReason === "length") || (options.documentRequested && !hasDocument));
           forceTextSummary = !retryWithTools;
           messages.push({
             role: "user",
             content: retryWithTools
-              ? "Your previous turn ended with no visible answer and no tool call. The original request is still pending. Continue it using the offered tools when needed; use their schemas and do not repeat verified actions. Do not claim completion or unavailable capabilities without evidence. If you cannot proceed, explain the concrete blocker."
+              ? (response.doneReason === "length"
+                ? "Your previous turn ran out of output tokens during reasoning before emitting a tool call or answer. Keep reasoning brief and directly emit the needed tool calls (or final answer) to complete the request. Do not repeat verified reads or edits."
+                : "Your previous turn ended with no visible answer and no tool call. The original request is still pending. Continue it using the offered tools when needed; use their schemas and do not repeat verified actions. Do not claim completion or unavailable capabilities without evidence. If you cannot proceed, explain the concrete blocker.")
               : "Your previous response had no visible text. Write a clear, concise final summary using only the verified results already in history. Explain what remains or blocked completion; do not claim unverified work is complete.",
           });
           save();
@@ -898,6 +906,8 @@ async function runWithToolsInternal(options: {
         : cleanBody;
       return { ...response, content, thinking };
     }
+    emptyFinalRetries = 0;
+    forceTextSummary = false;
     if (toolsStopped && response.toolCalls.some((call) => call.function.name !== "update_plan"))
       throw Error("Предел действий достигнут. История выполненной работы сохранена.");
     if (response.content.trim())

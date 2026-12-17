@@ -108,4 +108,14 @@ await check('Empty answer after refusal cannot revive denied document creation',
  assert.equal(approvals,1);assert.equal(globalThis.agentMock.executed,0);assert.equal(requests[2].args.request.tools.length,0);
  assert(result.content.includes('файл не создан'));
 });
+await check('Length-truncated thinking after read-only inspection retains tools with minimal effort',async()=>{
+ const fsCatalog={tools:['read_text_file','edit_file'].map(name=>({type:'function',function:{name,parameters:{type:'object',properties:{path:{type:'string'},edits:{type:'array',items:{type:'object'}}},required:['path']}}})),status:[]};
+ globalThis.agentMock={log:[],executed:0,result:{content:'const x = 1;',verification:{status:'verified'}},responses:[{toolCalls:[call('read_text_file',{path:'a.ts'})]},{thinking:'Long analysis cut off.',doneReason:'length'},{toolCalls:[call('edit_file',{path:'a.ts',edits:[{oldText:'1',newText:'2'}]})]},{content:'Updated a.ts.'}]};
+ const result=await api.runWithTools({...options('Прочитай a.ts и замени 1 на 2'),effort:'Среднее',catalog:fsCatalog});
+ const requests=globalThis.agentMock.log.filter(r=>r.name==='local_chat');
+ assert.equal(globalThis.agentMock.executed,2);
+ assert(requests[2].args.request.tools.some(t=>t.function.name==='edit_file'));
+ assert.equal(requests[2].args.request.effort,'min');
+ assert(result.content.includes('Updated a.ts'));
+});
 await writeFile(dir+'/regression-fixes.json',JSON.stringify({ok:true,checks},null,2));console.log(checks.length+' targeted regression checks passed');

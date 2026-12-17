@@ -822,7 +822,7 @@ export async function runChatSend(
     const promptAccessModes: Record<Mode, { label: string; description: string }> = {
       confirm: {
         label: "Confirm all",
-        description: "Ask for approval before every action.",
+        description: "The app prompts the user to approve every tool call. Call the needed tool directly so the approval dialog can appear; do not ask for permission in chat text first.",
       },
       auto: {
         label: "Auto-approve project",

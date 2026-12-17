@@ -37,7 +37,7 @@ export function toolProfile(profile: string): ModelToolProfile {
   if (size > 0 && size <= 4) return { name, tier, batch: 2, actions: 24, descriptionChars: 360 };
   if (size >= 27) return { name, tier, batch: 6, actions: 72, descriptionChars: 900 };
   if (size >= 14) return { name, tier, batch: 4, actions: 56, descriptionChars: 680 };
-  return { name, tier, batch: 3, actions: 40, descriptionChars: 520 };
+  return { name, tier, batch: 4, actions: 40, descriptionChars: 520 };
 }
 export function definitions(catalog: ToolCatalog): ToolDefinition[] {
   return catalog.tools.filter(
@@ -60,7 +60,6 @@ export function selectTaskTools(
   const core = new Set([
     "list_directory", "read_text_file", "write_file", "edit_file", "create_directory",
     "code_search", "run_command", "web_search", "read_web_page",
-    "read_document", "create_document", "create_spreadsheet", "convert_document", "edit_spreadsheet",
   ]);
   // With attached source material keep the initial catalog focused on answering
   // from it. Saving a note remains discoverable and directly callable either way.
@@ -94,7 +93,7 @@ export function discoveryTool(catalog: ToolCatalog): ToolDefinition {
     function: {
       name: "request_tools",
       description:
-        'Enable additional tools when needed. documents reads PDF/DOCX/PPTX and creates downloadable documents; visuals renders inline charts/tables. personal_notes and obsidian are separate stores. This only loads schemas; no action or extra permission.',
+        'Enable additional tools when needed via groups (capability sets) or names (exact tool names). documents covers PDF/DOCX/PPTX/XLSX reading, creation, editing and conversion; visuals renders inline charts/tables; project_files and development add extra file/patch/LSP/process tools; personal_notes and obsidian are separate stores. This only loads schemas; no action or extra permission.',
       parameters: {
         type: "object",
         properties: {
@@ -142,7 +141,7 @@ export function compactDefinitions(tools: ToolDefinition[], profile: ModelToolPr
       })() : {}),
       ...(profile.tier === "compact" && tool.function.name === "create_spreadsheet" ? (() => {
         const schema = structuredClone(tool.function.parameters) as {properties:{sheets:{items:{properties:Record<string, unknown>}}}};
-        schema.properties.sheets.items.properties.rows = {type:"array",description:'Row arrays including headers, e.g. [["Item","Total"],["A",{"formula":"SUM(2,3)"}]]. No quoted JSON. Cells: string, number, boolean, null, {value, numFmt?, hyperlink?}, {date: ISO}, or {formula: English Excel expression, numFmt?}.',items:{type:"array",items:{}}};
+        schema.properties.sheets.items.properties.rows = {type:"array",description:'Real JSON array of row arrays including headers, e.g. [["Region","Profit"],["North",{"formula":"B2-C2"}]]. NEVER write "=..." formula strings or quoted JSON. Cells: string, number, boolean, null, {"value":...,"numFmt"?,"hyperlink"?}, {"date":"YYYY-MM-DD"}, or {"formula":"SUM(B2:B4)","numFmt"?}.',items:{type:"array",items:{}}};
         return {parameters:schema};
       })() : {}),
       ...(profile.tier === "compact" && pptxOnly && tool.function.name === "create_document" &&
