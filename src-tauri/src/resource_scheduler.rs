@@ -1,10 +1,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{
-    collections::HashMap,
-    sync::Mutex,
-    time::{Duration, Instant},
-};
+use std::{collections::HashMap, sync::Mutex, time::Duration};
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::{Mutex as AsyncMutex, Notify};
 const GIB: f64 = 1073741824.0;
@@ -48,7 +44,6 @@ struct Metadata {
 pub struct ResourceScheduler {
     entries: Mutex<HashMap<String, Entry>>,
     policy: Mutex<Policy>,
-    metadata: AsyncMutex<HashMap<String, (Instant, Metadata)>>,
     admission: AsyncMutex<()>,
     changed: Notify,
 }
@@ -119,123 +114,24 @@ impl Drop for Lease {
         publish(&self.app);
     }
 }
-fn number(info: &Value, suffix: &str) -> Option<f64> {
-    let architecture = info["general.architecture"].as_str().unwrap_or("");
-    info[format!("{architecture}{suffix}")]
-        .as_f64()
-        .or_else(|| {
-            info.as_object()?
-                .iter()
-                .find(|(key, _)| {
-                    key.ends_with(suffix) && !key.contains(".vision.") && !key.contains(".audio.")
-                })
-                .and_then(|(_, value)| value.as_f64())
-        })
-        .filter(|value| value.is_finite() && *value > 0.0)
-}
 async fn metadata(app: &AppHandle, model: &str, maximum: u32) -> Result<Metadata, String> {
-    if crate::inference::LocalBackend::for_model(model) == crate::inference::LocalBackend::Llama {
-        let file = crate::model_library::gguf(app, model).await?;
-        let runtime = crate::llama_engine::runtime(app).await?;
-        let (weights, per_token, long_q8) =
-            crate::llama_engine::estimates(&file, &runtime, maximum);
-        return Ok(Metadata {
-            weights,
-            per_token,
-            long_q8,
-            overhead: 1.5,
-            max_context: file
-                .meta
-                .field("context_length")
-                .as_u64()
-                .map(|n| n.min(u32::MAX as u64) as u32),
-        });
-    }
-    let state = app.state::<ResourceScheduler>();
-    let mut cache = state.metadata.lock().await;
-    if let Some((at, value)) = cache.get(model) {
-        if at.elapsed() < Duration::from_secs(600) {
-            return Ok(value.clone());
-        }
-    }
-    let details = crate::inference::model_hardware_info(app.clone(), model.to_owned()).await?;
-    let info = &details["info"];
-    let weights = details["sizeBytes"]
-        .as_f64()
-        .filter(|value| *value > 0.0)
-        .ok_or("Не удалось оценить память модели")?
-        / GIB
-        * 1.15;
-    let layers = number(info, ".block_count").ok_or("Не удалось оценить кэш модели")?;
-    let heads = number(info, ".attention.head_count");
-    let embedding = number(info, ".embedding_length");
-    let key = number(info, ".attention.key_length")
-        .or_else(|| Some(embedding? / heads?))
-        .ok_or("Не удалось оценить кэш модели")?;
-    let value = number(info, ".attention.value_length").unwrap_or(key);
-    let hybrid = info["general.architecture"].as_str().is_some_and(|name| {
-        name.contains("qwen35") || name.contains("qwen3_5") || name.contains("qwen3next")
-    });
-    let kv = info.as_object().and_then(|map| {
-        map.iter()
-            .find(|(name, _)| {
-                name.ends_with(".attention.head_count_kv") && !name.contains(".vision.")
-            })
-            .map(|(_, value)| value)
-    });
-    let sum = if let Some(array) = kv.and_then(Value::as_array) {
-        if array.len() != layers as usize {
-            return Err("Не удалось оценить кэш модели".into());
-        }
-        array
-            .iter()
-            .map(|value| {
-                value
-                    .as_f64()
-                    .filter(|value| value.is_finite() && *value >= 0.0)
-            })
-            .collect::<Option<Vec<_>>>()
-            .ok_or("Не удалось оценить кэш модели")?
-            .iter()
-            .sum::<f64>()
-    } else {
-        let kv = number(info, ".attention.head_count_kv").ok_or("Не удалось оценить кэш модели")?;
-        let full = if hybrid {
-            (layers / number(info, ".full_attention_interval").unwrap_or(4.0)).ceil()
-        } else {
-            layers
-        };
-        full * kv
-    };
-    let result = Metadata {
+    let file = crate::model_library::gguf(app, model).await?;
+    let runtime = crate::llama_engine::runtime(app).await?;
+    let (weights, per_token, long_q8) = crate::llama_engine::estimates(&file, &runtime, maximum);
+    Ok(Metadata {
         weights,
-        long_q8: false,
-        per_token: sum * (key + value) * 2.0 / GIB,
-        overhead: if hybrid { 2.0 } else { 1.5 },
-        max_context: number(info, ".context_length").map(|value| value as u32),
-    };
-    cache.insert(model.to_owned(), (Instant::now(), result.clone()));
-    Ok(result)
+        per_token,
+        long_q8,
+        overhead: 1.5,
+        max_context: file
+            .meta
+            .field("context_length")
+            .as_u64()
+            .map(|n| n.min(u32::MAX as u64) as u32),
+    })
 }
 async fn residents(app: &AppHandle, model: &str) -> Result<Value, String> {
-    if crate::inference::LocalBackend::for_model(model) == crate::inference::LocalBackend::Llama {
-        return Ok(app.state::<crate::llama_engine::Engine>().resident(model));
-    }
-    let client = reqwest::Client::builder()
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(Duration::from_secs(3))
-        .build()
-        .map_err(|e| e.to_string())?;
-    let response = client
-        .get("http://127.0.0.1:11434/api/ps")
-        .send()
-        .await
-        .map_err(|_| "Нет связи с локальным Ollama")?;
-    if !response.status().is_success() {
-        return Err("Не удалось проверить загруженные модели Ollama".into());
-    }
-    response.json().await.map_err(|e| e.to_string())
+    Ok(app.state::<crate::llama_engine::Engine>().resident(model))
 }
 pub async fn acquire(
     app: &AppHandle,

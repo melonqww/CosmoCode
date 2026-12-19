@@ -158,6 +158,24 @@ export type Mode = "confirm" | "auto" | "full";
 
 export type ApiPresetKey = "openrouter" | "google" | "openai" | "deepseek" | "xai" | "custom" | `custom-${string}`;
 
+export type ModelModality = "text" | "image" | "audio" | "video";
+
+export type ModelModalities = {
+  input: ModelModality[];
+  output: ModelModality[];
+  inputFormats?: Partial<Record<ModelModality, string[]>>;
+  outputFormats?: Partial<Record<ModelModality, string[]>>;
+};
+
+export type ApiModelOverride = {
+  contextWindow?: number;
+  maxOutputTokens?: number;
+  inputModalities?: ModelModality[];
+  outputModalities?: ModelModality[];
+  supportsTools?: boolean;
+  supportsThinking?: boolean;
+};
+
 export type ApiProviderEntry = {
   label?: string;
   baseUrl: string;
@@ -166,6 +184,9 @@ export type ApiProviderEntry = {
   speechModel?: string;
   models?: string[];
   modelContexts?: Record<string, number>;
+  modelModalities?: Record<string, ModelModalities>;
+  modelOverrides?: Record<string, ApiModelOverride>;
+  disableStreamOptions?: boolean;
   thinkingModels?: string[];
   disabledModels?: string[];
 };

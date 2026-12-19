@@ -1,4 +1,4 @@
-//! Shared HTTP clients for local Ollama and external HTTPS APIs.
+//! Shared HTTP clients for local llama-server and external HTTPS APIs.
 //! Reusing `reqwest::Client` avoids rebuilding TLS contexts and connection pools per request.
 
 use std::sync::OnceLock;
@@ -7,7 +7,7 @@ use std::time::Duration;
 static LOCAL_CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
 static EXTERNAL_CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
 
-/// Shared client for local services (Ollama on 127.0.0.1): no proxy, no redirects.
+/// Shared client for local services (llama-server on 127.0.0.1): no proxy, no redirects.
 /// Callers should attach per-request `.timeout(...)` as needed.
 pub(crate) fn local_client() -> Result<&'static reqwest::Client, String> {
     LOCAL_CLIENT

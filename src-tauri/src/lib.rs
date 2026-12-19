@@ -520,6 +520,7 @@ pub fn run() {
             repo_map::project_rules,
             api_inference::api_test_connection,
             models_registry::models_dev_context,
+            models_registry::models_dev_modalities,
             models_registry::models_dev_pricing,
             api_inference::api_model_thinking_support,
             api_inference::api_stream_chat,

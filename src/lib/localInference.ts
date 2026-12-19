@@ -41,6 +41,12 @@ export type LocalModel = {
   modified_at?: string;
   details?: { parameter_size?: string; quantization_level?: string; family?: string };
   capabilities?: string[];
+  inputModalities?: import("../types/workspace").ModelModality[];
+  outputModalities?: import("../types/workspace").ModelModality[];
+  readiness?: string;
+  hasProjector?: boolean;
+  needsProjector?: boolean;
+  needsAudioProjector?: boolean;
 };
 export type SavedMessage = {
   skillInstructions?: SkillInstruction[];
@@ -62,7 +68,7 @@ export type SavedMessage = {
   }[];
 };
 
-import type { ApiPresetKey, ApiProviderConfig } from "../types/workspace";
+import type { ApiModelOverride, ApiPresetKey, ApiProviderConfig } from "../types/workspace";
 
 let activeApiConfig: ApiProviderConfig | null = null;
 let apiThinkingPrefs: Record<string, { enabled: boolean; level?: string }> = {};
@@ -87,7 +93,13 @@ export function getApiSpeechTarget(): { baseUrl: string; apiKey: string; model: 
   return { baseUrl, apiKey, model };
 }
 
-export function resolveApiTarget(model: string): { baseUrl: string; apiKey: string; modelId: string } | null {
+export function resolveApiTarget(model: string): {
+  baseUrl: string;
+  apiKey: string;
+  modelId: string;
+  override?: ApiModelOverride;
+  disableStreamOptions?: boolean;
+} | null {
   if (!activeApiConfig) return null;
   const rest = model.slice(4); // strip "api:"
   const colonIdx = rest.indexOf(":");
@@ -97,14 +109,24 @@ export function resolveApiTarget(model: string): { baseUrl: string; apiKey: stri
     const entry = activeApiConfig.providers?.[preset];
     if (preset.startsWith("custom-") && !entry?.baseUrl?.trim()) return null;
     if (entry?.baseUrl?.trim()) {
-      return { baseUrl: entry.baseUrl.trim(), apiKey: entry.apiKey ?? "", modelId };
+      return {
+        baseUrl: entry.baseUrl.trim(),
+        apiKey: entry.apiKey ?? "",
+        modelId,
+        override: entry.modelOverrides?.[modelId],
+        disableStreamOptions: entry.disableStreamOptions,
+      };
     }
   }
   if (activeApiConfig.baseUrl?.trim()) {
+    const modelId = rest || activeApiConfig.model;
+    const entry = activeApiConfig.providers?.[activeApiConfig.preset];
     return {
       baseUrl: activeApiConfig.baseUrl.trim(),
       apiKey: activeApiConfig.apiKey ?? "",
-      modelId: rest || activeApiConfig.model,
+      modelId,
+      override: entry?.modelOverrides?.[modelId],
+      disableStreamOptions: entry?.disableStreamOptions,
     };
   }
   return null;
@@ -114,6 +136,11 @@ export type ModelImageSupport = {state:'supported'|'unsupported'|'unknown';reaso
 export async function getModelImageSupport(model:string, target = model.startsWith('api:')?resolveApiTarget(model):null):Promise<ModelImageSupport> {
   try {
     if(model.startsWith('api:')&&!target)return {state:'unknown',reason:'provider_unconfigured'};
+    if(target?.override?.inputModalities && target.override.inputModalities.length > 0) {
+      return target.override.inputModalities.includes('image')
+        ? {state:'supported',reason:'user_override'}
+        : {state:'unsupported',reason:'user_override'};
+    }
     const result=await invoke<ModelImageSupport>('model_image_support', target
       ? {model:target.modelId,baseUrl:target.baseUrl,apiKey:target.apiKey}
       : {model});
@@ -206,7 +233,10 @@ export async function streamLocalChat(
     if (messages.some(message=>message.images?.length)) {
       const support=await getModelImageSupport(model, apiTarget);
       if(preparing.canceled)throw new Error(t('Генерация остановлена'));
-      if(support.state==='unsupported')throw new Error(t('Выбранная модель не поддерживает изображения. Выберите мультимодальную модель.'));
+      if(support.state==='unsupported'){
+        if(support.reason==='missing_mmproj')throw new Error(t('У этой GGUF-модели отсутствует файл проектора (mmproj). Текстовый режим доступен, но для работы с изображениями установите mmproj или выберите другую модель.'));
+        throw new Error(t('Выбранная модель не поддерживает изображения. Выберите мультимодальную модель.'));
+      }
       if(support.state==='unknown')onUpdate({content:'',thinking:'',done:false,promptTokens:0,outputTokens:0,doneReason:'',stage:'answer',resetContent:false,contextTokens:0,warning:t('Поддержка изображений у выбранной модели неизвестна. Провайдер может отклонить запрос.')});
     }
     await flushPreferences();
@@ -218,21 +248,28 @@ export async function streamLocalChat(
       }
       const openAiMessages = toOpenAiMessages(messages);
       const thinkingPref = apiThinkingPrefs[model];
+      const override = target.override;
+      const allowTools = override?.supportsTools !== false;
+      const allowThinking = override?.supportsThinking !== false;
+      const overrideMaxOut = override?.maxOutputTokens && override.maxOutputTokens > 0 ? override.maxOutputTokens : undefined;
+      const computedMaxTokens =
+        overrideMaxOut ?? (purpose === "chat" ? undefined : outputLimit > 0 ? outputLimit : undefined);
       return await invoke<StreamUpdate>("api_stream_chat", {
         requestId,
         baseUrl: target.baseUrl,
         apiKey: target.apiKey,
         model: target.modelId,
         messages: openAiMessages,
-        tools: tools.length > 0 ? tools : undefined,
-        // For normal/project/subagent chat, omit max_tokens so cloud providers
+        tools: allowTools && tools.length > 0 ? tools : undefined,
+        // For normal/project/subagent chat, omit max_tokens unless overridden so cloud providers
         // automatically use the model's full native output limit without 400 errors.
-        maxTokens: purpose === "chat" ? undefined : outputLimit > 0 ? outputLimit : undefined,
+        maxTokens: computedMaxTokens,
         contextLimit: contextLimit > 0 ? contextLimit : undefined,
         purpose,
         effort: effort === "Минимальное" ? "min" : effort === "Максимальное" ? "max" : "medium",
-        thinkingEnabled: thinkingPref ? thinkingPref.enabled : undefined,
-        thinkingLevel: thinkingPref?.enabled ? thinkingPref.level : undefined,
+        thinkingEnabled: allowThinking && thinkingPref ? thinkingPref.enabled : undefined,
+        thinkingLevel: allowThinking && thinkingPref?.enabled ? thinkingPref.level : undefined,
+        disableStreamOptions: target.disableStreamOptions || undefined,
         onEvent: channel,
       });
     }

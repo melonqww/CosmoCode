@@ -178,9 +178,22 @@ fn photon_mini_catalog_scenarios() {
   let tools=if label=="filesystem"||label=="memory"{servers[label].1["tools"].as_array().unwrap().iter().filter(|tool|servers[label].0["allowedTools"].as_array().unwrap().contains(&tool["name"])).map(|tool|json!({"type":"function","function":{"name":tool["name"],"description":tool["description"],"parameters":tool["inputSchema"]}})).collect::<Vec<_>>()}else{definitions.as_array().unwrap().clone()};
   let mut messages=vec![json!({"role":"system","content":format!("Ты CosmoCode Photon mini. Выполни текущую задачу реальными инструментами. Не выдумывай результаты. Отвечай кратко по-русски. Для создания навыка следуй инструкции:\n{}",include_str!("../../tools/builtin-skills/create-skill/SKILL.md"))}),json!({"role":"user","content":prompt})];
   let mut trace=Vec::new();let mut calls_seen=Vec::new();let mut answer=String::new();
+  let endpoint = std::env::var("COSMOCODE_LOCAL_ENDPOINT").unwrap_or_else(|_| "http://127.0.0.1:8080/v1/chat/completions".into());
   for step in 0..7{
-   let response=client.post("http://127.0.0.1:11434/api/chat").json(&json!({"model":"qwen3.5:4b","messages":messages,"tools":tools,"stream":false,"think":false,"keep_alive":"0","options":{"num_ctx":32000,"num_predict":1536,"num_gpu":0,"temperature":0.2}})).send().await.unwrap().error_for_status().unwrap().json::<Value>().await.unwrap();
-   let message=response["message"].clone();let calls=message["tool_calls"].as_array().cloned().unwrap_or_default();trace.push(json!({"step":step+1,"message":message,"promptTokens":response["prompt_eval_count"]}));messages.push(message.clone());
+   let local_req = json!({"model":"qwen3.5:4b","messages":messages,"tools":tools,"stream":false,"think":false,"options":{"num_ctx":32000,"num_predict":1536,"temperature":0.2}});
+   let mut req_body = crate::llama_engine::payload(&local_req).unwrap();
+   req_body["stream"] = json!(false);
+   let response=client.post(&endpoint).json(&req_body).send().await.unwrap().error_for_status().unwrap().json::<Value>().await.unwrap();
+   let raw_msg=response["choices"][0]["message"].clone();
+   let calls: Vec<Value> = raw_msg["tool_calls"].as_array().cloned().unwrap_or_default().into_iter().map(|c| {
+       let args = match &c["function"]["arguments"] {
+           Value::String(s) => serde_json::from_str(s).unwrap_or_else(|_| json!({})),
+           v => v.clone(),
+       };
+       json!({"id": c["id"], "function": {"name": c["function"]["name"], "arguments": args}})
+   }).collect();
+   let message = json!({"role":"assistant","content":raw_msg["content"].as_str().unwrap_or(""),"tool_calls":calls});
+   trace.push(json!({"step":step+1,"message":message,"promptTokens":response["usage"]["prompt_tokens"]}));messages.push(message.clone());
    println!("MINI_STEP {label} {} calls={}",step+1,calls.len());
    if calls.is_empty(){answer=message["content"].as_str().unwrap_or("").into();break;}
    for call in calls {let name=call["function"]["name"].as_str().unwrap();let args=call["function"]["arguments"].clone();calls_seen.push(name.to_string());
@@ -201,7 +214,7 @@ fn photon_mini_catalog_scenarios() {
    "memory"=>calls_seen.contains(&"create_entities".into())&&calls_seen.contains(&"read_graph".into())&&fs::read_to_string(fixture.join("memory.jsonl")).unwrap_or_default().contains("MINI_MEMORY_7319")&&answer.contains("blue"),
    _=>calls_seen.contains(&"create_skill".into())&&calls_seen.contains(&"read_skill".into())&&custom_catalog(&skill_root).unwrap().iter().any(|s|s.id=="mini-summary")&&answer.contains("mini-summary")&&!fs::read_to_string(skill_root.join("mini-summary/SKILL.md")).unwrap_or_default().contains("read_note")};
   reports.push(json!({"scenario":label,"ok":ok,"answer":answer,"calls":calls_seen,"trace":trace}));
-  fs::write(project.join("tests/catalog-mini-results.json"),serde_json::to_vec_pretty(&json!({"model":"qwen3.5:4b","device":"CPU num_gpu=0","scope":"Real Ollama, original skill bytes, native create_personal/receipt, actual MCP stdio through bundled adapter; frontend and TypeScript orchestration not exercised","fixture":fixture,"scenarios":reports})).unwrap()).unwrap();println!("MINI_RESULT {label} {ok}");
+  fs::write(project.join("tests/catalog-mini-results.json"),serde_json::to_vec_pretty(&json!({"model":"qwen3.5:4b","device":"llama-server","scope":"Native llama.cpp OpenAI-compatible endpoint, original skill bytes, native create_personal/receipt, actual MCP stdio through bundled adapter; frontend and TypeScript orchestration not exercised","fixture":fixture,"scenarios":reports})).unwrap()).unwrap();println!("MINI_RESULT {label} {ok}");
  }
         assert!(
             reports.iter().all(|r| r["ok"] == true),

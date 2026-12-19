@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tauri::Emitter;
 
-const REPO_API_LATEST: &str = "https://api.github.com/repos/melonqww/CosmoCode/releases/latest";
+const REPO_API_RELEASES: &str = "https://api.github.com/repos/melonqww/CosmoCode/releases?per_page=15";
 const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 static UPDATE_CANCELED: AtomicBool = AtomicBool::new(false);
@@ -80,12 +80,48 @@ fn extract_sha256_for_asset(text: &str, asset_name: &str) -> Option<String> {
     None
 }
 
+fn find_installer_asset(release: &Value) -> Option<&Value> {
+    release["assets"].as_array()?.iter().find(|a| {
+        let name = a["name"].as_str().unwrap_or("").to_ascii_lowercase();
+        name.ends_with(".exe") && (name.contains("setup") || name.contains("cosmocode"))
+    })
+}
+
+fn select_latest_release<'a>(
+    releases: &'a [Value],
+    current_version: &str,
+) -> Option<(&'a Value, &'a Value, String)> {
+    let mut best: Option<((u64, u64, u64, bool), &'a Value, &'a Value, String)> = None;
+    for release in releases {
+        if release["draft"].as_bool() == Some(true) {
+            continue;
+        }
+        let tag = release["tag_name"].as_str().unwrap_or("").trim();
+        let version = tag.trim_start_matches(['v', 'V']).to_string();
+        let Some((maj, min, patch)) = parse_semver(&version) else {
+            continue;
+        };
+        if !is_newer_version(&version, current_version) {
+            continue;
+        }
+        let Some(asset) = find_installer_asset(release) else {
+            continue;
+        };
+        let is_stable = release["prerelease"].as_bool() != Some(true) && !version.contains('-');
+        let rank = (maj, min, patch, is_stable);
+        if best.as_ref().is_none_or(|(best_rank, _, _, _)| rank > *best_rank) {
+            best = Some((rank, release, asset, version));
+        }
+    }
+    best.map(|(_, release, asset, version)| (release, asset, version))
+}
+
 #[tauri::command]
 pub async fn app_update_check(app: tauri::AppHandle) -> Result<Value, String> {
     let root = crate::storage::root(&app)?;
     let client = github_client()?;
     let resp = client
-        .get(REPO_API_LATEST)
+        .get(REPO_API_RELEASES)
         .header("Accept", "application/vnd.github+json")
         .send()
         .await
@@ -99,34 +135,23 @@ pub async fn app_update_check(app: tauri::AppHandle) -> Result<Value, String> {
         }));
     }
 
-    let release: Value = resp
+    let releases_val: Value = resp
         .json()
         .await
         .map_err(|e| format!("Некорректный ответ GitHub Releases: {e}"))?;
+    let releases = releases_val.as_array().cloned().unwrap_or_default();
 
-    let tag = release["tag_name"].as_str().unwrap_or("").trim();
-    let latest_version = tag.trim_start_matches(['v', 'V']).to_string();
-    if latest_version.is_empty() || !is_newer_version(&latest_version, CURRENT_VERSION) {
+    let Some((release, asset, latest_version)) = select_latest_release(&releases, CURRENT_VERSION)
+    else {
         return Ok(json!({
             "available": false,
             "currentVersion": CURRENT_VERSION,
-            "latestVersion": if latest_version.is_empty() { CURRENT_VERSION } else { &latest_version },
-        }));
-    }
-
-    let assets = release["assets"].as_array().cloned().unwrap_or_default();
-    let installer = assets.iter().find(|a| {
-        let name = a["name"].as_str().unwrap_or("").to_ascii_lowercase();
-        name.ends_with(".exe") && (name.contains("setup") || name.contains("cosmocode"))
-    });
-
-    let Some(asset) = installer else {
-        return Ok(json!({
-            "available": false,
-            "currentVersion": CURRENT_VERSION,
-            "latestVersion": latest_version,
+            "latestVersion": CURRENT_VERSION,
         }));
     };
+
+    let tag = release["tag_name"].as_str().unwrap_or("").trim();
+    let assets = release["assets"].as_array().cloned().unwrap_or_default();
 
     let asset_name = asset["name"].as_str().unwrap_or("CosmoCode-setup.exe").to_string();
     let asset_url = asset["browser_download_url"].as_str().unwrap_or("").to_string();
@@ -342,6 +367,8 @@ pub fn app_update_install(app: tauri::AppHandle, installer_path: String) -> Resu
         .map_err(|e| format!("Не удалось определить путь приложения: {e}"))?;
     let pid = std::process::id();
 
+    let installer_clean = crate::fs_util::strip_windows_prefix(&installer);
+    let exe_clean = crate::fs_util::strip_windows_prefix(&exe_path);
     let script_path = std::env::temp_dir().join(format!("cosmocode-update-{pid}.ps1"));
     let esc = |p: &Path| p.to_string_lossy().replace('\'', "''");
     let script = format!(
@@ -361,8 +388,8 @@ pub fn app_update_install(app: tauri::AppHandle, installer_path: String) -> Resu
          Remove-Item -Path $installer -Force -ErrorAction SilentlyContinue\n\
          Remove-Item -Path $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue\n",
         pid = pid,
-        installer = esc(&installer),
-        exe = esc(&exe_path),
+        installer = esc(&installer_clean),
+        exe = esc(&exe_clean),
     );
     fs::write(&script_path, script.as_bytes())
         .map_err(|e| format!("Не удалось подготовить установку обновления: {e}"))?;
@@ -413,5 +440,33 @@ mod tests {
             extract_sha256_for_asset(&text, "CosmoCode_0.1.2_x64-setup.exe").as_deref(),
             Some(hash.as_str())
         );
+    }
+
+    #[test]
+    fn selects_newest_non_draft_beta_or_stable_release() {
+        let releases = vec![
+            json!({
+                "tag_name": "v0.3.0-beta",
+                "draft": true,
+                "prerelease": true,
+                "assets": [{"name": "CosmoCode_0.3.0_x64-setup.exe", "browser_download_url": "https://github.com/melonqww/CosmoCode/releases/download/v0.3.0-beta/CosmoCode_0.3.0_x64-setup.exe"}]
+            }),
+            json!({
+                "tag_name": "v0.1.3-beta",
+                "draft": false,
+                "prerelease": true,
+                "assets": [{"name": "CosmoCode_0.1.3_x64-setup.exe", "browser_download_url": "https://github.com/melonqww/CosmoCode/releases/download/v0.1.3-beta/CosmoCode_0.1.3_x64-setup.exe"}]
+            }),
+            json!({
+                "tag_name": "v0.1.2-beta",
+                "draft": false,
+                "prerelease": true,
+                "assets": [{"name": "CosmoCode_0.1.2_x64-setup.exe", "browser_download_url": "https://github.com/melonqww/CosmoCode/releases/download/v0.1.2-beta/CosmoCode_0.1.2_x64-setup.exe"}]
+            }),
+        ];
+        let (_, asset, version) = select_latest_release(&releases, "0.1.2").expect("should find 0.1.3-beta");
+        assert_eq!(version, "0.1.3-beta");
+        assert_eq!(asset["name"], "CosmoCode_0.1.3_x64-setup.exe");
+        assert!(select_latest_release(&releases, "0.1.3").is_none());
     }
 }

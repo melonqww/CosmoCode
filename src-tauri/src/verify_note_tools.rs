@@ -114,7 +114,7 @@ async fn verify(app: &tauri::AppHandle, report: PathBuf) -> Result<Value, String
         cleanup.push(error.to_string());
     }
     Ok(
-        json!({"ok":results.iter().all(|item|item["ok"]==true)&&cleanup.is_empty(),"model":"qwen3.5:4b","context":32000,"scope":"Real Ollama tool calls + production native note policy, transaction, SQLite re-read and attachment export. Frontend rendering and TypeScript tool loop are not exercised.","scenarios":results,"cleanupErrors":cleanup}),
+        json!({"ok":results.iter().all(|item|item["ok"]==true)&&cleanup.is_empty(),"model":"qwen3.5:4b","context":32000,"scope":"Native llama.cpp tool calls + production native note policy, transaction, SQLite re-read and attachment export. Frontend rendering and TypeScript tool loop are not exercised.","scenarios":results,"cleanupErrors":cleanup}),
     )
 }
 async fn scenario(
@@ -147,20 +147,52 @@ async fn scenario(
     let mut trace = Vec::new();
     let mut saved_id = None;
     let roots = vec![fixture.to_string_lossy().to_string()];
+    let _ = client;
+    let model = crate::model_library::gguf(app, "qwen3.5:4b").await?;
+    let runtime = crate::llama_engine::runtime(app).await?;
     for step in 0..6 {
-        let response=client.post("http://127.0.0.1:11434/api/chat").json(&json!({"model":"qwen3.5:4b","messages":messages,"tools":notes::agent::definitions(),"stream":false,"think":false,"keep_alive":"5m","options":{"num_ctx":32000,"num_predict":2048,"temperature":0.2}})).send().await.map_err(|e|e.to_string())?;
-        let response = response
-            .error_for_status()
-            .map_err(|e| e.to_string())?
-            .json::<Value>()
-            .await
-            .map_err(|e| e.to_string())?;
-        let message = response["message"].clone();
-        let calls = message["tool_calls"]
-            .as_array()
-            .cloned()
-            .unwrap_or_default();
-        trace.push(json!({"step":step+1,"calls":calls,"answer":message["content"],"promptTokens":response["prompt_eval_count"],"outputTokens":response["eval_count"]}));
+        let local_body = json!({
+            "model": "qwen3.5:4b",
+            "messages": messages,
+            "tools": notes::agent::definitions(),
+            "stream": true,
+            "think": false,
+            "keep_alive": "5m",
+            "options": {
+                "num_ctx": 32000,
+                "num_predict": 2048,
+                "temperature": 0.2
+            }
+        });
+        let ep = app
+            .state::<crate::llama_engine::Engine>()
+            .open(app, &model, &runtime, &local_body)
+            .await?;
+        let payload = crate::llama_engine::payload(&local_body)?;
+        let mut stream = crate::llama_engine::Stream::start(&ep, &payload).await?;
+        let mut content = String::new();
+        let calls;
+        let prompt_eval_count;
+        let eval_count;
+        loop {
+            let ev = stream.next().await?;
+            content.push_str(ev["message"]["content"].as_str().unwrap_or(""));
+            if ev["done"] == true {
+                calls = ev["message"]["tool_calls"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default();
+                prompt_eval_count = ev["prompt_eval_count"].clone();
+                eval_count = ev["eval_count"].clone();
+                break;
+            }
+        }
+        let message = json!({
+            "role": "assistant",
+            "content": content,
+            "tool_calls": calls,
+        });
+        trace.push(json!({"step":step+1,"calls":calls,"answer":message["content"],"promptTokens":prompt_eval_count,"outputTokens":eval_count}));
         messages.push(message);
         if calls.is_empty() {
             let note_id = saved_id.ok_or("Model answered without creating the note")?;

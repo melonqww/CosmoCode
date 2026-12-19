@@ -9,6 +9,9 @@ use std::{
 use tauri::{ipc::Channel, Manager, State};
 use tokio::sync::Notify;
 
+/// Active local execution backends. Text and vision GGUF models run through CosmoCode's
+/// native llama.cpp engine; future audio/video/diffusion backends plug in here alongside
+/// `llama_engine::EngineCapabilities`.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LocalBackend {
     Llama,
@@ -16,6 +19,14 @@ pub(crate) enum LocalBackend {
 impl LocalBackend {
     pub(crate) fn for_model(_model: &str) -> Self {
         Self::Llama
+    }
+}
+
+async fn prepare_local_tokenizer(app: &tauri::AppHandle, model: &str) {
+    if let Ok(local) = crate::model_library::gguf(app, model).await {
+        if let Some(path) = local.primary_file().cloned() {
+            crate::tokenizer_registry::prepare_from_gguf(model, path, local.digest).await;
+        }
     }
 }
 
@@ -266,7 +277,7 @@ pub async fn local_chat(
         active.insert(request.request_id.clone(), cancel.clone());
     }
     let registration = ActiveRequest(&state, request.request_id.clone());
-    tokio::select! {_ = cancel.notified()=>return Err("Генерация остановлена".into()),_ = crate::tokenizer_registry::prepare(&request.model)=>{}};
+    tokio::select! {_ = cancel.notified()=>return Err("Генерация остановлена".into()),_ = prepare_local_tokenizer(&app, &request.model)=>{}};
     request.runtime = crate::model_runtime::profile(&app, &request.model)?;
     request.thinking = thinking_setting(
         &crate::storage::preference(&app, "cosmocode.thinking-controls.v1")?,
@@ -362,13 +373,11 @@ async fn generate_answer(
         return Ok(summary);
     }
     let mut prepared = request.clone();
-    if request.thinking == false {
-        return stream_chat(&prepared, channel, cancel, true, app).await;
-    }
     let mut first = stream_chat(&prepared, channel, cancel.clone(), true, app).await?;
     if !first.tool_calls.is_empty()
         || first.done_reason == "context_limit"
         || (!first.content.trim().is_empty() && first.done_reason != "length")
+        || (request.thinking == false && first.thinking.trim().is_empty())
     {
         return Ok(first);
     }
@@ -475,7 +484,7 @@ pub async fn count_local_tokens(
         }
     }
     if model != "qwen3.5:context-estimate" {
-        crate::tokenizer_registry::prepare(&model).await;
+        prepare_local_tokenizer(&app, &model).await;
     }
     tauri::async_runtime::spawn_blocking(move || {
         if let Some(text) = text {
@@ -747,20 +756,6 @@ async fn stream_chat(
     }
 }
 
-#[allow(dead_code)]
-fn emit_line(
-    line: &[u8],
-    channel: &Channel<StreamUpdate>,
-    transcript: &mut StreamUpdate,
-    meter: &mut crate::token_usage::Meter,
-) -> Result<bool, String> {
-    if line.iter().all(u8::is_ascii_whitespace) {
-        return Ok(false);
-    }
-    let value: Value = serde_json::from_slice(line)
-        .map_err(|error| format!("Некорректный ответ Ollama: {error}"))?;
-    emit_value(value, channel, transcript, meter)
-}
 fn emit_value(
     value: Value,
     channel: &Channel<StreamUpdate>,

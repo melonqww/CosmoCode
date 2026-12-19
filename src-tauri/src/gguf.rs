@@ -55,6 +55,9 @@ impl Reader {
         String::from_utf8(b).map_err(|_| bad())
     }
     fn value(&mut self, t: u32, keep: bool) -> Result<Value> {
+        self.value_with_arrays(t, keep, false)
+    }
+    fn value_with_arrays(&mut self, t: u32, keep: bool, large_arrays: bool) -> Result<Value> {
         const W: [u64; 13] = [1, 1, 2, 2, 4, 4, 4, 1, 0, 0, 8, 8, 8];
         let w = *W.get(t as usize).ok_or_else(bad)?;
         if t == 8 {
@@ -69,11 +72,19 @@ impl Reader {
             if n > 4_000_000 || k == 9 {
                 return Err(bad());
             }
-            if keep && n <= 4096 && matches!(k, 0..=5 | 10 | 11) {
+            let max_items = if large_arrays { 500_000 } else { 4096 };
+            if keep && n <= max_items && matches!(k, 0..=5 | 10 | 11) {
                 return (0..n)
-                    .map(|_| self.value(k, true))
+                    .map(|_| self.value_with_arrays(k, true, false))
                     .collect::<Result<Vec<_>>>()
                     .map(Value::Array);
+            }
+            if keep && large_arrays && k == 8 && n <= max_items {
+                let mut items = Vec::with_capacity(n as usize);
+                for _ in 0..n {
+                    items.push(Value::String(self.string(65_536)?));
+                }
+                return Ok(Value::Array(items));
             }
             if k == 8 {
                 for _ in 0..n {
@@ -103,10 +114,14 @@ pub struct Metadata {
     pub experts: BTreeMap<u32, u64>,
     pub mtp: bool,
     pub thinking: bool,
+    pub thinking_always: bool,
     pub effort: bool,
     pub effort_levels: Vec<String>,
     pub effort_default: Option<String>,
     pub tools: bool,
+    pub has_vision_keys: bool,
+    pub has_audio_keys: bool,
+    pub split_count: u64,
 }
 
 fn parse_effort_from_template(template: &str) -> (Vec<String>, Option<String>) {
@@ -182,17 +197,62 @@ impl Metadata {
             .checked_mul(2)
             .filter(|n| *n > 0)
     }
+    pub fn expects_vision_projector(&self) -> bool {
+        if self.has_vision_keys {
+            return true;
+        }
+        matches!(
+            self.arch().to_ascii_lowercase().as_str(),
+            "qwen2vl"
+                | "qwen25vl"
+                | "qwen3vl"
+                | "qwen35"
+                | "qwen35moe"
+                | "gemma3"
+                | "gemma3n"
+                | "llava"
+                | "minicpmv"
+                | "pixtral"
+                | "internvl"
+                | "mllama"
+                | "smolvlm"
+                | "idefics3"
+                | "paligemma"
+                | "glm4v"
+        )
+    }
+    pub fn expects_audio_projector(&self) -> bool {
+        if self.has_audio_keys {
+            return true;
+        }
+        matches!(
+            self.arch().to_ascii_lowercase().as_str(),
+            "gemma3n" | "qwen2audio" | "qwen25omni" | "ultravox"
+        )
+    }
     pub fn show(&self, vision: bool) -> Value {
         let mut caps = vec!["completion"];
         if vision {
             caps.push("vision")
         }
-        if self.thinking || self.effort {
+        if self.thinking || self.thinking_always || self.effort {
             caps.push("thinking")
         }
         if self.tools {
             caps.push("tools")
         }
+        let needs_projector = self.expects_vision_projector();
+        let readiness = if needs_projector && !vision {
+            "text_only_missing_mmproj"
+        } else {
+            "ready"
+        };
+        let mut input_modalities = vec!["text"];
+        if vision {
+            input_modalities.push("image");
+        }
+        let output_modalities = vec!["text"];
+        let expected_shards = self.split_count.max(1);
         let thinking = if self.effort {
             let mut levels: Vec<Value> = if self.effort_levels.is_empty() {
                 vec![json!("low"), json!("medium"), json!("high")]
@@ -209,10 +269,30 @@ impl Metadata {
             json!({"values":levels,"default":default})
         } else if self.thinking {
             json!({"values":[false,true],"default":true})
+        } else if self.thinking_always {
+            json!({"values":[true],"default":true})
         } else {
             Value::Null
         };
-        json!({"capabilities":caps,"thinking":thinking,"info":self.info,"sizeBytes":self.bytes,"details":{"format":"gguf","family":self.arch(),"parameter_size":format!("{:.2}B",self.parameters as f64/1e9)}})
+        json!({
+            "capabilities": caps,
+            "thinking": thinking,
+            "inputModalities": input_modalities,
+            "outputModalities": output_modalities,
+            "readiness": readiness,
+            "hasProjector": vision,
+            "needsProjector": needs_projector,
+            "needsAudioProjector": self.expects_audio_projector(),
+            "shards": {"found": expected_shards, "expected": expected_shards},
+            "engine": "llama.cpp",
+            "info": self.info,
+            "sizeBytes": self.bytes,
+            "details": {
+                "format": "gguf",
+                "family": self.arch(),
+                "parameter_size": format!("{:.2}B", self.parameters as f64 / 1e9)
+            }
+        })
     }
 }
 fn part(path: &Path) -> Result<Metadata> {
@@ -239,6 +319,12 @@ fn part(path: &Path) -> Result<Metadata> {
     for _ in 0..pairs {
         let key = r.string(4096)?;
         let kind = r.u32()?;
+        if key.contains(".vision.") || key.starts_with("clip.vision.") {
+            out.has_vision_keys = true;
+        }
+        if key.contains(".audio.") || key.starts_with("clip.audio.") {
+            out.has_audio_keys = true;
+        }
         let keep = matches!(
             key.as_str(),
             "general.architecture"
@@ -268,6 +354,9 @@ fn part(path: &Path) -> Result<Metadata> {
             let t = v.as_str().unwrap_or_default();
             out.thinking = t.contains("enable_thinking");
             out.effort = t.contains("reasoning_effort");
+            out.thinking_always = !out.thinking
+                && !out.effort
+                && (t.contains("<think>") || t.contains("</think>") || t.contains("<thought>"));
             let (levels, default) = parse_effort_from_template(t);
             out.effort_levels = levels;
             out.effort_default = default;
@@ -324,13 +413,27 @@ pub fn inspect(files: &[PathBuf]) -> Result<Metadata> {
     }
     for (i, path) in files.iter().enumerate() {
         let m = part(path)?;
-        if m.info["split.count"].as_u64().unwrap_or(1) != files.len() as u64
-            || m.info["split.no"].as_u64().unwrap_or(0) != i as u64
-        {
-            return Err(bad());
+        let expected_splits = m.info["split.count"].as_u64().unwrap_or(1);
+        let split_no = m.info["split.no"].as_u64().unwrap_or(0);
+        if expected_splits != files.len() as u64 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!(
+                    "Incomplete GGUF shards: found {} of {} shards",
+                    files.len(),
+                    expected_splits
+                ),
+            ));
+        }
+        if split_no != i as u64 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("Out-of-order GGUF shard: expected index {i}, found {split_no}"),
+            ));
         }
         if i == 0 {
             combined = m;
+            combined.split_count = expected_splits;
             continue;
         }
         if !m.arch().is_empty() && m.arch() != combined.arch() {
@@ -343,6 +446,8 @@ pub fn inspect(files: &[PathBuf]) -> Result<Metadata> {
             .ok_or_else(bad)?;
         combined.lazy += m.lazy;
         combined.mtp |= m.mtp;
+        combined.has_vision_keys |= m.has_vision_keys;
+        combined.has_audio_keys |= m.has_audio_keys;
         for (k, v) in m.experts {
             *combined.experts.entry(k).or_default() += v
         }
@@ -351,6 +456,53 @@ pub fn inspect(files: &[PathBuf]) -> Result<Metadata> {
         return Err(bad());
     }
     Ok(combined)
+}
+
+/// Read only tokenizer KV metadata (vocab, merges, token types, chat template) from shard 0
+/// of a local GGUF file without reading tensor weights or spawning an engine process.
+pub fn read_tokenizer_metadata(path: &Path) -> Result<Value> {
+    let f = File::open(path)?;
+    let size = f.metadata()?.len();
+    let mut r = Reader {
+        file: BufReader::new(f),
+        pos: 0,
+        end: (96 << 20).min(size),
+    };
+    if &r.bytes::<4>()? != b"GGUF" || !matches!(r.u32()?, 2 | 3) {
+        return Err(bad());
+    }
+    let tensors = r.u64()?;
+    let pairs = r.u64()?;
+    if tensors == 0 || tensors > 1_000_000 || pairs > 100_000 {
+        return Err(bad());
+    }
+    let mut model_info = serde_json::Map::new();
+    let mut template = String::new();
+    for _ in 0..pairs {
+        let key = r.string(4096)?;
+        let kind = r.u32()?;
+        let keep = matches!(
+            key.as_str(),
+            "tokenizer.chat_template"
+                | "tokenizer.ggml.model"
+                | "tokenizer.ggml.pre"
+                | "tokenizer.ggml.tokens"
+                | "tokenizer.ggml.merges"
+                | "tokenizer.ggml.token_type"
+        );
+        let v = r.value_with_arrays(kind, keep, true)?;
+        if key == "tokenizer.chat_template" {
+            if let Some(s) = v.as_str() {
+                template = s.to_owned();
+            }
+        } else if keep && !v.is_null() {
+            model_info.insert(key, v);
+        }
+    }
+    Ok(json!({
+        "template": template,
+        "model_info": Value::Object(model_info),
+    }))
 }
 #[cfg(test)]
 mod tests {
@@ -378,5 +530,51 @@ mod tests {
         let (levels, default) = parse_effort_from_template(tpl);
         assert_eq!(levels, vec!["low", "high", "xhigh"]);
         assert_eq!(default.as_deref(), Some("high"));
+    }
+    #[test]
+    fn capability_passport_distinguishes_missing_mmproj_and_ready() {
+        let vl = Metadata {
+            info: json!({"general.architecture": "qwen35"}),
+            thinking: true,
+            tools: true,
+            split_count: 2,
+            ..Default::default()
+        };
+        let without_proj = vl.show(false);
+        assert_eq!(without_proj["readiness"], "text_only_missing_mmproj");
+        assert_eq!(without_proj["needsProjector"], true);
+        assert_eq!(without_proj["hasProjector"], false);
+        assert_eq!(without_proj["inputModalities"], json!(["text"]));
+        assert_eq!(without_proj["outputModalities"], json!(["text"]));
+        assert_eq!(without_proj["shards"], json!({"found": 2, "expected": 2}));
+        let with_proj = vl.show(true);
+        assert_eq!(with_proj["readiness"], "ready");
+        assert_eq!(with_proj["inputModalities"], json!(["text", "image"]));
+        assert!(with_proj["capabilities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v == "vision"));
+
+        let text_only = Metadata {
+            info: json!({"general.architecture": "llama"}),
+            ..Default::default()
+        };
+        let text_show = text_only.show(false);
+        assert_eq!(text_show["readiness"], "ready");
+        assert_eq!(text_show["needsProjector"], false);
+
+        let r1 = Metadata {
+            info: json!({"general.architecture": "llama"}),
+            thinking_always: true,
+            ..Default::default()
+        };
+        let r1_show = r1.show(false);
+        assert_eq!(r1_show["thinking"], json!({"values": [true], "default": true}));
+        assert!(r1_show["capabilities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v == "thinking"));
     }
 }

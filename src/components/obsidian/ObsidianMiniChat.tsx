@@ -2,7 +2,9 @@ import { enableChatNotifications, notifyChatFinished } from "../../lib/notificat
 import { formatTurnNavigationHint, matchesHotkey, resolveHotkeys, type HotkeyMap } from "../../lib/hotkeys";
 import { resolveLocalModelContext } from "../../lib/modelContext";
 import { useApiModelContext } from "../../lib/useApiModelContext";
-import { DEFAULT_API_CONTEXT_WINDOW } from "../settings/ApiProviderSettings";
+import { DEFAULT_API_CONTEXT_WINDOW, getEnabledApiModels, parseApiModelRef } from "../settings/ApiProviderSettings";
+import { ModelCapabilityIcons } from "../models/ModelCapabilityIcons";
+import { loadRegistryModalities, resolveApiModelModalities, resolveLocalModelModalities } from "../../lib/modelModalities";
 import {
   useEffect,
   useMemo,
@@ -28,7 +30,7 @@ import {
   type SavedMessage,
 } from "../../lib/localInference";
 import { modelDisplayName } from "../../lib/modelCatalog";
-import type { ApiProviderConfig } from "../../types/workspace";
+import type { ApiProviderConfig, ModelModalities } from "../../types/workspace";
 import { AssistantText } from "../chat/AssistantText";
 import { CloseIcon } from "../ui/CloseIcon";
 import { fileToAttachment } from "../../lib/workspaceHelpers";
@@ -423,6 +425,33 @@ export function ObsidianMiniChat({
     : (buildContextBreakdown(stored, selectedContextLimit)?.totalUsed ?? promptTokens);
   const assessment = assessHardware(advisor.hardware, advisor.model, selectedContextLimit);
   const speedCache = useModelSpeeds(brainOpen);
+  const [registryByBase, setRegistryByBase] = useState<Record<string, Record<string, ModelModalities>>>({});
+  useEffect(() => {
+    if (!brainOpen || modelTab !== "api") return;
+    let alive = true;
+    const modelsByBase = new Map<string, string[]>();
+    for (const item of getEnabledApiModels(apiProvider)) {
+      const base = (
+        apiProvider?.providers?.[item.preset]?.baseUrl ||
+        (item.preset === apiProvider?.preset ? apiProvider?.baseUrl : "") ||
+        ""
+      )
+        .trim()
+        .replace(/\/+$/, "");
+      if (!base) continue;
+      const list = modelsByBase.get(base) ?? [];
+      list.push(item.modelId);
+      modelsByBase.set(base, list);
+    }
+    for (const [base, ids] of modelsByBase) {
+      void loadRegistryModalities(base, ids).then((rows) => {
+        if (alive) setRegistryByBase((prev) => ({ ...prev, [base]: rows }));
+      });
+    }
+    return () => {
+      alive = false;
+    };
+  }, [brainOpen, modelTab, apiProvider]);
 
   useEffect(()=>{
     const footer = footerRef.current;
@@ -1104,8 +1133,23 @@ export function ObsidianMiniChat({
                       const data = speedCache.data;
                       const speedContext=opt.value===selectedModel?selectedContextLimit:modelContexts?.[opt.value]??defaultContext??32000;
                       const speed = model ? modelSpeed(model, data, speedSettings(data?.profiles?.[model.name], data?.speech, data?.thinking?.[model.name], speedContext)) : null;
+                      const apiRef = !model ? parseApiModelRef(opt.value) : null;
+                      const apiPreset = apiRef?.preset ?? apiProvider?.preset ?? "openrouter";
+                      const apiBase = (
+                        apiProvider?.providers?.[apiPreset]?.baseUrl ||
+                        (apiPreset === apiProvider?.preset ? apiProvider?.baseUrl : "") ||
+                        ""
+                      )
+                        .trim()
+                        .replace(/\/+$/, "");
+                      const modalities = model
+                        ? resolveLocalModelModalities(model)
+                        : apiRef
+                          ? resolveApiModelModalities(apiPreset, apiRef.modelId, apiProvider, registryByBase[apiBase])
+                          : null;
                       return <button className={"model-option"+(opt.value===selectedModel?" chosen":"")} type="button" key={opt.value} disabled={running} aria-pressed={opt.value===selectedModel} onClick={()=>setStored(prev=>({...prev,model:opt.value,contextLimit:undefined}))}>
                         <span><strong>{modelDisplayName(opt.value)}</strong>
+                          {modalities && <ModelCapabilityIcons modalities={modalities} size="compact" />}
                           {!model && <ApiModelPrice model={opt.value} config={apiProvider} />}
                           {model && <small>{model.details?.quantization_level ?? ""}<ModelSpeedValue speed={speed} /></small>}
                           {model && load && <HardwareBadge assessment={load} />}

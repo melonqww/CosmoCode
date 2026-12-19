@@ -1286,12 +1286,19 @@ pub(crate) struct LocalGguf {
     pub meta: Arc<crate::gguf::Metadata>,
 }
 impl LocalGguf {
+    pub fn primary_file(&self) -> Option<&PathBuf> {
+        self.files.first()
+    }
     pub fn details(&self) -> serde_json::Value {
         let mut v = self.meta.show(self.projector.is_some());
         v["name"] = serde_json::json!(self.name);
         v["model"] = v["name"].clone();
         v["size"] = v["sizeBytes"].clone();
         v["digest"] = serde_json::json!(self.digest);
+        v["shards"] = serde_json::json!({
+            "found": self.files.len(),
+            "expected": self.meta.split_count.max(self.files.len() as u64)
+        });
         v
     }
 }
@@ -1585,11 +1592,63 @@ pub(crate) async fn ggufs(
         .await
         .map_err(|e| e.to_string())?
 }
+fn missing_shard_diagnostic(root: &Path, wanted: &str) -> Option<String> {
+    let entries = scan_library(root).ok()?;
+    for entry in entries {
+        let base = root.join(&entry.id);
+        for model in &entry.files {
+            if model.path.to_ascii_lowercase().contains("mmproj") {
+                continue;
+            }
+            let Some(parts) = shards(&model.path) else {
+                continue;
+            };
+            let alias_match = entry
+                .alias
+                .as_deref()
+                .is_some_and(|a| !a.is_empty() && a == wanted);
+            let id_match = format!("gguf:{}/{}", entry.id, model.path) == wanted;
+            if !alias_match && !id_match {
+                continue;
+            }
+            let found = parts
+                .iter()
+                .filter(|p| {
+                    entry
+                        .files
+                        .iter()
+                        .find(|f| &f.path == *p)
+                        .is_some_and(|expected| {
+                            base.join(p)
+                                .metadata()
+                                .is_ok_and(|m| m.is_file() && m.len() == expected.bytes)
+                        })
+                })
+                .count();
+            if found < parts.len() {
+                return Some(format!(
+                    "Неполный набор файлов GGUF для «{wanted}»: найдено {found} из {} частей",
+                    parts.len()
+                ));
+            }
+        }
+    }
+    None
+}
 pub(crate) async fn gguf(app: &tauri::AppHandle, model: &str) -> Result<LocalGguf, String> {
-    ggufs(app, Some(model.to_owned()))
-        .await?
-        .pop()
-        .ok_or_else(|| "Модель GGUF недоступна или отсутствуют части модели".into())
+    if let Some(found) = ggufs(app, Some(model.to_owned())).await?.pop() {
+        return Ok(found);
+    }
+    if let Ok(base) = root(app) {
+        let target = model.to_owned();
+        if let Ok(Some(diag)) =
+            tauri::async_runtime::spawn_blocking(move || missing_shard_diagnostic(&base, &target))
+                .await
+        {
+            return Err(diag);
+        }
+    }
+    Err("Модель GGUF недоступна или отсутствуют части модели".into())
 }
 
 fn pick_gguf_variant_files(files: &[ModelFile], quant: &str) -> Vec<ModelFile> {

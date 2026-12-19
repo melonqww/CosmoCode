@@ -1,8 +1,20 @@
 import { ApiModelPrice } from "../models/ApiModelPrice";
+import { ModelCapabilityIcons } from "../models/ModelCapabilityIcons";
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { t } from "../../i18n";
-import type { ApiPresetKey, ApiProviderConfig, ApiProviderEntry } from "../../types/workspace";
+import {
+  resolveApiModelModalities,
+  useProviderRegistryModalities,
+} from "../../lib/modelModalities";
+import type {
+  ApiModelOverride,
+  ApiPresetKey,
+  ApiProviderConfig,
+  ApiProviderEntry,
+  ModelModalities,
+  ModelModality,
+} from "../../types/workspace";
 
 export const API_PRESETS: Record<ApiPresetKey, { label: string; baseUrl: string }> = {
   openrouter: { label: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1" },
@@ -79,6 +91,8 @@ export function getApiModelContextWindow(
   if (!parsed) return undefined;
   const preset = parsed.preset ?? config.preset;
   const entry = getEntry(config, preset);
+  const fromOverride = entry.modelOverrides?.[parsed.modelId]?.contextWindow;
+  if (typeof fromOverride === "number" && fromOverride > 0) return fromOverride;
   const fromEntry = entry.modelContexts?.[parsed.modelId];
   if (typeof fromEntry === "number" && fromEntry > 0) return fromEntry;
   // Legacy root metadata belongs only to the currently configured provider.
@@ -128,6 +142,44 @@ export function ApiProviderSettings({
 
   const preset: ApiPresetKey = validPreset(value.preset) ? value.preset : "openrouter";
   const entry = getEntry(value, preset);
+  const providerModelIds = [
+    ...(entry.model.trim() ? [entry.model.trim()] : []),
+    ...(entry.models ?? []),
+  ];
+  const registryModalities = useProviderRegistryModalities(entry.baseUrl, providerModelIds);
+  const isCustomPreset = preset === "custom" || preset.startsWith("custom-");
+  const selectedModelId = entry.model.trim();
+  const selectedOverride: ApiModelOverride = (selectedModelId && entry.modelOverrides?.[selectedModelId]) || {};
+  const selectedResolvedModalities = selectedModelId
+    ? resolveApiModelModalities(preset, selectedModelId, value, registryModalities)
+    : { input: ["text"] as ModelModality[], output: ["text"] as ModelModality[] };
+
+  function updateModelOverride(patch: Partial<ApiModelOverride>) {
+    if (!selectedModelId) return;
+    const nextOverride: ApiModelOverride = { ...selectedOverride, ...patch };
+    updateEntry({
+      modelOverrides: {
+        ...(entry.modelOverrides ?? {}),
+        [selectedModelId]: nextOverride,
+      },
+    });
+  }
+
+  function toggleOverrideModality(direction: "input" | "output", mod: ModelModality) {
+    if (!selectedModelId) return;
+    const current =
+      direction === "input"
+        ? selectedOverride.inputModalities ?? selectedResolvedModalities.input
+        : selectedOverride.outputModalities ?? selectedResolvedModalities.output;
+    const has = current.includes(mod);
+    const next = has ? current.filter((m) => m !== mod) : [...current, mod];
+    const ensured: ModelModality[] = next.length > 0 ? next : ["text"];
+    if (direction === "input") {
+      updateModelOverride({ inputModalities: ensured });
+    } else {
+      updateModelOverride({ outputModalities: ensured });
+    }
+  }
 
   function updateEntry(patch: Partial<ApiProviderEntry>, nextPreset: ApiPresetKey = preset) {
     const baseEntry = getEntry(value, nextPreset);
@@ -178,6 +230,7 @@ export function ApiProviderSettings({
         ok: boolean;
         models: string[];
         modelContexts?: Record<string, number>;
+        modelModalities?: Record<string, ModelModalities>;
         thinkingModels?: string[];
         message: string;
       }>("api_test_connection", {
@@ -187,6 +240,7 @@ export function ApiProviderSettings({
       updateEntry({
         models: result.models,
         modelContexts: { ...(entry.modelContexts ?? {}), ...(result.modelContexts ?? {}) },
+        modelModalities: { ...(entry.modelModalities ?? {}), ...(result.modelModalities ?? {}) },
         thinkingModels: result.thinkingModels ?? entry.thinkingModels,
         model: entry.model || result.models[0] || "",
       });
@@ -304,6 +358,155 @@ export function ApiProviderSettings({
         )}
       </div>
 
+      {(isCustomPreset || selectedModelId) && (
+        <details className="api-override-panel">
+          <summary>
+            {selectedModelId
+              ? t("Параметры и возможности модели: {{model}}", { model: selectedModelId })
+              : t("Параметры совместимости сервера")}
+          </summary>
+          <div className="api-override-body">
+            {selectedModelId && (
+              <>
+                <div className="api-override-limits">
+                  <label className="api-field">
+                    <span>{t("Контекст (токенов, необязательно)")}</span>
+                    <input
+                      type="number"
+                      min={1024}
+                      max={10000000}
+                      step={1024}
+                      placeholder={String(entry.modelContexts?.[selectedModelId] ?? 128000)}
+                      value={selectedOverride.contextWindow ?? ""}
+                      onChange={(event) => {
+                        const raw = event.target.value.trim();
+                        const num = raw ? Number(raw) : undefined;
+                        updateModelOverride({
+                          contextWindow: num && Number.isFinite(num) && num > 0 ? Math.round(num) : undefined,
+                        });
+                      }}
+                    />
+                  </label>
+                  <label className="api-field">
+                    <span>{t("Макс. токенов ответа (необязательно)")}</span>
+                    <input
+                      type="number"
+                      min={256}
+                      max={1000000}
+                      step={256}
+                      placeholder={t("По умолчанию провайдера")}
+                      value={selectedOverride.maxOutputTokens ?? ""}
+                      onChange={(event) => {
+                        const raw = event.target.value.trim();
+                        const num = raw ? Number(raw) : undefined;
+                        updateModelOverride({
+                          maxOutputTokens: num && Number.isFinite(num) && num > 0 ? Math.round(num) : undefined,
+                        });
+                      }}
+                    />
+                  </label>
+                </div>
+                <div className="api-override-modalities">
+                  <div className="api-override-group">
+                    <span className="api-override-label">{t("Анализ (вход)")}</span>
+                    <div className="api-override-chips">
+                      {(
+                        [
+                          ["text", t("Текст")],
+                          ["image", t("Изображения")],
+                          ["audio", t("Аудио")],
+                          ["video", t("Видео")],
+                        ] as const
+                      ).map(([mod, label]) => {
+                        const activeMod = selectedResolvedModalities.input.includes(mod);
+                        return (
+                          <button
+                            key={`in-${mod}`}
+                            type="button"
+                            className={`api-override-chip${activeMod ? " active" : ""}`}
+                            aria-pressed={activeMod}
+                            onClick={() => toggleOverrideModality("input", mod)}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div className="api-override-group">
+                    <span className="api-override-label">{t("Создание (генерация)")}</span>
+                    <div className="api-override-chips">
+                      {(
+                        [
+                          ["text", t("Текст")],
+                          ["image", t("Изображения")],
+                          ["audio", t("Аудио")],
+                          ["video", t("Видео")],
+                        ] as const
+                      ).map(([mod, label]) => {
+                        const activeMod = selectedResolvedModalities.output.includes(mod);
+                        return (
+                          <button
+                            key={`out-${mod}`}
+                            type="button"
+                            className={`api-override-chip${activeMod ? " active" : ""}`}
+                            aria-pressed={activeMod}
+                            onClick={() => toggleOverrideModality("output", mod)}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+                <div className="api-override-checks">
+                  <label className="api-override-check">
+                    <input
+                      type="checkbox"
+                      checked={selectedOverride.supportsTools !== false}
+                      onChange={(event) => updateModelOverride({ supportsTools: event.target.checked })}
+                    />
+                    <span>{t("Поддержка инструментов (tool calling)")}</span>
+                  </label>
+                  <label className="api-override-check">
+                    <input
+                      type="checkbox"
+                      checked={selectedOverride.supportsThinking !== false}
+                      onChange={(event) => updateModelOverride({ supportsThinking: event.target.checked })}
+                    />
+                    <span>{t("Передавать параметры рассуждений")}</span>
+                  </label>
+                </div>
+              </>
+            )}
+            {isCustomPreset && (
+              <label className="api-override-check">
+                <input
+                  type="checkbox"
+                  checked={!!entry.disableStreamOptions}
+                  onChange={(event) => updateEntry({ disableStreamOptions: event.target.checked })}
+                />
+                <span>{t("Не отправлять stream_options (для старых OpenAI-совместимых серверов)")}</span>
+              </label>
+            )}
+            {selectedModelId && entry.modelOverrides?.[selectedModelId] && (
+              <button
+                type="button"
+                className="api-override-reset"
+                onClick={() => {
+                  const next = { ...(entry.modelOverrides ?? {}) };
+                  delete next[selectedModelId];
+                  updateEntry({ modelOverrides: next });
+                }}
+              >
+                {t("Сбросить параметры модели")}
+              </button>
+            )}
+          </div>
+        </details>
+      )}
+
       {entry.models && entry.models.length > 0 && (
         <div className="api-models-section">
           <div className="api-models-header">
@@ -331,6 +534,7 @@ export function ApiProviderSettings({
             {filteredModels.map((modelId) => {
               const active = entry.model === modelId;
               const enabled = !disabledSet.has(modelId);
+              const modalities = resolveApiModelModalities(preset, modelId, value, registryModalities);
               return (
                 <div
                   key={modelId}
@@ -343,6 +547,7 @@ export function ApiProviderSettings({
                   >
                     <span>{modelId}</span>
                   </button>
+                  <ModelCapabilityIcons modalities={modalities} size="row" />
                   <ApiModelPrice model={`api:${preset}:${modelId}`} config={value} />
                   <button
                     type="button"

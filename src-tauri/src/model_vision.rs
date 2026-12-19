@@ -34,8 +34,6 @@ impl ImageSupport {
 type ProviderKey = (String, String, String);
 static PROVIDER: LazyLock<Mutex<HashMap<ProviderKey, (Instant, Option<bool>, bool)>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
-static LOCAL: LazyLock<Mutex<HashMap<String, (Instant, ImageSupport)>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
 fn key(base: &str, api_key: &str, model: &str) -> ProviderKey {
     (
         base.trim().trim_end_matches('/').to_owned(),
@@ -43,6 +41,26 @@ fn key(base: &str, api_key: &str, model: &str) -> ProviderKey {
         model.to_owned(),
     )
 }
+fn is_known_modality_token(raw: &str) -> bool {
+    let lower = raw.to_ascii_lowercase();
+    matches!(
+        lower.as_str(),
+        "text" | "image" | "images" | "audio" | "speech" | "video" | "file" | "pdf"
+            | "application/pdf"
+            | "embedding"
+            | "decision"
+            | "reranking"
+    ) || lower.starts_with("text/")
+        || lower.starts_with("image/")
+        || lower.starts_with("audio/")
+        || lower.starts_with("video/")
+}
+
+fn is_image_modality_token(raw: &str) -> bool {
+    let lower = raw.to_ascii_lowercase();
+    matches!(lower.as_str(), "image" | "images") || lower.starts_with("image/")
+}
+
 /** Absence of image metadata is unknown; model names and parameter counts are not evidence. */
 pub fn metadata_image_input(item: &Value) -> Option<bool> {
     let mut observations = Vec::new();
@@ -65,18 +83,15 @@ pub fn metadata_image_input(item: &Value) -> Option<bool> {
             .and_then(Value::as_array)
             .filter(|items| {
                 !items.is_empty()
-                    && items.iter().all(|v| {
-                        matches!(
-                            v.as_str(),
-                            Some("text" | "image" | "images" | "audio" | "video" | "file" | "pdf")
-                        )
-                    })
+                    && items
+                        .iter()
+                        .all(|v| v.as_str().is_some_and(is_known_modality_token))
             })
         {
             observations.push(
                 items
                     .iter()
-                    .any(|v| matches!(v.as_str(), Some("image" | "images"))),
+                    .any(|v| v.as_str().is_some_and(is_image_modality_token)),
             );
         }
     }
@@ -141,6 +156,12 @@ fn local_support(body: &Value) -> ImageSupport {
         .as_array()
         .filter(|items| !items.is_empty() && items.iter().all(Value::is_string))
         .map(|items| items.iter().any(|v| v == "vision"));
+    if value == Some(true) {
+        return ImageSupport::from(Some(true), "local_metadata");
+    }
+    if body["readiness"].as_str() == Some("text_only_missing_mmproj") {
+        return ImageSupport::from(Some(false), "missing_mmproj");
+    }
     ImageSupport::from(value, "local_metadata")
 }
 #[tauri::command]
@@ -150,52 +171,21 @@ pub async fn model_image_support(
     base_url: Option<String>,
     api_key: Option<String>,
 ) -> ImageSupport {
-    if base_url.is_none()
-        && crate::inference::LocalBackend::for_model(&model)
-            == crate::inference::LocalBackend::Llama
-    {
-        return match crate::model_library::gguf(&app, &model).await {
-            Ok(m) => local_support(&m.details()),
-            Err(_) => ImageSupport::from(None, "metadata_unavailable"),
-        };
+    if let Some(base) = base_url {
+        return api_support(&base, api_key.as_deref().unwrap_or(""), &model);
     }
-    lookup(model, base_url, api_key).await
+    match crate::model_library::gguf(&app, &model).await {
+        Ok(m) => local_support(&m.details()),
+        Err(_) => ImageSupport::from(None, "metadata_unavailable"),
+    }
 }
+#[cfg(test)]
 async fn lookup(model: String, base_url: Option<String>, api_key: Option<String>) -> ImageSupport {
     // API lookup is cache-only: never contact a provider or issue a generation probe here.
     if let Some(base) = base_url {
         return api_support(&base, api_key.as_deref().unwrap_or(""), &model);
     }
-    if let Some((time, value)) = LOCAL
-        .lock()
-        .ok()
-        .and_then(|cache| cache.get(&model).cloned())
-    {
-        if time.elapsed() < Duration::from_secs(60) {
-            return value;
-        }
-    }
-    let result = async {
-        let response = reqwest::Client::new()
-            .post("http://127.0.0.1:11434/api/show")
-            .timeout(Duration::from_secs(8))
-            .json(&serde_json::json!({"model":model}))
-            .send()
-            .await
-            .ok()?;
-        if !response.status().is_success() {
-            return None;
-        }
-        let body: Value = response.json().await.ok()?;
-        Some(local_support(&body))
-    }
-    .await
-    .unwrap_or_else(|| ImageSupport::from(None, "metadata_unavailable"));
-    if let Ok(mut cache) = LOCAL.lock() {
-        cache.retain(|_, (time, _)| time.elapsed() < Duration::from_secs(60));
-        cache.insert(model, (Instant::now(), result.clone()));
-    }
-    result
+    ImageSupport::from(None, "metadata_unavailable")
 }
 #[cfg(test)]
 mod tests {
@@ -206,6 +196,14 @@ mod tests {
         assert_eq!(
             metadata_image_input(&json!({"architecture":{"input_modalities":["text","image"]}})),
             Some(true)
+        );
+        assert_eq!(
+            metadata_image_input(&json!({"modalities":{"input":["text","image/png","image/jpeg","audio/wav","video/mp4","application/pdf"]}})),
+            Some(true)
+        );
+        assert_eq!(
+            metadata_image_input(&json!({"modalities":{"input":["text","audio/wav"]}})),
+            Some(false)
         );
         assert_eq!(
             metadata_image_input(&json!({"modalities":{"input":["text"]}})),
@@ -228,6 +226,12 @@ mod tests {
             local_support(&json!({"capabilities":["completion"]})).state,
             ImageState::Unsupported
         );
+        let missing_proj = local_support(&json!({
+            "capabilities": ["completion", "thinking"],
+            "readiness": "text_only_missing_mmproj"
+        }));
+        assert_eq!(missing_proj.state, ImageState::Unsupported);
+        assert_eq!(missing_proj.reason, "missing_mmproj");
         assert_eq!(local_support(&json!({})).state, ImageState::Unknown);
     }
     #[test]

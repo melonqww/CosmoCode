@@ -15,12 +15,24 @@ static API_CANCELS: LazyLock<Mutex<HashMap<String, Arc<Notify>>>> =
 static API_CAPABILITIES: LazyLock<Mutex<HashMap<String, (Instant, Value)>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelModalities {
+    pub input: Vec<String>,
+    pub output: Vec<String>,
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub input_formats: std::collections::BTreeMap<String, Vec<String>>,
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub output_formats: std::collections::BTreeMap<String, Vec<String>>,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ApiTestResult {
     pub ok: bool,
     pub models: Vec<String>,
     pub model_contexts: HashMap<String, u64>,
+    pub model_modalities: HashMap<String, ModelModalities>,
     pub thinking_models: Vec<String>,
     pub message: String,
 }
@@ -48,6 +60,90 @@ fn extract_api_error(body: &str) -> String {
         }
     }
     body.chars().take(240).collect()
+}
+
+fn classify_api_http_error(status: reqwest::StatusCode, body: &str) -> String {
+    let code = status.as_u16();
+    let detail = extract_api_error(body);
+    let lower = detail.to_ascii_lowercase();
+    match code {
+        401 | 403 => format!(
+            "Неверный API-ключ или нет доступа к модели (HTTP {code}): {detail}. Проверьте ключ и права в настройках API."
+        ),
+        402 => format!(
+            "Недостаточно средств на балансе провайдера (HTTP 402): {detail}. Пополните счёт и повторите запрос."
+        ),
+        429 => {
+            if lower.contains("quota") || lower.contains("insufficient") || lower.contains("balance") || lower.contains("credit") {
+                format!("Исчерпана квота или баланс провайдера (HTTP 429): {detail}. Проверьте лимиты и баланс в кабинете провайдера.")
+            } else {
+                format!("Превышен лимит частоты запросов API (HTTP 429): {detail}. Подождите немного и повторите запрос.")
+            }
+        }
+        404 => format!(
+            "Модель или конечная точка API не найдены (HTTP 404): {detail}. Проверьте Base URL и ID модели."
+        ),
+        400 | 422 => {
+            if lower.contains("image") || lower.contains("vision") || lower.contains("multimodal") {
+                format!("Модель или провайдер не поддерживает вложения с изображениями (HTTP {code}): {detail}")
+            } else if lower.contains("tool") || lower.contains("function") {
+                format!("Модель или сервер не поддерживает вызов инструментов (HTTP {code}): {detail}")
+            } else if lower.contains("reasoning") || lower.contains("thinking") {
+                format!("Модель или сервер не поддерживает переданный параметр рассуждений (HTTP {code}): {detail}")
+            } else if lower.contains("context") || lower.contains("maximum context") || lower.contains("too many tokens") || lower.contains("max_tokens") {
+                format!("Превышен лимит контекста или длины ответа модели (HTTP {code}): {detail}")
+            } else {
+                format!("Сервер API отклонил параметры запроса (HTTP {code}): {detail}")
+            }
+        }
+        500..=599 => format!(
+            "Ошибка на стороне сервера API (HTTP {code}): {detail}. Если запрос был принят, повторная отправка может быть тарифицирована заново."
+        ),
+        _ => format!("API ошибка ({status}): {detail}"),
+    }
+}
+
+fn extract_modalities(item: &Value) -> Option<ModelModalities> {
+    let detailed = crate::models_registry::extract_detailed_modalities(item)?;
+    let input = detailed["input"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default();
+    let output = detailed["output"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default();
+    let parse_map = |val: &Value| -> std::collections::BTreeMap<String, Vec<String>> {
+        let mut map = std::collections::BTreeMap::new();
+        if let Some(obj) = val.as_object() {
+            for (k, v) in obj {
+                if let Some(arr) = v.as_array() {
+                    let list: Vec<String> = arr
+                        .iter()
+                        .filter_map(|x| x.as_str().map(str::to_owned))
+                        .collect();
+                    if !list.is_empty() {
+                        map.insert(k.clone(), list);
+                    }
+                }
+            }
+        }
+        map
+    };
+    Some(ModelModalities {
+        input,
+        output,
+        input_formats: parse_map(&detailed["inputFormats"]),
+        output_formats: parse_map(&detailed["outputFormats"]),
+    })
 }
 
 fn extract_context_length(item: &Value) -> Option<u64> {
@@ -167,12 +263,13 @@ pub async fn api_test_connection(
         .await
         .map_err(|e| format!("Некорректный ответ API ({status}): {e}"))?;
     if !status.is_success() {
-        return Err(format!("API вернул {status}: {}", extract_api_error(&text)));
+        return Err(classify_api_http_error(status, &text));
     }
     let body: Value =
         serde_json::from_str(&text).map_err(|e| format!("Некорректный JSON от API: {e}"))?;
     let mut models: Vec<String> = Vec::new();
     let mut model_contexts: HashMap<String, u64> = HashMap::new();
+    let mut model_modalities: HashMap<String, ModelModalities> = HashMap::new();
     let mut thinking_models: Vec<String> = Vec::new();
     if let Some(arr) = body.get("data").and_then(|v| v.as_array()) {
         for item in arr {
@@ -181,6 +278,9 @@ pub async fn api_test_connection(
                 crate::model_vision::record_provider(&base, key, &id, item);
                 if let Some(ctx) = extract_context_length(item) {
                     model_contexts.insert(id.clone(), ctx);
+                }
+                if let Some(mods) = extract_modalities(item) {
+                    model_modalities.insert(id.clone(), mods);
                 }
                 let supports_reasoning = item
                     .get("supported_parameters")
@@ -220,6 +320,7 @@ pub async fn api_test_connection(
         message: format!("Подключено · моделей: {}", models.len()),
         models,
         model_contexts,
+        model_modalities,
         thinking_models,
     })
 }
@@ -343,13 +444,13 @@ pub(crate) fn merge_streamed_tool_call(tool_calls: &mut Vec<StreamedToolCall>, c
 }
 
 #[derive(Default)]
-struct ThoughtTagSplitter {
+pub(crate) struct ThoughtTagSplitter {
     in_thought: bool,
     pending: String,
 }
 
 impl ThoughtTagSplitter {
-    fn push(&mut self, piece: &str) -> (String, String) {
+    pub(crate) fn push(&mut self, piece: &str) -> (String, String) {
         self.pending.push_str(piece);
         let mut out_thinking = String::new();
         let mut out_content = String::new();
@@ -427,7 +528,7 @@ impl ThoughtTagSplitter {
         (out_thinking, out_content)
     }
 
-    fn flush(&mut self) -> (String, String) {
+    pub(crate) fn flush(&mut self) -> (String, String) {
         if self.pending.is_empty() {
             return (String::new(), String::new());
         }
@@ -677,6 +778,7 @@ pub async fn api_stream_chat(
     effort: Option<String>,
     thinking_enabled: Option<bool>,
     thinking_level: Option<String>,
+    disable_stream_options: Option<bool>,
     on_event: Channel<Value>,
 ) -> Result<Value, String> {
     let base = normalize_base_url(&base_url);
@@ -703,8 +805,10 @@ pub async fn api_stream_chat(
         "model": model.trim(),
         "messages": messages,
         "stream": true,
-        "stream_options": { "include_usage": true },
     });
+    if !disable_stream_options.unwrap_or(false) {
+        payload["stream_options"] = json!({ "include_usage": true });
+    }
     if let Some(limit) = max_tokens {
         if limit > 0 {
             payload["max_tokens"] = json!(limit);
@@ -788,13 +892,29 @@ pub async fn api_stream_chat(
         res = send_req(&payload) => res.map_err(|e| format!("Ошибка запроса к API: {e}"))?,
     };
 
-    let status = resp.status();
+    let mut status = resp.status();
     if !status.is_success() {
         let text = resp.text().await.unwrap_or_default();
-        return Err(format!(
-            "API ошибка ({status}): {}",
-            extract_api_error(&text)
-        ));
+        if matches!(status.as_u16(), 400 | 422)
+            && payload.get("stream_options").is_some()
+            && (text.to_ascii_lowercase().contains("stream_options")
+                || text.to_ascii_lowercase().contains("include_usage"))
+        {
+            if let Some(obj) = payload.as_object_mut() {
+                obj.remove("stream_options");
+            }
+            resp = tokio::select! {
+                _ = cancel.notified() => return Err("Генерация остановлена".into()),
+                res = send_req(&payload) => res.map_err(|e| format!("Ошибка запроса к API: {e}"))?,
+            };
+            status = resp.status();
+            if !status.is_success() {
+                let retry_text = resp.text().await.unwrap_or_default();
+                return Err(classify_api_http_error(status, &retry_text));
+            }
+        } else {
+            return Err(classify_api_http_error(status, &text));
+        }
     }
 
     let mut content = String::new();
@@ -814,8 +934,53 @@ pub async fn api_stream_chat(
         let chunk_opt = tokio::select! {
             _ = cancel.notified() => return Err("Генерация остановлена".into()),
             timed = tokio::time::timeout(Duration::from_secs(90), resp.chunk()) => match timed {
-                Ok(res) => res.map_err(|e| format!("Ошибка чтения потока API: {e}"))?,
-                Err(_) => return Err("Превышено время ожидания ответа от API (проверьте интернет)".into()),
+                Ok(Ok(chunk)) => chunk,
+                Ok(Err(e)) => {
+                    let (rem_thinking, rem_content) = tag_splitter.flush();
+                    if !rem_thinking.is_empty() || !rem_content.is_empty() {
+                        thinking.push_str(&rem_thinking);
+                        content.push_str(&rem_content);
+                        let _ = on_event.send(json!({
+                            "content": rem_content,
+                            "thinking": rem_thinking,
+                            "done": false,
+                            "stage": if content.is_empty() { "thinking" } else { "answer" },
+                            "resetContent": false,
+                            "doneReason": "",
+                            "promptTokens": prompt_tokens,
+                            "outputTokens": output_tokens,
+                            "contextTokens": prompt_tokens + output_tokens,
+                            "effectiveContext": effective_ctx,
+                        }));
+                    }
+                    if !content.is_empty() || !thinking.is_empty() {
+                        return Err(format!("Поток ответа API оборвался ({e}). Уже полученный текст сохранён. Повторный запрос может быть тарифицирован провайдером заново."));
+                    }
+                    return Err(format!("Ошибка чтения потока API ({e}). Если провайдер успел обработать запрос, повторная отправка может быть тарифицирована заново."));
+                }
+                Err(_) => {
+                    let (rem_thinking, rem_content) = tag_splitter.flush();
+                    if !rem_thinking.is_empty() || !rem_content.is_empty() {
+                        thinking.push_str(&rem_thinking);
+                        content.push_str(&rem_content);
+                        let _ = on_event.send(json!({
+                            "content": rem_content,
+                            "thinking": rem_thinking,
+                            "done": false,
+                            "stage": if content.is_empty() { "thinking" } else { "answer" },
+                            "resetContent": false,
+                            "doneReason": "",
+                            "promptTokens": prompt_tokens,
+                            "outputTokens": output_tokens,
+                            "contextTokens": prompt_tokens + output_tokens,
+                            "effectiveContext": effective_ctx,
+                        }));
+                    }
+                    if !content.is_empty() || !thinking.is_empty() {
+                        return Err("Превышено время ожидания потока API. Уже полученный текст сохранён. Повторный запрос может быть тарифицирован провайдером заново.".into());
+                    }
+                    return Err("Превышено время ожидания ответа от API (проверьте интернет). Если провайдер успел обработать запрос, повторная отправка может быть тарифицирована заново.".into());
+                }
             },
         };
         let eof = match chunk_opt {
@@ -1489,5 +1654,41 @@ mod tests {
         );
         assert_eq!(split.len(), 1);
         assert_eq!(split[0].name, "web_search");
+    }
+
+    #[test]
+    fn extracts_input_and_output_modalities_separately() {
+        let openrouter_item = json!({
+            "id": "google/gemini-2.5-flash-image",
+            "architecture": {
+                "input_modalities": ["text", "image", "audio", "video"],
+                "output_modalities": ["text", "image"]
+            }
+        });
+        let mods = extract_modalities(&openrouter_item).expect("modalities");
+        assert_eq!(mods.input, vec!["text", "image", "audio", "video"]);
+        assert_eq!(mods.output, vec!["text", "image"]);
+
+        let vision_only = json!({"id": "m", "capabilities": {"vision": true}});
+        let vm = extract_modalities(&vision_only).expect("vision");
+        assert_eq!(vm.input, vec!["text", "image"]);
+        assert_eq!(vm.output, vec!["text"]);
+
+        let empty = json!({"id": "unknown-model"});
+        assert!(extract_modalities(&empty).is_none());
+    }
+
+    #[test]
+    fn classifies_distinct_api_http_errors() {
+        let auth = classify_api_http_error(reqwest::StatusCode::UNAUTHORIZED, r#"{"error":{"message":"bad key"}}"#);
+        assert!(auth.contains("Неверный API-ключ"));
+        let pay = classify_api_http_error(reqwest::StatusCode::PAYMENT_REQUIRED, r#"{"error":{"message":"no credits"}}"#);
+        assert!(pay.contains("Недостаточно средств"));
+        let limit = classify_api_http_error(reqwest::StatusCode::TOO_MANY_REQUESTS, r#"{"error":{"message":"rate limit"}}"#);
+        assert!(limit.contains("Превышен лимит"));
+        let img = classify_api_http_error(reqwest::StatusCode::BAD_REQUEST, r#"{"error":{"message":"image input not supported"}}"#);
+        assert!(img.contains("изображениями"));
+        let tools = classify_api_http_error(reqwest::StatusCode::BAD_REQUEST, r#"{"error":{"message":"tools are not supported"}}"#);
+        assert!(tools.contains("инструментов"));
     }
 }

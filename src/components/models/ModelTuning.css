@@ -401,10 +401,10 @@
 }
 
 .api-models-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-height: 220px;
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) auto auto auto;
+  gap: 4px 0;
+  max-height: 260px;
   overflow-y: auto;
   padding-right: 4px;
   scrollbar-width: thin;
@@ -452,13 +452,15 @@
 }
 
 .api-model-row {
-  display: flex;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: 6px;
+  column-gap: 10px;
   border: 1px solid var(--line);
   border-radius: 7px;
   background: var(--input);
-  padding: 2px 4px 2px 2px;
+  padding: 3px 6px 3px 2px;
 }
 
 .api-model-row.active {
@@ -467,7 +469,6 @@
 }
 
 .api-model-pick {
-  flex: 1;
   min-width: 0;
   border: 0;
   background: transparent;
@@ -481,7 +482,182 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.api-model-row > .api-model-price { order: 0; flex: none; white-space: nowrap; color: var(--muted); font-size: 11px; padding-right: 8px; }
+.api-model-row > .api-model-price { white-space: nowrap; color: var(--muted); font-size: 11px; justify-self: end; }
+.api-model-row > .model-cap-icons { justify-self: start; }
+
+.model-cap-icons {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.model-cap-icons-row {
+  flex-wrap: nowrap;
+  gap: 5px;
+}
+
+.model-cap-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--hover) 72%, transparent);
+  color: var(--subtle);
+  flex: none;
+  transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease;
+}
+
+.model-cap-icons-row .model-cap-icon {
+  width: 24px;
+  height: 24px;
+}
+
+.model-cap-icons-row .model-cap-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.model-cap-icons-compact .model-cap-icon {
+  width: 19px;
+  height: 19px;
+  border-radius: 5px;
+}
+
+.model-cap-icons-compact .model-cap-icon svg {
+  width: 11.5px;
+  height: 11.5px;
+}
+
+.model-cap-icon-output {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+
+.model-cap-icon-muted {
+  opacity: 0.55;
+  border-style: dashed;
+}
+
+.model-cap-icon:hover {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--text) 32%, var(--line));
+}
+
+.model-option-meta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.api-override-panel {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--input) 70%, transparent);
+  padding: 8px 10px;
+}
+
+.api-override-panel summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+  list-style: none;
+}
+
+.api-override-panel summary::-webkit-details-marker {
+  display: none;
+}
+
+.api-override-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.api-override-limits {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px;
+}
+
+.api-override-modalities {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+}
+
+.api-override-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.api-override-label {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.api-override-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.api-override-chip {
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--input);
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.api-override-chip.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--text);
+}
+
+.api-override-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.api-override-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--subtle);
+  cursor: pointer;
+}
+
+.api-override-reset {
+  align-self: flex-start;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.api-override-reset:hover {
+  color: var(--text);
+  background: var(--hover);
+}
 .api-custom-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .api-custom-actions button { border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--text); padding: 8px 11px; font: inherit; font-size: 12px; cursor: pointer; transition: background .18s; }
 .api-custom-actions button:hover { background: var(--hover); }

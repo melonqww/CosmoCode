@@ -757,7 +757,7 @@ pub fn storage_info(app: tauri::AppHandle) -> Result<Value, String> {
         .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
         .and_then(|value| value["message"].as_str().map(str::to_owned));
     Ok(
-        json!({"root":root,"database":root.join("database"),"backups":root.join("backups"),"skills":root.join("skills"),"mcp":root.join("mcp"),"modelsManagedBy":"Ollama","legacyRetained":true,"schemaVersion":1,"hasPreviousProfile":root.join("previous-profile.json").is_file(),"importError":import_error}),
+        json!({"root":root,"database":root.join("database"),"backups":root.join("backups"),"skills":root.join("skills"),"mcp":root.join("mcp"),"modelsManagedBy":"CosmoCode","legacyRetained":true,"schemaVersion":1,"hasPreviousProfile":root.join("previous-profile.json").is_file(),"importError":import_error}),
     )
 }
 #[tauri::command]

@@ -1,10 +1,16 @@
 import { ApiModelPrice } from "../models/ApiModelPrice";
+import { ModelCapabilityIcons } from "../models/ModelCapabilityIcons";
 import { chatModel } from "../../lib/chatModel";
 import { ModelSpeedValue } from "../models/ModelSpeedValue";
-import type { ComponentProps, Dispatch, RefObject, SetStateAction } from "react";
+import { useEffect, useState, type ComponentProps, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { t } from "../../i18n";
-import type { Chat, Settings } from "../../types/workspace";
+import type { Chat, ModelModalities, Settings } from "../../types/workspace";
 import { formatApiModelName, modelDisplayName } from "../../lib/modelCatalog";
+import {
+  loadRegistryModalities,
+  resolveApiModelModalities,
+  resolveLocalModelModalities,
+} from "../../lib/modelModalities";
 import { modelSpeed, speedSettings } from "../../lib/modelSpeed";
 import type { useModelSetup } from "../../lib/modelSetup";
 import type { useModelSpeeds } from "../../lib/useModelSpeeds";
@@ -60,6 +66,36 @@ export function ModelPicker({
   onOpenCatalog,
 }: ModelPickerProps) {
   const activeModelId = chatModel(selectedChat, settings.localModel);
+  const [registryByBase, setRegistryByBase] = useState<Record<string, Record<string, ModelModalities>>>({});
+
+  useEffect(() => {
+    if (!modelMenuOpen || modelMenuTab !== "api") return;
+    let alive = true;
+    const modelsByBase = new Map<string, string[]>();
+    const addModel = (rawBase: string | undefined, modelId: string) => {
+      const clean = (rawBase ?? "").trim().replace(/\/+$/, "");
+      if (!clean || !modelId) return;
+      const list = modelsByBase.get(clean) ?? [];
+      list.push(modelId);
+      modelsByBase.set(clean, list);
+    };
+    const cfg = settings.apiProvider;
+    for (const item of getEnabledApiModels(cfg)) {
+      const base =
+        cfg?.providers?.[item.preset]?.baseUrl ||
+        (item.preset === cfg?.preset ? cfg?.baseUrl : "") ||
+        "";
+      addModel(base, item.modelId);
+    }
+    for (const [base, ids] of modelsByBase) {
+      void loadRegistryModalities(base, ids).then((rows) => {
+        if (alive) setRegistryByBase((prev) => ({ ...prev, [base]: rows }));
+      });
+    }
+    return () => {
+      alive = false;
+    };
+  }, [modelMenuOpen, modelMenuTab, settings.apiProvider]);
 
   return (
     <div className="model-picker" ref={modelPickerRef}>
@@ -139,6 +175,19 @@ export function ModelPicker({
                         visible.map((item) => {
                           const apiChosen =
                             (selectedChat?.localModel ?? settings.localModel) === item.apiId;
+                          const itemBase = (
+                            settings.apiProvider?.providers?.[item.preset]?.baseUrl ||
+                            (item.preset === settings.apiProvider?.preset ? settings.apiProvider?.baseUrl : "") ||
+                            ""
+                          )
+                            .trim()
+                            .replace(/\/+$/, "");
+                          const modalities = resolveApiModelModalities(
+                            item.preset,
+                            item.modelId,
+                            settings.apiProvider,
+                            registryByBase[itemBase],
+                          );
                           return (
                             <button
                               type="button"
@@ -148,7 +197,10 @@ export function ModelPicker({
                             >
                               <span>
                                 <strong>{formatApiModelName(item.modelId)}</strong>
-                                <small>{item.presetLabel} · API</small>
+                                <span className="model-option-meta-row">
+                                  <small>{item.presetLabel} · API</small>
+                                  <ModelCapabilityIcons modalities={modalities} size="compact" />
+                                </span>
                                 <ApiModelPrice model={item.apiId} config={settings.apiProvider} />
                               </span>
                               {apiChosen && (
@@ -215,10 +267,16 @@ export function ModelPicker({
                   >
                     <span>
                       <strong>{modelDisplayName(model.name)}</strong>
-                      <small>
-                        {model.details?.quantization_level ?? model.name}
-                        <ModelSpeedValue speed={speed} />
-                      </small>
+                      <span className="model-option-meta-row">
+                        <small>
+                          {model.details?.quantization_level ?? model.name}
+                          <ModelSpeedValue speed={speed} />
+                        </small>
+                        <ModelCapabilityIcons
+                          modalities={resolveLocalModelModalities(model)}
+                          size="compact"
+                        />
+                      </span>
                       {chosen && <HardwareBadge assessment={hardwareAssessment} />}
                     </span>
                     {chosen && (

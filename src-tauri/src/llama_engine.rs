@@ -20,6 +20,30 @@ const GIB: f64 = 1073741824.;
 pub const MIN_LLAMA_BUILD: u32 = 4800;
 pub const MIN_LLAMA_VERSION: &str = "b4800";
 
+#[allow(dead_code)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Modality {
+    Text,
+    Image,
+    Audio,
+    Video,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EngineCapabilities {
+    pub backend: &'static str,
+    pub input_modalities: Vec<Modality>,
+    pub output_modalities: Vec<Modality>,
+    pub streaming: bool,
+    pub tool_calling: bool,
+    pub structured_output: bool,
+    pub thinking_control: bool,
+    pub vision_projector: bool,
+    pub native_tokenization: bool,
+}
+
 #[derive(Clone)]
 pub(crate) struct Runtime {
     exe: PathBuf,
@@ -33,6 +57,27 @@ pub(crate) struct Runtime {
     no_webui: bool,
     ngl_auto: bool,
     device_flag: bool,
+    mmproj: bool,
+}
+
+impl Runtime {
+    pub fn capabilities(&self) -> EngineCapabilities {
+        let mut input_modalities = vec![Modality::Text];
+        if self.mmproj {
+            input_modalities.push(Modality::Image);
+        }
+        EngineCapabilities {
+            backend: "llama.cpp",
+            input_modalities,
+            output_modalities: vec![Modality::Text],
+            streaming: true,
+            tool_calling: true,
+            structured_output: true,
+            thinking_control: true,
+            vision_projector: self.mmproj,
+            native_tokenization: true,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -401,6 +446,7 @@ async fn verify(exe: PathBuf) -> Result<Runtime, RuntimeIssue> {
         no_webui: help.contains("--no-webui"),
         ngl_auto: help.contains("auto") && help.contains("--n-gpu-layers"),
         device_flag: help.contains("--device"),
+        mmproj: help.contains("--mmproj"),
     })
 }
 #[derive(Default)]
@@ -461,14 +507,17 @@ pub async fn status(app: &tauri::AppHandle) -> Value {
             "connected": true,
             "installed": true,
             "state": "ready",
+            "backend": "llama.cpp",
             "version": r.version,
             "minVersion": MIN_LLAMA_VERSION,
             "path": r.exe.to_string_lossy(),
+            "capabilities": r.capabilities(),
         }),
         Err(issue) => json!({
             "connected": false,
             "installed": issue.path().is_some(),
             "state": issue.state(),
+            "backend": "llama.cpp",
             "version": issue.version(),
             "minVersion": MIN_LLAMA_VERSION,
             "path": issue.path().map(|p| p.to_string_lossy().into_owned()),
@@ -1069,8 +1118,7 @@ pub fn expire(app: &tauri::AppHandle) {
     });
 }
 
-// Convert the normalized local envelope once. The Ollama path and the Tauri
-// contracts stay independent of the transport used below.
+// Convert the normalized local envelope once into OpenAI-compatible llama-server format.
 pub fn payload(local: &Value) -> Result<Value, String> {
     let mut pending = Vec::<(String, String)>::new();
     let mut messages = Vec::new();
@@ -1189,11 +1237,85 @@ impl Endpoint {
     }
 }
 #[derive(Default)]
+struct ControlTokenFilter {
+    pending: String,
+}
+
+impl ControlTokenFilter {
+    const TOKENS: [&'static str; 5] = [
+        "<|im_end|>",
+        "<|endoftext|>",
+        "<|eot_id|>",
+        "<｜end▁of▁sentence｜>",
+        "<|end|>",
+    ];
+
+    fn push(&mut self, piece: &str) -> String {
+        if piece.is_empty() && self.pending.is_empty() {
+            return String::new();
+        }
+        self.pending.push_str(piece);
+        let mut out = String::new();
+        loop {
+            let mut next_match: Option<(usize, usize)> = None;
+            for tok in Self::TOKENS {
+                if let Some(pos) = self.pending.find(tok) {
+                    if next_match.map(|(best, _)| pos < best).unwrap_or(true) {
+                        next_match = Some((pos, tok.len()));
+                    }
+                }
+            }
+            if let Some((idx, len)) = next_match {
+                out.push_str(&self.pending[..idx]);
+                self.pending.drain(..idx + len);
+            } else {
+                let keep = Self::trailing_prefix(&self.pending);
+                let emit_len = self.pending.len() - keep;
+                if emit_len > 0 {
+                    out.push_str(&self.pending[..emit_len]);
+                    self.pending.drain(..emit_len);
+                }
+                break;
+            }
+        }
+        out
+    }
+
+    fn flush(&mut self) -> String {
+        if self.pending.is_empty() {
+            return String::new();
+        }
+        let mut rest = std::mem::take(&mut self.pending);
+        for tok in Self::TOKENS {
+            if rest.contains(tok) {
+                rest = rest.replace(tok, "");
+            }
+        }
+        rest
+    }
+
+    fn trailing_prefix(s: &str) -> usize {
+        let mut best = 0;
+        for tok in Self::TOKENS {
+            let max_check = (tok.len() - 1).min(s.len());
+            for len in 1..=max_check {
+                if s.is_char_boundary(s.len() - len) && tok.starts_with(&s[s.len() - len..]) {
+                    best = best.max(len);
+                }
+            }
+        }
+        best
+    }
+}
+
+#[derive(Default)]
 struct Decoder {
     calls: Vec<crate::api_inference::StreamedToolCall>,
     usage: Value,
     timings: Value,
     reason: Option<String>,
+    thought_splitter: crate::api_inference::ThoughtTagSplitter,
+    control_filter: ControlTokenFilter,
 }
 impl Decoder {
     fn event(&mut self, line: &[u8]) -> Result<Option<Value>, String> {
@@ -1206,6 +1328,9 @@ impl Decoder {
                 .reason
                 .take()
                 .ok_or("llama-server завершил поток без finish_reason")?;
+            let (flushed_thinking, flushed_raw_content) = self.thought_splitter.flush();
+            let mut flushed_content = self.control_filter.push(&flushed_raw_content);
+            flushed_content.push_str(&self.control_filter.flush());
             let mut calls = Vec::new();
             if reason != "length" {
                 for (i, c) in self.calls.drain(..).enumerate() {
@@ -1228,7 +1353,7 @@ impl Decoder {
                     .map(|v| (v * 1e6) as u64)
             };
             return Ok(Some(
-                json!({"done":true,"done_reason":reason,"message":{"tool_calls":calls},
+                json!({"done":true,"done_reason":reason,"message":{"content":flushed_content,"thinking":flushed_thinking,"tool_calls":calls},
  "prompt_eval_count":self.usage["prompt_tokens"].as_u64().or_else(||self.timings["prompt_n"].as_u64().map(|n|n.saturating_add(self.timings["cache_n"].as_u64().unwrap_or(0)))),
  "eval_count":self.usage["completion_tokens"].as_u64().or_else(||self.timings["predicted_n"].as_u64()),
  "eval_duration":ns("predicted_ms"),"prompt_eval_duration":ns("prompt_ms")}),
@@ -1260,12 +1385,21 @@ impl Decoder {
                 crate::api_inference::merge_streamed_tool_call(&mut self.calls, c)
             }
         }
-        let thinking = d["reasoning_content"]
+        let structured_thinking = d["reasoning_content"]
             .as_str()
             .or_else(|| d["reasoning"].as_str())
             .or_else(|| d["thinking"].as_str())
             .unwrap_or("");
-        let text = d["content"].as_str().unwrap_or("");
+        let raw_text = d["content"].as_str().unwrap_or("");
+        let (inline_thinking, split_content) = if raw_text.is_empty() {
+            (String::new(), String::new())
+        } else {
+            self.thought_splitter.push(raw_text)
+        };
+        let text = self.control_filter.push(&split_content);
+        let mut thinking = String::with_capacity(structured_thinking.len() + inline_thinking.len());
+        thinking.push_str(structured_thinking);
+        thinking.push_str(&inline_thinking);
         if text.is_empty() && thinking.is_empty() {
             return Ok(None);
         }
@@ -1382,6 +1516,53 @@ mod tests {
             7
         );
         assert!(Decoder::default().event(b"data: [DONE]").is_err());
+    }
+    #[test]
+    fn decoder_splits_inline_think_tags_and_strips_leaked_stop_tokens() {
+        let mut d = Decoder::default();
+        let mut thinking = String::new();
+        let mut content = String::new();
+        for piece in [
+            "<thi",
+            "nk>step 1 ",
+            "and 2</th",
+            "ink>Answer",
+            "<|im_",
+            "end|> done<|endoftext|>",
+        ] {
+            let line = format!("data: {}\r\n", json!({"choices":[{"delta":{"content":piece}}]}));
+            if let Some(ev) = d.event(line.as_bytes()).unwrap() {
+                thinking.push_str(ev["message"]["thinking"].as_str().unwrap_or(""));
+                content.push_str(ev["message"]["content"].as_str().unwrap_or(""));
+            }
+        }
+        let _ = d
+            .event(format!("data: {}\r\n", json!({"choices":[{"finish_reason":"stop"}]})).as_bytes())
+            .unwrap();
+        let done = d.event(b"data: [DONE]").unwrap().unwrap();
+        thinking.push_str(done["message"]["thinking"].as_str().unwrap_or(""));
+        content.push_str(done["message"]["content"].as_str().unwrap_or(""));
+        assert_eq!(thinking, "step 1 and 2");
+        assert_eq!(content, "Answer done");
+    }
+    #[test]
+    fn modality_contract_serializes_future_modalities() {
+        let caps = EngineCapabilities {
+            backend: "llama.cpp",
+            input_modalities: vec![Modality::Text, Modality::Image, Modality::Audio, Modality::Video],
+            output_modalities: vec![Modality::Text],
+            streaming: true,
+            tool_calling: true,
+            structured_output: true,
+            thinking_control: true,
+            vision_projector: true,
+            native_tokenization: true,
+        };
+        let v = serde_json::to_value(&caps).unwrap();
+        assert_eq!(v["backend"], "llama.cpp");
+        assert_eq!(v["inputModalities"], json!(["text", "image", "audio", "video"]));
+        assert_eq!(v["outputModalities"], json!(["text"]));
+        assert_eq!(v["nativeTokenization"], true);
     }
     #[test]
     fn placement() {

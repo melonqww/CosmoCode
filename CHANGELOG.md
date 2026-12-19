@@ -2,6 +2,27 @@
 
 Changes are recorded here before publication. A section under Unreleased does not mean that its installer has been published or independently tested on every supported machine.
 
+## 0.2.0 (beta)
+
+### Added
+
+- Unified GGUF capability passport (`inputModalities`, `outputModalities`, `readiness`, `hasProjector`, `needsProjector`, `shards`) with explicit `text_only_missing_mmproj` detection and clear missing-shard diagnostics.
+- Streaming `<think>`/`<thought>` tag splitting, `thinking_always` Jinja template detection, and leaked control/stop-token filtering (`<|im_end|>`, `<|endoftext|>`, `<|eot_id|>`, `<｜end▁of▁sentence｜>`, `<|end|>`) inside `llama_engine::Decoder`.
+- Direct GGUF-header tokenizer loading (`gguf::read_tokenizer_metadata` + `tokenizer_registry::prepare_from_gguf`) for accurate cold-start token counts without running an inference server.
+- Extensible `EngineCapabilities` / `Modality` runtime contract in `llama_engine` (`local_runtime_status`) prepared for future local text, image, audio, and video backends.
+- Unified vector modality icons with custom tooltips separating analysis (input) vs creation (output) for text, image, audio, and video — including MIME-aware format restriction details (e.g. PNG-only, WAV/MP3-only, MP4-only) backed by the full `models.dev` v2.0 catalog (812 models bundled with automatic v2 cache upgrade) and public OpenRouter catalog fallback, column-aligned via CSS Grid `subgrid` in the API models list and compactly displayed in `ModelPicker` and `ObsidianMiniChat` for both local GGUF and API models.
+- Per-model API overrides for custom servers and providers (context window, max output tokens, input/output modalities, tool calling, reasoning parameters, and `disableStreamOptions`), plus automatic retry without `stream_options` when rejected with HTTP 400/422.
+
+### Changed
+
+- Removed all remaining Ollama HTTP (`127.0.0.1:11434`) calls across `model_compatibility.rs`, `model_vision.rs`, `tokenizer_registry.rs`, `resource_scheduler.rs`, `verify_note_tools.rs`, and `catalog_mini_tests.rs`; thinking probes now run directly on the warm native `llama.cpp` slot.
+- Improved API error classification (`401/403` auth, `402` balance, `429` rate/quota limit, `400/422` unsupported feature, `404`, `5xx`) and flushed partial streamed text on mid-stream disconnect/timeout with a clear warning about possible re-billing.
+- Added localized RU/EN guidance when attaching an image to a multimodal GGUF model missing its `mmproj` projector file.
+
+### Fixed
+
+- Fixed GitHub auto-updater (`app_updater.rs`) missing beta pre-releases: now queries `/releases?per_page=15` instead of `/releases/latest` (which returned HTTP 404 when all published releases are marked pre-release), skips drafts, selects the highest semver release with a Windows installer asset, and strips `\\?\` extended path prefixes before launching the silent installer.
+
 ## 0.1.3 (beta)
 
 ### Changed

@@ -1,13 +1,11 @@
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
-use std::collections::HashSet;
 use std::{
-    collections::HashMap,
+    collections::HashSet,
     sync::{Mutex, OnceLock},
-    time::{Duration, Instant},
+    time::Duration,
 };
 use tauri::{Emitter, Manager};
-static CACHE: OnceLock<Mutex<HashMap<String, (Instant, Value)>>> = OnceLock::new();
 pub fn classify(show: &Value, digest: &str, version: &str) -> Value {
     let values = show["thinking"]["values"].as_array();
     // Verified by direct think:false requests, with and without tools. Exact weights and engine only.
@@ -22,80 +20,6 @@ pub fn classify(show: &Value, digest: &str, version: &str) -> Value {
         return json!({"mode":if !enabled{"none"}else if disabled{"configurable"}else{"always"},"values":values,"default":show["thinking"]["default"],"reason":if enabled&&!disabled{"model_requires_thinking"}else{"metadata"}});
     }
     json!({"mode":if show["capabilities"].as_array().is_some_and(|items|!items.iter().any(|v|v=="thinking")){"none"}else{"unknown"},"values":[],"reason":"missing_metadata"})
-}
-async fn fetch_support(model: String) -> Result<Value, String> {
-    let cache = CACHE.get_or_init(Default::default);
-    if let Some((at, value)) = cache
-        .lock()
-        .map_err(|_| "Не удалось прочитать совместимость")?
-        .get(&model)
-    {
-        if at.elapsed() < Duration::from_secs(30) {
-            return Ok(value.clone());
-        }
-    }
-    let http = crate::http::local_client()?;
-    let show = http
-        .post("http://127.0.0.1:11434/api/show")
-        .timeout(Duration::from_secs(5))
-        .json(&json!({"model":model}))
-        .send()
-        .await
-        .map_err(|_| "Ollama недоступна")?
-        .error_for_status()
-        .map_err(|_| "Не удалось проверить модель")?
-        .json::<Value>()
-        .await
-        .map_err(|e| e.to_string())?;
-    let tags = http
-        .get("http://127.0.0.1:11434/api/tags")
-        .timeout(Duration::from_secs(5))
-        .send()
-        .await
-        .map_err(|e| e.to_string())?
-        .error_for_status()
-        .map_err(|e| e.to_string())?
-        .json::<Value>()
-        .await
-        .map_err(|e| e.to_string())?;
-    let version = http
-        .get("http://127.0.0.1:11434/api/version")
-        .timeout(Duration::from_secs(5))
-        .send()
-        .await
-        .map_err(|e| e.to_string())?
-        .error_for_status()
-        .map_err(|e| e.to_string())?
-        .json::<Value>()
-        .await
-        .map_err(|e| e.to_string())?;
-    let digest = tags["models"]
-        .as_array()
-        .and_then(|items| {
-            items
-                .iter()
-                .find(|item| item["name"] == model || item["model"] == model)
-        })
-        .and_then(|item| item["digest"].as_str())
-        .unwrap_or("");
-    let mut result = classify(&show, digest, version["version"].as_str().unwrap_or(""));
-    let tag = tags["models"].as_array().and_then(|items| {
-        items
-            .iter()
-            .find(|item| item["name"] == model || item["model"] == model)
-    });
-    result["sizeBytes"] = tag.map(|tag| tag["size"].clone()).unwrap_or(Value::Null);
-    result["details"] = show["details"].clone();
-    result["digest"] = json!(digest);
-    result["engineVersion"] = version["version"].clone();
-    let mut entries = cache
-        .lock()
-        .map_err(|_| "Не удалось сохранить совместимость")?;
-    if entries.len() >= 64 {
-        entries.clear();
-    }
-    entries.insert(model, (Instant::now(), result.clone()));
-    Ok(result)
 }
 
 fn evidence_key(support: &Value) -> Option<String> {
@@ -170,23 +94,27 @@ fn with_evidence(
 }
 #[tauri::command]
 pub async fn model_thinking_support(app: tauri::AppHandle, model: String) -> Result<Value, String> {
-    let support = if crate::inference::LocalBackend::for_model(&model)
-        == crate::inference::LocalBackend::Llama
-    {
-        let m = crate::model_library::gguf(&app, &model).await?;
-        let engine = crate::llama_engine::runtime(&app)
-            .await
-            .map_or_else(|_| "llama.cpp".to_string(), |r| r.id);
-        let show = m.details();
-        let mut value = classify(&show, &m.digest, &engine);
-        for k in ["digest", "sizeBytes", "details"] {
-            value[k] = show[k].clone();
-        }
-        value["engineVersion"] = json!(engine);
-        value
-    } else {
-        fetch_support(model).await?
-    };
+    let m = crate::model_library::gguf(&app, &model).await?;
+    let engine = crate::llama_engine::runtime(&app)
+        .await
+        .map_or_else(|_| "llama.cpp".to_string(), |r| r.id);
+    let show = m.details();
+    let mut support = classify(&show, &m.digest, &engine);
+    for k in [
+        "digest",
+        "sizeBytes",
+        "details",
+        "readiness",
+        "inputModalities",
+        "outputModalities",
+        "hasProjector",
+        "needsProjector",
+        "shards",
+        "engine",
+    ] {
+        support[k] = show[k].clone();
+    }
+    support["engineVersion"] = json!(engine);
     let Some(key) = evidence_key(&support) else {
         return Ok(support);
     };
@@ -270,9 +198,6 @@ pub(crate) fn observe_response(
             return;
         }
     }
-    if crate::inference::LocalBackend::for_model(model) == crate::inference::LocalBackend::Llama {
-        return;
-    }
     let probe_think = if seen
         && requested != false
         && matches!(
@@ -304,7 +229,7 @@ pub(crate) fn observe_response(
     let support = support.clone();
     let runtime = runtime.clone();
     tauri::async_runtime::spawn(async move {
-        // No cloud calls or tools. Bound the entire check, including scheduler waits.
+        // Native llama.cpp probe: no cloud calls, no tools, never reload a cold model if busy.
         let check = async {
             if !app
                 .state::<crate::inference::InferenceState>()
@@ -315,6 +240,13 @@ pub(crate) fn observe_response(
             {
                 return Err("busy".to_owned());
             }
+            let engine_state = app.state::<crate::llama_engine::Engine>();
+            let Ok(_permit) = engine_state.gate.try_lock() else {
+                return Err("engine_busy".to_owned());
+            };
+            let Some(ep) = engine_state.endpoint(&model) else {
+                return Err("not_resident".to_owned());
+            };
             let cancel = tokio::sync::Notify::new();
             let total = crate::compute_budget::threads();
             let threads = (runtime["num_thread"].as_u64().unwrap_or(1) as u32).clamp(1, total);
@@ -330,58 +262,68 @@ pub(crate) fn observe_response(
                 &app,
                 &id,
                 &model,
-                context,
+                context.min(ep.context.max(4096)),
                 32,
-                128,
+                64,
                 &cancel,
                 runtime["num_gpu"].as_f64() == Some(0.0),
             )
             .await?;
-            let mut body = json!({"model":model,"messages":[{"role":"user","content":"Reply with exactly OK."}],"think":probe_value,"stream":false,"keep_alive":"60s","options":{"num_ctx":lease.context,"num_predict":128,"num_thread":threads}});
+            let mut body = json!({
+                "model": model,
+                "messages": [{"role": "user", "content": "Reply with exactly OK."}],
+                "think": probe_value,
+                "stream": true,
+                "options": {
+                    "num_ctx": ep.context,
+                    "num_predict": 64,
+                    "num_thread": threads,
+                    "temperature": 0.0
+                }
+            });
             crate::model_runtime::apply(&mut body, &runtime, false);
-            for enabled in if probe_value {vec![true,false]} else {vec![false]} {
-            body["think"]=json!(enabled);
-            let http_resp = crate::http::local_client()?
-                .post("http://127.0.0.1:11434/api/chat")
-                .timeout(Duration::from_secs(20))
-                .json(&body)
-                .send()
-                .await
-                .map_err(|e| e.to_string())?;
-            let response = http_resp
-                .error_for_status()
-                .map_err(|e| e.to_string())?
-                .json::<Value>()
-                .await
-                .map_err(|e| e.to_string())?;
-            lease.confirm();
-            let probe_seen = response["message"]["thinking"]
-                .as_str()
-                .is_some_and(|value| !value.trim().is_empty());
-            let probe_done = response["done"] == true
-                && response["done_reason"] == "stop"
-                && response["message"]["content"]
-                    .as_str()
-                    .is_some_and(|value| !value.trim().is_empty());
-            if !enabled {
-                let probe_disabled = !probe_seen && probe_done;
-                save_observation(
-                    &app,
-                    &support,
-                    probe_seen,
-                    probe_disabled,
-                    probe_seen,
-                    false,
-                )?;
-            } else if probe_seen {
-                save_observation(&app, &support, true, false, false, false)?;
+            for enabled in if probe_value {
+                vec![true, false]
             } else {
-                break;
+                vec![false]
+            } {
+                body["think"] = json!(enabled);
+                let payload = crate::llama_engine::payload(&body)?;
+                let mut stream = crate::llama_engine::Stream::start(&ep, &payload).await?;
+                lease.confirm();
+                let mut probe_thinking = String::new();
+                let mut probe_content = String::new();
+                let probe_reason;
+                loop {
+                    let ev = stream.next().await?;
+                    probe_thinking.push_str(ev["message"]["thinking"].as_str().unwrap_or(""));
+                    probe_content.push_str(ev["message"]["content"].as_str().unwrap_or(""));
+                    if ev["done"] == true {
+                        probe_reason = ev["done_reason"].as_str().unwrap_or("").to_owned();
+                        break;
+                    }
+                }
+                let probe_seen = !probe_thinking.trim().is_empty();
+                let probe_done = probe_reason == "stop" && !probe_content.trim().is_empty();
+                if !enabled {
+                    let probe_disabled = !probe_seen && probe_done;
+                    save_observation(
+                        &app,
+                        &support,
+                        probe_seen,
+                        probe_disabled,
+                        probe_seen,
+                        false,
+                    )?;
+                } else if probe_seen {
+                    save_observation(&app, &support, true, false, false, false)?;
+                } else {
+                    break;
+                }
             }
-            }
-            Ok::<(),String>(())
+            Ok::<(), String>(())
         };
-        let _ = tokio::time::timeout(Duration::from_secs(25), check).await;
+        let _ = tokio::time::timeout(Duration::from_secs(20), check).await;
         if let Ok(mut checking) = CHECKING.get_or_init(Default::default).lock() {
             checking.remove(&key);
         }
@@ -515,11 +457,26 @@ mod tests {
         assert_eq!(requested_thinking(json!(false), &support), "low");
         assert_eq!(requested_thinking(json!("high"), &support), "high");
     }
-    #[tokio::test]
-    #[ignore]
-    async fn installed_deepseek_compatibility() {
-        let support = fetch_support("deepseek-r1:8b".into()).await.unwrap();
-        assert_eq!(support["engineVersion"], "0.34.4");
+    #[test]
+    fn evidence_store_persists_without_ollama() {
+        let db = Connection::open_in_memory().unwrap();
+        initialize_evidence(&db).unwrap();
+        assert!(store_evidence(&db, "sha:llama.cpp:b5200", true, false, true, false).unwrap());
+        assert!(!store_evidence(&db, "sha:llama.cpp:b5200", true, false, true, false).unwrap());
+        let (seen, disabled, ignored, no_thinking): (bool, bool, bool, bool) = db
+            .query_row(
+                "SELECT seen,disabled,ignored_disable,no_thinking FROM model_thinking_evidence WHERE identity=?1",
+                ["sha:llama.cpp:b5200"],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .unwrap();
+        let support = with_evidence(
+            json!({"mode":"unknown","values":[]}),
+            seen,
+            disabled,
+            ignored,
+            no_thinking,
+        );
         assert_eq!(support["mode"], "always");
         assert_eq!(support["reason"], "engine_ignores_disable");
         assert_eq!(requested_thinking(json!(false), &support), true);
