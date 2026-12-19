@@ -4,11 +4,11 @@ Reference guide for CosmoCode's public GitHub repository metadata, brand assets,
 
 ## 1. Repository Metadata (GitHub About)
 
-- **Short Description (EN, 128 chars):**
-  > Personal AI workspace for Windows: local Ollama & cloud APIs, hardware-aware model discovery, Obsidian vault, documents & tools.
+- **Short Description (EN):**
+  > Personal AI workspace for Windows: local llama.cpp models & cloud APIs, hardware-aware model discovery, Obsidian vault, documents & tools.
 - **Website:** Link to the latest GitHub Release or project landing page once published.
 - **GitHub Topics:**
-  `ai-workspace`, `local-llm`, `ollama`, `tauri`, `windows`, `obsidian`, `mcp`, `huggingface`, `gguf`, `desktop-app`, `open-source`, `rust`
+  `ai-workspace`, `local-llm`, `llama-cpp`, `tauri`, `windows`, `obsidian`, `mcp`, `huggingface`, `gguf`, `desktop-app`, `open-source`, `rust`
 
 ## 2. Social Preview
 

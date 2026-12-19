@@ -1,0 +1,29 @@
+{
+  "version": "0.2.0",
+  "platform": "windows-x64",
+  "profile": "debug",
+  "configuration": "output/autostart-build-config.json",
+  "baseCommit": "7205b00d89217b4cd8a20ff08e7b24a9eb09f067",
+  "dirty": true,
+  "localBuild": true,
+  "builtAtUtc": "2026-12-19T04:21:46.1077348Z",
+  "command": "npm run tauri -- build --debug --no-bundle --config output/autostart-build-config.json -- --offline",
+  "artifacts": [
+    {
+      "file": "CosmoCode.exe",
+      "sha256": "982a976b5639eef6fcb1575af03e032132e7a3e0f907ff9f43e4fbd139eaeb3b",
+      "bytes": 66211840
+    }
+  ],
+  "verification": [
+    "TypeScript and Vite production frontend build passed",
+    "Tauri offline debug build passed",
+    "Isolated native adapter catalog: 26 tools, file read present, no source errors",
+    "Isolated native llama.cpp inference: Qwen3.5 2B returned integers 1 through 40, finish reason stop",
+    "npm run check:publish passed"
+  ],
+  "limitations": [
+    "Debug executable; no optimized installer produced",
+    "No installation, profile migration, API-provider or cross-platform runtime check in this documentation change"
+  ]
+}

@@ -11,7 +11,7 @@ A successful build is not a release approval. Record evidence for the exact sour
 
 ## Windows artifact
 
-- [ ] Prepare the pinned runtime with `npm run build:adapters`.
+- [ ] Prepare the pinned adapter dependencies with `npm run build:adapters`. Separately provide and record the compatible llama.cpp runtime used for inference, including its source, version, hash and notices.
 - [ ] Run `npm run audit:licenses -- --strict` and resolve distribution questions for the exact artifact. A non-strict inventory is not clearance.
 - [x] Verify pinned canvas/Skia binary provenance and collect source-derived component notices: [records](canvas/README.md), 2026-11-28. Repeat on dependency changes; this is a conservative inventory, not an exact linker map.
 - [x] Review current terms for enabled search backends and display/storage of returned content: [review](SEARCH-REPLACEMENT.md), 2026-11-28. API access does not grant rights to every result; repeat when the implementation or terms change.

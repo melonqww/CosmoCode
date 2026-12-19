@@ -28,7 +28,7 @@
 
 ---
 
-CosmoCode is an open-source Windows desktop workspace for everyday thinking, research, writing, documents, notes, and software work. Run local models through Ollama or llama.cpp, or connect your own cloud API keys — all in one quiet interface that keeps your projects, files, and Obsidian vault close at hand.
+CosmoCode is an open-source Windows desktop workspace for everyday thinking, research, writing, documents, notes, and software work. Run local GGUF models through CosmoCode’s llama.cpp engine, or connect your own cloud API keys — all in one quiet interface that keeps your projects, files, and Obsidian vault close at hand.
 
 https://github.com/user-attachments/assets/3afd367c-2689-47bc-bca4-0f52862e1fdf
 
@@ -61,7 +61,7 @@ CosmoCode includes a Hugging Face GGUF catalog that evaluates models against you
 
 ### A workspace, not just a chat
 
-- **Local and cloud in one place** — switch freely between local Ollama models and API providers (OpenRouter, Google Gemini, OpenAI, DeepSeek, xAI Grok, or any OpenAI-compatible endpoint).
+- **Local and cloud in one place** — switch freely between local GGUF models and API providers (OpenRouter, Google Gemini, OpenAI, DeepSeek, xAI Grok, or any OpenAI-compatible endpoint).
 - **Structured organization** — group chats into folders and multi-folder projects, branch conversations into forks, and jump across long threads with the message rail.
 - **Documents and personal notes** — keep important files in a central document library alongside rich personal notes, ready to reference in any conversation.
 
@@ -116,7 +116,7 @@ CosmoCode is currently in **beta (`0.2.0`)** and targets **Windows x64**.
 1. **Download the installer** — get the `-setup.exe` from [GitHub Releases](https://github.com/melonqww/CosmoCode/releases) and verify its SHA-256 checksum against `SHA256SUMS.txt` from the same release. *(GitHub source archives contain source code only.)*
 2. **Install** — setup includes bundled adapters and runtime resources. If WebView2 or the x64 Microsoft Visual C++ Runtime are missing or outdated, setup downloads hash-verified packages from Microsoft (requires Internet access and may require Windows administrator approval). You can choose whether CosmoCode starts at Windows sign-in.
 3. **Connect a model**:
-   - *Local:* install and start [Ollama](https://ollama.com/), then pull a compatible model or browse the built-in Model Catalog.
+   - *Local:* install a compatible llama.cpp runtime from the application when prompted, then download a GGUF model from the built-in catalog. Existing compatible weights in a local Ollama store can also be reused without starting Ollama.
    - *Cloud API:* open **Settings → Model settings**, enter your provider URL and API key, and enable the models you want to use.
 4. **Add a project folder** (optional) — attach one or more folders when you want the assistant to search or edit files. Review your access mode first and start with a test folder or a Git-tracked repository.
 

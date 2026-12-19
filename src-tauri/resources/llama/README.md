@@ -1,7 +1,21 @@
-# Optional llama.cpp runtime
+# llama.cpp runtime for CosmoCode 0.2.0
 
-Place a reviewed Windows llama-server.exe and its matching backend DLLs in this directory before packaging, or install them in the application's UserData/runtime/llama directory. Only trusted local runtime files belong here. Do not load executables from downloaded model directories.
+Local text and image-input inference uses a compatible Windows x64 llama-server executable and its matching backend DLLs. A running Ollama service is not required. Model weights are downloaded separately.
 
-The executable and adjacent DLLs must match the SHA-256 manifest compiled from src/llama-runtime.sha256. The initial pins are for the locally tested Windows x64 distribution of llama.cpp included with Ollama. Review and update the manifest from a trusted distribution before changing runtime builds. Validate dependencies and their licenses before distribution. No llama.cpp binaries are committed here.
+## Install and discover
 
-If neither location has an executable, Windows can use a matching installed Ollama binary. COSMOCODE_DISABLE_OLLAMA_RUNTIME=1 disables that lookup. A failing integrity check never falls through to another executable. Existing Ollama tags continue using its HTTP API.
+The application can install a Windows runtime from the official ggml-org/llama.cpp GitHub releases into UserData/runtime/llama. Alternatively, provide a compatible local installation. Do not mix executable and backend DLLs from different builds.
+
+Runtime discovery checks COSMOCODE_LLAMA_SERVER, packaged resources/llama, the checkout's resources/llama in debug builds, UserData/runtime/llama, common Windows installation folders, and PATH. A llama-server executable installed with Ollama can also be reused without starting Ollama. COSMOCODE_DISABLE_OLLAMA_RUNTIME disables that candidate.
+
+## Compatibility checks
+
+The backend probes --help and --version, requires --api-key, --jinja and --alias, and rejects a detected build older than b4800. Other flags, including GPU selection and projector support, are detected from the installed executable. Model architecture support depends on that llama.cpp build.
+
+The executable SHA-256 forms part of its runtime identity. The current implementation does not enforce the former compiled executable/DLL SHA-256 allowlist. Record the exact runtime build and source when preparing a distribution, and retain its required notices. Application dependency preparation has separate pinned assets and checks.
+
+## Supported tasks
+
+The active backend produces text and can accept images when both the runtime and the model have the required support and projector files. EngineCapabilities describes these abilities. Image, audio and video generation remain future backends; their modality identifiers do not mean that generation is implemented.
+
+No llama.cpp binaries are committed in this directory. See [architecture](../../../docs/architecture.md) and [release checks](../../../docs/releases.md) for packaging and validation.

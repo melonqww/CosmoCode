@@ -14,10 +14,12 @@
 | `documents/`, `personal-note-files/`, `library-uploads/` | Documents and imported attachments |
 | `plans/`, `file-checkpoints/`, `speech/` | Plans, file checkpoints, and voice resources |
 | `memory/user-memory.md`, `memory/projects/` | Editable persistent user and project memory |
+| `models/` | Application-managed model installations and manifests |
+| `runtime/llama/` | User-installed llama.cpp runtime |
 | `updates/` | Downloaded application updates |
 | `backups/`, `cache/`, `staging/`, `logs/` | Backups and working data |
 
-Project folders and Obsidian vaults remain at their original locations; the profile stores references. Ollama manages its weights, including the `OLLAMA_MODELS` setting.
+Project folders and Obsidian vaults remain at their original locations; the profile stores references. CosmoCode can read compatible existing weights from an Ollama store selected through `OLLAMA_MODELS` or its default location. The store remains separate from application-managed downloads; using these weights does not require a running Ollama service.
 
 Automation definitions and recent run history use workspace preferences under `cosmocode.automations.v1`. Scheduling requires the application to be running. A history entry records dispatch or an error and does not certify successful task completion.
 

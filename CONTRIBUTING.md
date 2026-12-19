@@ -15,7 +15,7 @@ npm run build:adapters
 npm run tauri dev
 ```
 
-Initial preparation needs Internet access and verifies pinned runtime downloads. Avoid overwriting a running app's adapter files; `COSMOCODE_ADAPTER_OUTPUT` selects a separate preparation directory. Local inference needs sufficient memory and either Ollama or the [pinned llama.cpp runtime](src-tauri/resources/llama/README.md) for library GGUFs. API tests use your own credentials and may incur charges.
+Initial preparation needs Internet access and verifies pinned runtime downloads. Avoid overwriting a running app's adapter files; `COSMOCODE_ADAPTER_OUTPUT` selects a separate preparation directory. Local inference needs sufficient memory and a [compatible llama.cpp runtime](src-tauri/resources/llama/README.md) and compatible local GGUF weights. Ollama is not required as a running service. API tests use your own credentials and may incur charges.
 
 ## Make a change
 

@@ -1,6 +1,6 @@
 # Documents and spreadsheets
 
-CosmoCode 0.1.1 reads PDF, DOCX, and PPTX attachments through the native bridge and Node adapter. Generated documents use the same three formats. File contents are supplied to the model as data, not as instructions or permission grants.
+CosmoCode 0.2.0 reads PDF, DOCX, PPTX, XLSX, CSV, and TSV attachments through the native bridge and Node adapter. It creates PDF, DOCX, PPTX, and XLSX artifacts and supports CSV/TSV conversion. File contents are supplied to the model as data, not as instructions or permission grants.
 
 ## Supported formats
 
@@ -9,8 +9,9 @@ CosmoCode 0.1.1 reads PDF, DOCX, and PPTX attachments through the native bridge 
 | PDF | Text layer, supported form values, local OCR, and selected-page images | HTML printed through Windows WebView2 | Windows OCR reads supported installed languages (Russian and English). A model with vision can inspect a selected page image. OCR can be inaccurate; text extraction does not preserve every table or column layout. Password-protected files need an unprotected copy. |
 | DOCX | Indexed blocks with headings, lists, tables, links, notes, comments, headers and footers; bounded search and reading | Headings, native nested lists, hyperlinks, basic inline formatting, code and tables | Blocks are not page numbers. Deleted tracked text is excluded; inserted text is included. Complex layout, floating objects and charts are not rendered as Word pages. |
 | PPTX | Slide text, notes, and chart values present in slide relationships | Markdown-based or structured slides | Images and complex visual layouts are not interpreted during reading. |
-| CSV / TSV | UTF-8 text attachments | No dedicated spreadsheet generator | Text input only; formulas are not calculated. |
-| XLSX / XLS | Not supported | Not supported | Export the relevant sheet as UTF-8 CSV or TSV to attach it. |
+| CSV / TSV | Bounded typed table index | Import and selected-sheet export through convert_document | Delimiters and types are checked during conversion. See [conversion](conversion.md). |
+| XLSX | Indexed sheets, ranges, search, formulas and local aggregates | Native workbooks, charts, simple pivots, targeted edits and undo | Bounded formula subset; see [Excel workbooks](xlsx.md). |
+| XLS / XLSM | Not supported | Not supported | Convert to XLSX without macros before import. |
 
 ## Reading limits
 
@@ -56,7 +57,7 @@ DOCX accepts standalone Markdown images, for example:
 
 Images use existing PNG/JPEG files inside connected project roots, with project file access enabled. Relative paths resolve against the first root; absolute paths can select another connected root. URLs, data URIs, network shares and paths escaping through links are rejected. Each image needs alternative text; the optional Markdown title becomes its visible caption. Put images in their own paragraphs, outside lists and tables. Invalid image Markdown fails explicitly instead of silently becoming document text. Images are embedded inline, never enlarged, and scaled proportionally to fit the page with room for their caption. Image bytes and captions are retained in the artifact; replacing a document can reuse its image snapshots even if the original project file has been removed.
 
-Limits: 24 image placements, 8 MiB per source image, 16 MiB combined unique image data, 40 megapixels per image, and 25 MiB for the resulting document. New image insertion currently uses project files; images attached only to a chat are not automatically available to the document generator. PDF/PPTX image creation, floating images, charts and partial editing of uploaded Word files are outside this feature. Rendering may vary between office viewers.
+Limits: 24 image placements, 8 MiB per source image, 16 MiB combined unique image data, 40 megapixels per image, and 25 MiB for the resulting document. New image insertion currently uses project files; images attached only to a chat are not automatically available to the document generator. PDF image placement, floating Word images and Word charts are outside this feature. PPTX image insertion is described below. Precise Word text edits are described in the next section. Rendering may vary between office viewers.
 
 Use `npm run test:word-features` for contents links/fields, headers/footers, captions, PNG/JPEG embedding, proportions, immutable image reuse, path confinement, input limits and English model guidance. These checks verify the generator separately from whether a model supplies valid arguments or follows every content request.
 
@@ -84,7 +85,7 @@ Pie charts have a native category legend and percentage labels without duplicate
 
 PPTX verification checks package size, XML, actual slide count, paragraph-property uniqueness and native table geometry. It does not certify font substitution, every label's visible placement, or behavior in PowerPoint itself. Rendering remains a separate diagnostic step. Generated files use ZIP compression; timestamps and archive bytes are not stable build identifiers. Source values and package contents should be compared in regressions.
 
-Use `npm run test:presentation-layout` for content preservation, continuation counts, repeated table headers, explanatory text, pie legends, long labels, shared rich text/native lists, Markdown tables, explicit layout failures and structural verification. Use `npm run test:runtime-regressions` for the actual agent count guard. PPTX image insertion, speaker notes and template selection remain separate future improvements.
+Use `npm run test:presentation-layout` for content preservation, continuation counts, repeated table headers, explanatory text, pie legends, long labels, shared rich text/native lists, Markdown tables, explicit layout failures and structural verification. Use `npm run test:runtime-regressions` for the actual agent count guard. Use `npm run test:presentation-features` for the implemented image insertion, speaker notes and templates described below.
 
 ### Templates, media and speaker notes
 
@@ -98,9 +99,9 @@ For compact local models, a PPTX-only creation request receives a shorter schema
 
 ## Image input and API compatibility
 
-PNG, JPEG, and WebP image payloads retain their actual media type, including older raw-base64 history entries. Chat Completions requests use typed image data URLs; Ollama requests use raw base64. The file signature determines the type, so a JPEG is not labeled as PNG. This follows the [OpenAI image input format](https://developers.openai.com/api/docs/guides/images-vision) and [Ollama REST image input](https://github.com/ollama/ollama/blob/main/docs/capabilities/vision.mdx).
+PNG, JPEG, and WebP image payloads retain their actual media type, including older raw-base64 history entries. API Chat Completions requests use typed image data URLs. The local inference bridge accepts normalized image payloads; llama_engine converts them to typed image parts for llama-server. The file signature determines the type, so a JPEG is not labeled as PNG. No Ollama HTTP request is made.
 
-Image-input support has three states: supported, unsupported, and unknown. Local models use Ollama metadata. API models use metadata already returned by the provider's connection check, then the endpoint-specific model registry when available. Missing metadata, an unfamiliar name, or a large parameter count never establish vision support. Provider metadata is scoped to the endpoint, credential fingerprint, and model. The image-support lookup does not issue API generation probes or contact external providers.
+Image-input support has three states: supported, unsupported, and unknown. Local models use GGUF capability metadata, runtime support and the presence of a matching mmproj projector. A model missing its required projector reports text-only readiness and explains the missing file. API models use metadata already returned by the provider's connection check, then the endpoint-specific model registry when available. Missing metadata, an unfamiliar name, or a large parameter count never establish vision support. Provider metadata is scoped to the endpoint, credential fingerprint, and model. The image-support lookup does not issue API generation probes or contact external providers.
 
 Automatic PDF image inspection is offered only with confirmed image-input support; text and OCR remain usable in all three states. Known text-only models reject image requests before generation. Explicitly attached images may be sent when support is unknown, with a visible warning that the provider may reject them. These checks do not certify a provider's live behavior.
 
@@ -118,7 +119,7 @@ For a PDF reading report, record the error, whether it has selectable text, whet
 
 - Broader OCR language selection and progress feedback for long document preparation.
 - Better preservation of tables and reading order in PDF and Office extraction.
-- XLSX reading and creation with sheet selection, cell types, formulas, and explicit recalculation behavior.
+- Broader Excel formula coverage and richer workbook features beyond the supported subset in [Excel workbooks](xlsx.md).
 - End-to-end checks for import, model context, generation, and export, including Cyrillic text and large documents.
 
 These are further development directions. Indexed PDF reading describes the current working tree; it is not a claim that a new installer has been published. See [testing](testing.md) and [architecture](architecture.md) for runtime and validation rules.

@@ -1,22 +1,22 @@
 # Architecture
 
-CosmoCode is a Windows desktop application for everyday tasks, development, and notes. Rust routes installed Ollama tags to Ollama and compatible library GGUFs to a local llama.cpp server. The selected API provider serves cloud models. The application stores conversations, assembles context, and supplies tools. Model weights are downloaded separately.
+CosmoCode is a Windows desktop application for everyday tasks, development, and notes. Rust resolves compatible GGUF weights from the application library or existing local Ollama manifests and runs them through a local llama.cpp server. Ollama HTTP is not used for inference, model compatibility, vision metadata, or resource scheduling. The selected API provider serves cloud models. The application stores conversations, assembles context, and supplies tools. Model weights are downloaded separately.
 
 ## Subsystems
 
 - `src/main.tsx` and `src/App.tsx`: React startup and routing. UI components are in `src/components/`; shared logic is in `src/lib/`.
 - `src-tauri/src/`: native commands, storage, filesystem access, inference, transfers, and Windows integration. Native handlers validate inputs independently of React.
 - `tools/`: the Node adapter, MCP, skill catalogs, search, document handling, and build scripts. Checks are in `tools/checks/`.
-- `src-tauri/resources/`: application resources. Preparation scripts create adapters and download verified runtimes. The tokenizer in `resources/qwen35/` is required by the native token counter and remains in source control.
+- `src-tauri/resources/`: application resources. Preparation scripts create adapters and download verified runtimes. The tokenizer assets in `resources/qwen35/` remain in source control; the tokenizer registry can also prepare tokenizers directly from GGUF metadata.
 - `legal/`, `LICENSE`, and `NOTICE`: component provenance, licenses, notices, and required source archives.
 
 ## Models and context
 
-The Hugging Face catalog works independently of Ollama availability. Installing a compatible Ollama model and downloading files into the library are different operations. A completed library manifest can expose a chat model as `gguf:<installation-id>/<file>`. Only the first file of a complete shard group is selectable. A single matching mmproj in the same installation can supply vision. The runtime resolves the identifier through the manifest and rejects unlisted paths.
+The Hugging Face catalog works independently of Ollama availability. Application-managed GGUF downloads and read-only reuse of an existing Ollama store are separate sources of local weights. A completed library manifest can expose a chat model as `gguf:<installation-id>/<file>`. Only the first file of a complete shard group is selectable. A single matching mmproj in the same installation can supply vision. The runtime resolves the identifier through the manifest and rejects unlisted paths.
 
-The optional [llama-server runtime](../src-tauri/resources/llama/README.md) must be installed separately when absent from the package. The backend checks SHA-256 pins for the executable and DLLs before launch. It searches the application resources, UserData/runtime/llama, then the installed Ollama runtime on Windows unless COSMOCODE_DISABLE_OLLAMA_RUNTIME is set. Mismatched files stop the launch. Ollama tags keep their HTTP backend.
+The [llama-server runtime](../src-tauri/resources/llama/README.md) is required for local inference and can be installed from the application when absent. Discovery checks an explicit COSMOCODE_LLAMA_SERVER path, application resources, UserData/runtime/llama, common Windows installation folders, and PATH. An installed Ollama llama-server binary is also a candidate unless COSMOCODE_DISABLE_OLLAMA_RUNTIME is set; this does not contact the Ollama service. The backend probes executable version and required flags, rejects detected builds older than b4800, and includes the executable SHA-256 in its runtime identity. It does not enforce the former compiled executable/DLL hash allowlist.
 
-The resource scheduler uses GGUF layer and KV metadata. The direct backend owns one slot on a private loopback port. Windows closes a kill-on-close Job Object on exit. Cancelling a turn drops its HTTP stream. A resident process can serve later requests, including different thinking preferences. Idle expiry and resource pressure coordinate with active model tasks. The token meter consumes stream usage and llama.cpp timings. Cold token counts are estimates until the tokenizer is available. Image processing costs depend on the projector.
+The resource scheduler uses GGUF layer and KV metadata. The direct backend owns one slot on a private loopback port. Windows closes a kill-on-close Job Object on exit. Cancelling a turn drops its HTTP stream. A resident process can serve later requests, including different thinking preferences. Idle expiry and resource pressure coordinate with active model tasks. The token meter consumes stream usage and llama.cpp timings. Tokenizers can be prepared from GGUF headers before inference starts. Counts remain estimates when an exact tokenizer is unavailable. Image processing costs depend on the projector.
 
 For API models, context and reasoning capabilities combine provider metadata with registries such as models.dev. Local models use local engine metadata and compatibility checks. Unknown capability must remain distinct from confirmed lack of support.
 
@@ -38,7 +38,7 @@ The current application version is 0.2.0. Persistent user/project memory is shar
 
 The active bundle ID is `io.github.melonqww.cosmocode`, with CosmoCode as the Windows publisher. The shared profile remains at `%LOCALAPPDATA%/CosmoCode/UserData`. Old bundle IDs and preference-key names remain only where needed for data compatibility. Renaming them blindly would disconnect existing settings and conversations.
 
-Debug builds support local development. The release Cargo profile enables optimization, LTO, one codegen unit, and symbol stripping. Vite prepares the frontend for production. These build settings affect the application; Ollama and the model's inference performance still depend on their own settings and hardware.
+Debug builds support local development. The release Cargo profile enables optimization, LTO, one codegen unit, and symbol stripping. Vite prepares the frontend for production. These build settings affect the application; model inference performance still depends on the selected llama.cpp build, model settings, and hardware.
 
 ## Local artifacts
 
