@@ -4,540 +4,37 @@ use crate::{gguf::Metadata, model_library::LocalGguf};
 use serde_json::{json, Value};
 use std::{
     collections::VecDeque,
-    path::{Path, PathBuf},
     process::Stdio,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 use tauri::Manager;
-use tokio::{
-    io::AsyncReadExt,
-    process::{Child, Command},
-    sync::Mutex as AsyncMutex,
+use tokio::{io::AsyncReadExt, process::Child, sync::Mutex as AsyncMutex};
+
+mod protocol;
+mod runtime;
+#[cfg(test)]
+use protocol::Decoder;
+pub use protocol::{payload, Stream};
+use runtime::{command, Stamp};
+#[cfg(test)]
+use runtime::{parse_llama_devices, parse_llama_version, verify};
+#[allow(unused_imports)]
+pub use runtime::{
+    restart, runtime, status, EngineCapabilities, LlamaDevice, Modality, MIN_LLAMA_BUILD,
+    MIN_LLAMA_VERSION,
 };
+pub(crate) use runtime::{validate_installation, Runtime};
+#[cfg(test)]
+use std::path::PathBuf;
 
 const GIB: f64 = 1073741824.;
-pub const MIN_LLAMA_BUILD: u32 = 4800;
-pub const MIN_LLAMA_VERSION: &str = "b4800";
-
-#[allow(dead_code)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Modality {
-    Text,
-    Image,
-    Audio,
-    Video,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct EngineCapabilities {
-    pub backend: &'static str,
-    pub input_modalities: Vec<Modality>,
-    pub output_modalities: Vec<Modality>,
-    pub streaming: bool,
-    pub tool_calling: bool,
-    pub structured_output: bool,
-    pub thinking_control: bool,
-    pub vision_projector: bool,
-    pub native_tokenization: bool,
-}
-
-#[derive(Clone)]
-pub(crate) struct Runtime {
-    exe: PathBuf,
-    pub id: String,
-    pub version: String,
-    lazy: bool,
-    split: bool,
-    kv: bool,
-    fit_target: bool,
-    cache_ram: bool,
-    no_webui: bool,
-    ngl_auto: bool,
-    device_flag: bool,
-    mmproj: bool,
-}
-
-impl Runtime {
-    pub fn capabilities(&self) -> EngineCapabilities {
-        let mut input_modalities = vec![Modality::Text];
-        if self.mmproj {
-            input_modalities.push(Modality::Image);
-        }
-        EngineCapabilities {
-            backend: "llama.cpp",
-            input_modalities,
-            output_modalities: vec![Modality::Text],
-            streaming: true,
-            tool_calling: true,
-            structured_output: true,
-            thinking_control: true,
-            vision_projector: self.mmproj,
-            native_tokenization: true,
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct LlamaDevice {
-    pub id: String,
-    pub name: String,
-    pub total_mib: Option<u64>,
-    pub free_mib: Option<u64>,
-}
-
-fn parse_llama_devices(text: &str) -> Vec<LlamaDevice> {
-    let mut devices = Vec::new();
-    for line in text.lines() {
-        let trimmed = line.trim();
-        let Some((id_part, rest)) = trimmed.split_once(':') else {
-            continue;
-        };
-        let id = id_part.trim();
-        if id.is_empty()
-            || id.eq_ignore_ascii_case("available devices")
-            || !id
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
-        {
-            continue;
-        }
-        let rest = rest.trim();
-        if rest.is_empty() {
-            continue;
-        }
-        let mut name = rest.to_string();
-        let mut total_mib = None;
-        let mut free_mib = None;
-        if let Some(open) = rest.rfind('(') {
-            if let Some(close) = rest[open..].rfind(')') {
-                let paren = &rest[open + 1..open + close];
-                if paren.contains("MiB") {
-                    name = rest[..open].trim().to_string();
-                    for part in paren.split(',') {
-                        let p = part.trim();
-                        if let Some(num) = p
-                            .split_whitespace()
-                            .next()
-                            .and_then(|n| n.parse::<u64>().ok())
-                        {
-                            if p.to_ascii_lowercase().contains("free") {
-                                free_mib = Some(num);
-                            } else if total_mib.is_none() {
-                                total_mib = Some(num);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        if !devices.iter().any(|d: &LlamaDevice| d.id == id) {
-            devices.push(LlamaDevice {
-                id: id.to_string(),
-                name,
-                total_mib,
-                free_mib,
-            });
-        }
-    }
-    devices
-}
-
-#[tauri::command]
-pub async fn list_llama_devices(app: tauri::AppHandle) -> Result<Vec<LlamaDevice>, String> {
-    let r = runtime(&app).await?;
-    let out = tokio::time::timeout(
-        Duration::from_secs(6),
-        command(&r.exe).arg("--list-devices").output(),
-    )
-    .await
-    .map_err(|_| "Таймаут опроса устройств llama-server".to_string())?
-    .map_err(|e| e.to_string())?;
-    let text = String::from_utf8_lossy(&out.stdout).to_string()
-        + "\n"
-        + &String::from_utf8_lossy(&out.stderr);
-    Ok(parse_llama_devices(&text))
-}
-
-#[derive(Clone, Debug)]
-enum RuntimeIssue {
-    Missing,
-    Outdated {
-        path: PathBuf,
-        detected: Option<String>,
-        detail: String,
-    },
-    Invalid {
-        path: PathBuf,
-        detail: String,
-    },
-}
-
-impl RuntimeIssue {
-    fn state(&self) -> &'static str {
-        match self {
-            Self::Missing => "missing",
-            Self::Outdated { .. } => "outdated",
-            Self::Invalid { .. } => "invalid",
-        }
-    }
-    fn path(&self) -> Option<&Path> {
-        match self {
-            Self::Missing => None,
-            Self::Outdated { path, .. } | Self::Invalid { path, .. } => Some(path.as_path()),
-        }
-    }
-    fn version(&self) -> Option<&str> {
-        match self {
-            Self::Outdated { detected, .. } => detected.as_deref(),
-            _ => None,
-        }
-    }
-    fn message(&self) -> String {
-        match self {
-            Self::Missing => format!(
-                "llama-server не найден. Установите llama-server версии {MIN_LLAMA_VERSION} или новее."
-            ),
-            Self::Outdated {
-                detected, detail, ..
-            } => {
-                if let Some(ver) = detected {
-                    format!(
-                        "Найден устаревший llama-server ({ver}). Требуется версия {MIN_LLAMA_VERSION} или новее ({detail})."
-                    )
-                } else {
-                    format!(
-                        "Найден устаревший или несовместимый llama-server. Требуется версия {MIN_LLAMA_VERSION} или новее ({detail})."
-                    )
-                }
-            }
-            Self::Invalid { detail, .. } => {
-                format!("Найден llama-server, но не удалось его запустить: {detail}")
-            }
-        }
-    }
-}
-
-fn push_candidate(out: &mut Vec<PathBuf>, candidate: PathBuf) {
-    if candidate.is_file() {
-        let normalized = crate::fs_util::strip_windows_prefix(&candidate);
-        if !out
-            .iter()
-            .any(|p| p.to_string_lossy().eq_ignore_ascii_case(&normalized.to_string_lossy()))
-        {
-            out.push(normalized);
-        }
-    }
-}
-
-fn push_dir_and_children(out: &mut Vec<PathBuf>, dir: &Path) {
-    if !dir.is_dir() {
-        return;
-    }
-    push_candidate(out, dir.join("llama-server.exe"));
-    if let Ok(entries) = std::fs::read_dir(dir) {
-        for entry in entries.flatten() {
-            let p = entry.path();
-            if p.is_dir() {
-                push_candidate(out, p.join("llama-server.exe"));
-            }
-        }
-    }
-}
-
-fn locate_candidates(app: &tauri::AppHandle) -> Vec<PathBuf> {
-    let mut out = Vec::new();
-    if let Some(custom) = std::env::var_os("COSMOCODE_LLAMA_SERVER") {
-        push_candidate(&mut out, PathBuf::from(custom));
-    }
-    if let Ok(res_dir) = app.path().resource_dir() {
-        push_dir_and_children(&mut out, &res_dir.join("resources/llama"));
-    }
-    #[cfg(debug_assertions)]
-    {
-        push_dir_and_children(
-            &mut out,
-            &Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/llama"),
-        );
-    }
-    if let Ok(root) = crate::storage::root(app) {
-        push_dir_and_children(&mut out, &root.join("runtime/llama"));
-    }
-    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
-        let local = PathBuf::from(local);
-        push_dir_and_children(&mut out, &local.join("Programs/llama.cpp"));
-        push_dir_and_children(&mut out, &local.join("llama.cpp"));
-        if std::env::var_os("COSMOCODE_DISABLE_OLLAMA_RUNTIME").is_none() {
-            push_candidate(&mut out, local.join("Programs/Ollama/lib/ollama/llama-server.exe"));
-        }
-    }
-    if let Some(programs) = std::env::var_os("ProgramFiles") {
-        push_dir_and_children(&mut out, &PathBuf::from(programs).join("llama.cpp"));
-    }
-    if let Some(user) = std::env::var_os("USERPROFILE") {
-        push_dir_and_children(&mut out, &PathBuf::from(user).join("llama.cpp"));
-    }
-    if let Some(paths) = std::env::var_os("PATH") {
-        for folder in std::env::split_paths(&paths) {
-            if folder.is_absolute() && !folder.to_string_lossy().starts_with(r"\\") {
-                push_candidate(&mut out, folder.join("llama-server.exe"));
-            }
-        }
-    }
-    out
-}
-
-fn parse_llama_version(text: &str) -> (Option<u32>, Option<String>) {
-    for line in text.lines() {
-        let trimmed = line.trim();
-        let Some(rest) = trimmed
-            .strip_prefix("version:")
-            .or_else(|| trimmed.strip_prefix("Version:"))
-        else {
-            continue;
-        };
-        let rest = rest.trim();
-        if rest.is_empty() {
-            continue;
-        }
-        let first_token = rest.split_whitespace().next().unwrap_or("");
-        let digits = first_token.strip_prefix('b').unwrap_or(first_token);
-        if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
-            if let Ok(build) = digits.parse::<u32>() {
-                return (Some(build), Some(format!("b{build}")));
-            }
-        }
-        return (None, Some(rest.to_string()));
-    }
-    (None, None)
-}
-fn command(exe: &Path) -> Command {
-    let mut cmd = Command::new(exe);
-    cmd.kill_on_drop(true)
-        .stdin(Stdio::null())
-        .env_remove("GGML_BACKEND_PATH");
-    #[cfg(windows)]
-    cmd.creation_flags(0x08000000);
-    if let Some(dir) = exe.parent() {
-        cmd.current_dir(dir);
-        let cuda = dir.join("cuda_v12");
-        if cuda.join("ggml-cuda.dll").is_file() {
-            cmd.env("GGML_BACKEND_PATH", cuda.join("ggml-cuda.dll"));
-            let path = std::env::var_os("PATH").unwrap_or_default();
-            if let Ok(p) =
-                std::env::join_paths(std::iter::once(cuda).chain(std::env::split_paths(&path)))
-            {
-                cmd.env("PATH", p);
-            }
-        }
-    }
-    cmd
-}
-type Stamp = Vec<(PathBuf, u64, std::time::SystemTime)>;
-fn runtime_files(exe: &Path) -> Result<Stamp, String> {
-    let root = exe.parent().ok_or("Invalid runtime path")?;
-    let mut files = Vec::new();
-    for relative in ["", "cuda_v12"] {
-        let dir = root.join(relative);
-        if !relative.is_empty() && !dir.join("ggml-cuda.dll").is_file() {
-            continue;
-        }
-        for entry in std::fs::read_dir(dir).map_err(|e| e.to_string())? {
-            let p = entry.map_err(|e| e.to_string())?.path();
-            if p != exe
-                && !p
-                    .extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("dll"))
-            {
-                continue;
-            }
-            let md = p.symlink_metadata().map_err(|e| e.to_string())?;
-            if !md.is_file() {
-                return Err("Expected a regular runtime file".into());
-            }
-            files.push((p, md.len(), md.modified().map_err(|e| e.to_string())?));
-        }
-    }
-    files.sort_unstable();
-    Ok(files)
-}
-async fn verify(exe: PathBuf) -> Result<Runtime, RuntimeIssue> {
-    let p = exe.clone();
-    let hash = tauri::async_runtime::spawn_blocking(move || crate::fs_util::file_sha256(&p))
-        .await
-        .map_err(|e| RuntimeIssue::Invalid {
-            path: exe.clone(),
-            detail: e.to_string(),
-        })?
-        .map_err(|e| RuntimeIssue::Invalid {
-            path: exe.clone(),
-            detail: e,
-        })?;
-    let help_out = tokio::time::timeout(
-        Duration::from_secs(15),
-        command(&exe).arg("--help").output(),
-    )
-    .await
-    .map_err(|_| RuntimeIssue::Invalid {
-        path: exe.clone(),
-        detail: "таймаут проверки --help".into(),
-    })?
-    .map_err(|e| RuntimeIssue::Invalid {
-        path: exe.clone(),
-        detail: e.to_string(),
-    })?;
-    let help = String::from_utf8_lossy(&help_out.stdout).to_string()
-        + &String::from_utf8_lossy(&help_out.stderr);
-    if !help_out.status.success() {
-        return Err(RuntimeIssue::Invalid {
-            path: exe,
-            detail: format!("код выхода {}", help_out.status),
-        });
-    }
-    let ver_text = match tokio::time::timeout(
-        Duration::from_secs(5),
-        command(&exe).arg("--version").output(),
-    )
-    .await
-    {
-        Ok(Ok(out)) => {
-            String::from_utf8_lossy(&out.stdout).to_string()
-                + "\n"
-                + &String::from_utf8_lossy(&out.stderr)
-        }
-        _ => String::new(),
-    };
-    let (build_num, detected_ver) = parse_llama_version(&ver_text);
-    if let Some(build) = build_num {
-        if build < MIN_LLAMA_BUILD {
-            return Err(RuntimeIssue::Outdated {
-                path: exe,
-                detected: detected_ver,
-                detail: format!("сборка b{build} ниже минимальной {MIN_LLAMA_VERSION}"),
-            });
-        }
-    }
-    let missing_flags: Vec<&str> = ["--api-key", "--jinja", "--alias"]
-        .iter()
-        .copied()
-        .filter(|flag| !help.contains(flag))
-        .collect();
-    if !missing_flags.is_empty() {
-        return Err(RuntimeIssue::Outdated {
-            path: exe,
-            detected: detected_ver,
-            detail: format!("отсутствуют флаги: {}", missing_flags.join(", ")),
-        });
-    }
-    let version = detected_ver.unwrap_or_else(|| "llama.cpp".into());
-    let short_hash = &hash[..hash.len().min(12)];
-    Ok(Runtime {
-        exe,
-        id: format!("llama.cpp:{version}:{short_hash}"),
-        version,
-        lazy: help.contains("--lazy-mode"),
-        split: help.contains("--n-cpu-moe"),
-        kv: help.contains("--cache-type-v") && help.contains("--flash-attn"),
-        fit_target: help.contains("--fit-target"),
-        cache_ram: help.contains("--cache-ram"),
-        no_webui: help.contains("--no-webui"),
-        ngl_auto: help.contains("auto") && help.contains("--n-gpu-layers"),
-        device_flag: help.contains("--device"),
-        mmproj: help.contains("--mmproj"),
-    })
-}
 #[derive(Default)]
 pub struct Engine {
     pub gate: AsyncMutex<()>,
     server: Mutex<Option<Server>>,
     runtime: AsyncMutex<Option<(Stamp, Runtime)>>,
 }
-async fn resolve_runtime(app: &tauri::AppHandle) -> Result<Runtime, RuntimeIssue> {
-    let state = app.state::<Engine>();
-    let mut cached = state.runtime.lock().await;
-    let candidates = locate_candidates(app);
-    if candidates.is_empty() {
-        *cached = None;
-        return Err(RuntimeIssue::Missing);
-    }
-    let mut first_issue: Option<RuntimeIssue> = None;
-    for exe in candidates {
-        let Ok(md) = runtime_files(&exe) else {
-            if first_issue.is_none() {
-                first_issue = Some(RuntimeIssue::Invalid {
-                    path: exe,
-                    detail: "не удалось прочитать файлы движка".into(),
-                });
-            }
-            continue;
-        };
-        if let Some((old, r)) = cached.as_ref() {
-            if r.exe == exe && &md == old {
-                return Ok(r.clone());
-            }
-        }
-        match verify(exe).await {
-            Ok(r) => {
-                *cached = Some((md, r.clone()));
-                return Ok(r);
-            }
-            Err(issue) => {
-                // Prefer reporting an outdated version over a generic invalid binary if we saw one.
-                if first_issue.is_none()
-                    || matches!(issue, RuntimeIssue::Outdated { .. })
-                        && !matches!(first_issue, Some(RuntimeIssue::Outdated { .. }))
-                {
-                    first_issue = Some(issue);
-                }
-            }
-        }
-    }
-    *cached = None;
-    Err(first_issue.unwrap_or(RuntimeIssue::Missing))
-}
-pub async fn runtime(app: &tauri::AppHandle) -> Result<Runtime, String> {
-    resolve_runtime(app).await.map_err(|e| e.message())
-}
-pub(crate) async fn validate_installation(exe: PathBuf) -> Result<(), String> {
-    verify(exe).await.map(|_| ()).map_err(|issue| issue.message())
-}
-pub async fn status(app: &tauri::AppHandle) -> Value {
-    match resolve_runtime(app).await {
-        Ok(r) => json!({
-            "connected": true,
-            "installed": true,
-            "state": "ready",
-            "backend": "llama.cpp",
-            "version": r.version,
-            "minVersion": MIN_LLAMA_VERSION,
-            "path": r.exe.to_string_lossy(),
-            "capabilities": r.capabilities(),
-        }),
-        Err(issue) => json!({
-            "connected": false,
-            "installed": issue.path().is_some(),
-            "state": issue.state(),
-            "backend": "llama.cpp",
-            "version": issue.version(),
-            "minVersion": MIN_LLAMA_VERSION,
-            "path": issue.path().map(|p| p.to_string_lossy().into_owned()),
-            "error": issue.message(),
-        }),
-    }
-}
-pub async fn restart(app: &tauri::AppHandle) -> Result<(), String> {
-    let state = app.state::<Engine>();
-    state.shutdown();
-    {
-        let mut cached = state.runtime.lock().await;
-        *cached = None;
-    }
-    runtime(app).await.map(|_| ())
-}
-
 #[derive(Clone, Debug, PartialEq)]
 struct Plan {
     requested_ctx: u32,
@@ -602,7 +99,10 @@ fn plan(m: &LocalGguf, r: &Runtime, options: &Value, free: f64) -> Plan {
         .map(str::trim)
         .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("auto"))
         .map(str::to_owned);
-    let cpu_only = gpu == Some(0) || device.as_deref().is_some_and(|d| d.eq_ignore_ascii_case("none"));
+    let cpu_only = gpu == Some(0)
+        || device
+            .as_deref()
+            .is_some_and(|d| d.eq_ignore_ascii_case("none"));
     let threads = options["num_thread"].as_u64().unwrap_or(1) as u32;
     let (weights, base_kv_fp16, default_q8) = estimates(m, r, ctx);
     let raw_kv_per_tok = m.meta.kv_bytes().unwrap_or(0) as f64 / GIB;
@@ -694,7 +194,9 @@ pub struct Endpoint {
     template_caps: Value,
 }
 fn validate_template_tools(caps: &Value, body: &Value) -> Result<(), String> {
-    let has_tools = body["tools"].as_array().is_some_and(|tools| !tools.is_empty());
+    let has_tools = body["tools"]
+        .as_array()
+        .is_some_and(|tools| !tools.is_empty());
     if has_tools && (caps["supports_tools"] == false || caps["supports_tool_calls"] == false) {
         return Err("local_template_tools_unsupported".into());
     }
@@ -835,7 +337,11 @@ async fn launch(m: &LocalGguf, r: &Runtime, p: Plan) -> Result<Server, String> {
             &p.threads.to_string(),
             "-ngl",
             &p.gpu.map_or(
-                if r.ngl_auto { "auto".into() } else { "99".into() },
+                if r.ngl_auto {
+                    "auto".into()
+                } else {
+                    "99".into()
+                },
                 |v| v.to_string(),
             ),
         ]);
@@ -1133,340 +639,6 @@ pub fn expire(app: &tauri::AppHandle) {
 }
 
 // Convert the normalized local envelope once into OpenAI-compatible llama-server format.
-pub fn payload(local: &Value) -> Result<Value, String> {
-    let mut pending = Vec::<(String, String)>::new();
-    let mut messages = Vec::new();
-    for (idx, m) in local["messages"]
-        .as_array()
-        .ok_or("Missing messages")?
-        .iter()
-        .enumerate()
-    {
-        let mut message = json!({"role":m["role"],"content":m["content"]});
-        if let Some(trace) = m["thinking"].as_str() {
-            message["reasoning_content"] = json!(trace)
-        }
-        if m["role"] == "assistant" {
-            pending.clear();
-            if let Some(calls) = m["tool_calls"].as_array() {
-                let mut mapped = Vec::new();
-                for (j, c) in calls.iter().enumerate() {
-                    let id = c["id"]
-                        .as_str()
-                        .filter(|s| !s.is_empty())
-                        .map(str::to_owned)
-                        .unwrap_or_else(|| format!("call_{idx}_{j}"));
-                    let f = &c["function"];
-                    let name = f["name"].as_str().ok_or("Missing function name")?;
-                    let args = match &f["arguments"] {
-                        Value::String(s) => s.clone(),
-                        Value::Null => "{}".to_owned(),
-                        v => v.to_string(),
-                    };
-                    pending.push((id.clone(), name.to_owned()));
-                    mapped.push(json!({"type":"function","id":id,"function":{"name":name,"arguments":args}}))
-                }
-                message["tool_calls"] = json!(mapped);
-            }
-        }
-        if m["role"] == "tool" {
-            let pos = pending
-                .iter()
-                .position(|(_, name)| m["tool_name"] == *name)
-                .unwrap_or(0);
-            if !pending.is_empty() {
-                let (id, name) = pending.remove(pos);
-                message["tool_call_id"] = json!(id);
-                message["name"] = json!(name)
-            } else {
-                message["tool_call_id"] = json!(format!("result_{idx}"))
-            }
-        }
-        if let Some(images) = m["images"].as_array().filter(|a| !a.is_empty()) {
-            let mut parts = vec![json!({"type":"text","text":m["content"]})];
-            for image in images {
-                let data = image.as_str().ok_or("Invalid image payload")?;
-                let mime = if data.starts_with("iVBOR") {
-                    "png"
-                } else if data.starts_with("/9j/") {
-                    "jpeg"
-                } else if data.starts_with("UklGR") {
-                    "webp"
-                } else {
-                    return Err("Unsupported inline image".into());
-                };
-                parts.push(json!({"type":"image_url","image_url":{"url":format!("data:image/{mime};base64,{data}")}}));
-            }
-            message["content"] = json!(parts);
-        }
-        messages.push(message)
-    }
-    let opts = &local["options"];
-    let mut body = json!({"model":"local","stream":true,"stream_options":{"include_usage":true},"cache_prompt":true,"messages":messages,"max_tokens":opts["num_predict"]});
-    for key in [
-        "temperature",
-        "top_p",
-        "top_k",
-        "min_p",
-        "repeat_penalty",
-        "repeat_last_n",
-        "frequency_penalty",
-        "presence_penalty",
-        "seed",
-        "stop",
-    ] {
-        if let Some(v) = opts.get(key) {
-            body[key] = v.clone()
-        }
-    }
-    if let Some(tools) = local.get("tools") {
-        body["tools"] = tools.clone()
-    }
-    if let Some(format) = local.get("format") {
-        body["response_format"] = json!({"type":"json_schema","json_schema":{"name":"result","strict":true,"schema":format}})
-    }
-    if !local["think"].is_null() {
-        let mut kwargs = json!({"enable_thinking":local["think"]!=false});
-        if let Some(effort) = local["think"].as_str() {
-            kwargs["reasoning_effort"] = json!(effort)
-        }
-        body["chat_template_kwargs"] = kwargs;
-    }
-    Ok(body)
-}
-impl Endpoint {
-    pub async fn prompt_tokens(&self, body: &Value) -> Result<u64, String> {
-        validate_template_tools(&self.template_caps, body)?;
-        if body["messages"]
-            .as_array()
-            .is_some_and(|a| a.iter().any(|m| m["content"].is_array()))
-        {
-            return Err("Image tokens depend on projector".into());
-        }
-        let template = self.json("/apply-template", body).await?;
-        self.tokenize(
-            template["prompt"].as_str().ok_or("No rendered prompt")?,
-            true,
-        )
-        .await
-    }
-}
-#[derive(Default)]
-struct ControlTokenFilter {
-    pending: String,
-}
-
-impl ControlTokenFilter {
-    const TOKENS: [&'static str; 5] = [
-        "<|im_end|>",
-        "<|endoftext|>",
-        "<|eot_id|>",
-        "<｜end▁of▁sentence｜>",
-        "<|end|>",
-    ];
-
-    fn push(&mut self, piece: &str) -> String {
-        if piece.is_empty() && self.pending.is_empty() {
-            return String::new();
-        }
-        self.pending.push_str(piece);
-        let mut out = String::new();
-        loop {
-            let mut next_match: Option<(usize, usize)> = None;
-            for tok in Self::TOKENS {
-                if let Some(pos) = self.pending.find(tok) {
-                    if next_match.map(|(best, _)| pos < best).unwrap_or(true) {
-                        next_match = Some((pos, tok.len()));
-                    }
-                }
-            }
-            if let Some((idx, len)) = next_match {
-                out.push_str(&self.pending[..idx]);
-                self.pending.drain(..idx + len);
-            } else {
-                let keep = Self::trailing_prefix(&self.pending);
-                let emit_len = self.pending.len() - keep;
-                if emit_len > 0 {
-                    out.push_str(&self.pending[..emit_len]);
-                    self.pending.drain(..emit_len);
-                }
-                break;
-            }
-        }
-        out
-    }
-
-    fn flush(&mut self) -> String {
-        if self.pending.is_empty() {
-            return String::new();
-        }
-        let mut rest = std::mem::take(&mut self.pending);
-        for tok in Self::TOKENS {
-            if rest.contains(tok) {
-                rest = rest.replace(tok, "");
-            }
-        }
-        rest
-    }
-
-    fn trailing_prefix(s: &str) -> usize {
-        let mut best = 0;
-        for tok in Self::TOKENS {
-            let max_check = (tok.len() - 1).min(s.len());
-            for len in 1..=max_check {
-                if s.is_char_boundary(s.len() - len) && tok.starts_with(&s[s.len() - len..]) {
-                    best = best.max(len);
-                }
-            }
-        }
-        best
-    }
-}
-
-#[derive(Default)]
-struct Decoder {
-    calls: Vec<crate::api_inference::StreamedToolCall>,
-    usage: Value,
-    timings: Value,
-    reason: Option<String>,
-    thought_splitter: crate::api_inference::ThoughtTagSplitter,
-    control_filter: ControlTokenFilter,
-}
-impl Decoder {
-    fn event(&mut self, line: &[u8]) -> Result<Option<Value>, String> {
-        let line = std::str::from_utf8(line).map_err(|e| e.to_string())?.trim();
-        let Some(data) = line.strip_prefix("data:").map(str::trim) else {
-            return Ok(None);
-        };
-        if data == "[DONE]" {
-            let reason = self
-                .reason
-                .take()
-                .ok_or("llama-server завершил поток без finish_reason")?;
-            let (flushed_thinking, flushed_raw_content) = self.thought_splitter.flush();
-            let mut flushed_content = self.control_filter.push(&flushed_raw_content);
-            flushed_content.push_str(&self.control_filter.flush());
-            let mut calls = Vec::new();
-            if reason != "length" {
-                for (i, c) in self.calls.drain(..).enumerate() {
-                    let args: Value = if c.args.trim().is_empty() {
-                        json!({})
-                    } else {
-                        serde_json::from_str(&c.args)
-                            .map_err(|_| "Неполные аргументы инструмента")?
-                    };
-                    if !args.is_object() || c.name.is_empty() {
-                        return Err("Некорректный вызов инструмента".into());
-                    }
-                    calls.push(json!({"id":if c.id.is_empty(){format!("call_{i}")}else{c.id},"function":{"name":c.name,"arguments":args}}))
-                }
-            }
-            let ns = |k: &str| {
-                self.timings[k]
-                    .as_f64()
-                    .filter(|v| v.is_finite() && *v >= 0.)
-                    .map(|v| (v * 1e6) as u64)
-            };
-            return Ok(Some(
-                json!({"done":true,"done_reason":reason,"message":{"content":flushed_content,"thinking":flushed_thinking,"tool_calls":calls},
- "prompt_eval_count":self.usage["prompt_tokens"].as_u64().or_else(||self.timings["prompt_n"].as_u64().map(|n|n.saturating_add(self.timings["cache_n"].as_u64().unwrap_or(0)))),
- "eval_count":self.usage["completion_tokens"].as_u64().or_else(||self.timings["predicted_n"].as_u64()),
- "eval_duration":ns("predicted_ms"),"prompt_eval_duration":ns("prompt_ms")}),
-            ));
-        }
-        let v: Value = serde_json::from_str(data).map_err(|e| e.to_string())?;
-        if !v["error"].is_null() {
-            return Err(v["error"]["message"]
-                .as_str()
-                .unwrap_or("llama-server stream error")
-                .into());
-        }
-        if v["usage"].is_object() {
-            self.usage = v["usage"].clone()
-        }
-        if v["timings"].is_object() {
-            self.timings = v["timings"].clone()
-        }
-        let choice = &v["choices"][0];
-        if let Some(reason) = choice["finish_reason"].as_str() {
-            self.reason = Some(reason.to_owned())
-        }
-        let d = &choice["delta"];
-        if let Some(calls) = d["tool_calls"].as_array() {
-            for c in calls {
-                if c["index"].as_u64().is_some_and(|n| n >= 128) || self.calls.len() > 128 {
-                    return Err("Too many tool calls".into());
-                }
-                crate::api_inference::merge_streamed_tool_call(&mut self.calls, c)
-            }
-        }
-        let structured_thinking = d["reasoning_content"]
-            .as_str()
-            .or_else(|| d["reasoning"].as_str())
-            .or_else(|| d["thinking"].as_str())
-            .unwrap_or("");
-        let raw_text = d["content"].as_str().unwrap_or("");
-        let (inline_thinking, split_content) = if raw_text.is_empty() {
-            (String::new(), String::new())
-        } else {
-            self.thought_splitter.push(raw_text)
-        };
-        let text = self.control_filter.push(&split_content);
-        let mut thinking = String::with_capacity(structured_thinking.len() + inline_thinking.len());
-        thinking.push_str(structured_thinking);
-        thinking.push_str(&inline_thinking);
-        if text.is_empty() && thinking.is_empty() {
-            return Ok(None);
-        }
-        Ok(Some(
-            json!({"done":false,"message":{"content":text,"thinking":thinking}}),
-        ))
-    }
-}
-pub struct Stream {
-    response: reqwest::Response,
-    buffer: Vec<u8>,
-    decoder: Decoder,
-    total: usize,
-}
-impl Stream {
-    pub async fn start(ep: &Endpoint, body: &Value) -> Result<Self, String> {
-        Ok(Self {
-            response: ep.post(body).await?,
-            buffer: Vec::new(),
-            decoder: Decoder::default(),
-            total: 0,
-        })
-    }
-    pub async fn next(&mut self) -> Result<Value, String> {
-        loop {
-            while let Some(end) = self.buffer.iter().position(|b| *b == b'\n') {
-                let line = self.buffer.drain(..=end).collect::<Vec<_>>();
-                if let Some(v) = self.decoder.event(&line)? {
-                    return Ok(v);
-                }
-            }
-            match self.response.chunk().await.map_err(|e| e.to_string())? {
-                Some(bytes) => {
-                    self.total += bytes.len();
-                    if self.total > 32 * 1024 * 1024 {
-                        return Err("llama-server response too large".into());
-                    }
-                    self.buffer.extend_from_slice(&bytes)
-                }
-                None => {
-                    if !self.buffer.is_empty() {
-                        if let Some(v) = self.decoder.event(&std::mem::take(&mut self.buffer))? {
-                            return Ok(v);
-                        }
-                    }
-                    return Err("Поток llama-server оборвался до [DONE]".into());
-                }
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1474,11 +646,18 @@ mod tests {
     fn unsupported_template_tools_are_rejected_but_plain_chat_and_unknown_caps_work() {
         let tools = json!({"tools":[{"type":"function","function":{"name":"read_text_file"}}]});
         let deepseek_template = json!({"supports_tool_calls":true,"supports_tools":false});
-        assert_eq!(validate_template_tools(&deepseek_template, &tools).unwrap_err(), "local_template_tools_unsupported");
+        assert_eq!(
+            validate_template_tools(&deepseek_template, &tools).unwrap_err(),
+            "local_template_tools_unsupported"
+        );
         assert!(validate_template_tools(&deepseek_template, &json!({"messages":[]})).is_ok());
         assert!(validate_template_tools(&deepseek_template, &json!({"tools":[]})).is_ok());
         assert!(validate_template_tools(&Value::Null, &tools).is_ok());
-        assert!(validate_template_tools(&json!({"supports_tools":true,"supports_tool_calls":true}), &tools).is_ok());
+        assert!(validate_template_tools(
+            &json!({"supports_tools":true,"supports_tool_calls":true}),
+            &tools
+        )
+        .is_ok());
         assert!(validate_template_tools(&json!({"supports_tool_calls":false}), &tools).is_err());
     }
     #[test]
@@ -1556,14 +735,23 @@ mod tests {
             "<|im_",
             "end|> done<|endoftext|>",
         ] {
-            let line = format!("data: {}\r\n", json!({"choices":[{"delta":{"content":piece}}]}));
+            let line = format!(
+                "data: {}\r\n",
+                json!({"choices":[{"delta":{"content":piece}}]})
+            );
             if let Some(ev) = d.event(line.as_bytes()).unwrap() {
                 thinking.push_str(ev["message"]["thinking"].as_str().unwrap_or(""));
                 content.push_str(ev["message"]["content"].as_str().unwrap_or(""));
             }
         }
         let _ = d
-            .event(format!("data: {}\r\n", json!({"choices":[{"finish_reason":"stop"}]})).as_bytes())
+            .event(
+                format!(
+                    "data: {}\r\n",
+                    json!({"choices":[{"finish_reason":"stop"}]})
+                )
+                .as_bytes(),
+            )
             .unwrap();
         let done = d.event(b"data: [DONE]").unwrap().unwrap();
         thinking.push_str(done["message"]["thinking"].as_str().unwrap_or(""));
@@ -1575,7 +763,12 @@ mod tests {
     fn modality_contract_serializes_future_modalities() {
         let caps = EngineCapabilities {
             backend: "llama.cpp",
-            input_modalities: vec![Modality::Text, Modality::Image, Modality::Audio, Modality::Video],
+            input_modalities: vec![
+                Modality::Text,
+                Modality::Image,
+                Modality::Audio,
+                Modality::Video,
+            ],
             output_modalities: vec![Modality::Text],
             streaming: true,
             tool_calling: true,
@@ -1586,7 +779,10 @@ mod tests {
         };
         let v = serde_json::to_value(&caps).unwrap();
         assert_eq!(v["backend"], "llama.cpp");
-        assert_eq!(v["inputModalities"], json!(["text", "image", "audio", "video"]));
+        assert_eq!(
+            v["inputModalities"],
+            json!(["text", "image", "audio", "video"])
+        );
         assert_eq!(v["outputModalities"], json!(["text"]));
         assert_eq!(v["nativeTokenization"], true);
     }
@@ -1706,13 +902,29 @@ mod tests {
     #[tokio::test]
     #[ignore = "requires COSMOCODE_TEST_TOOLLESS_GGUF and a compatible llama-server"]
     async fn live_template_without_tools_keeps_plain_chat() {
-        let files = vec![PathBuf::from(std::env::var_os("COSMOCODE_TEST_TOOLLESS_GGUF").expect("Set COSMOCODE_TEST_TOOLLESS_GGUF"))];
+        let files = vec![PathBuf::from(
+            std::env::var_os("COSMOCODE_TEST_TOOLLESS_GGUF")
+                .expect("Set COSMOCODE_TEST_TOOLLESS_GGUF"),
+        )];
         let meta = Arc::new(crate::gguf::inspect(&files).unwrap());
-        let model = LocalGguf { name: "template-check".into(), files, projector: None, digest: "test".into(), meta };
-        let exe = std::env::var_os("COSMOCODE_LLAMA_SERVER").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("Programs/Ollama/lib/ollama/llama-server.exe"));
+        let model = LocalGguf {
+            name: "template-check".into(),
+            files,
+            projector: None,
+            digest: "test".into(),
+            meta,
+        };
+        let exe = std::env::var_os("COSMOCODE_LLAMA_SERVER")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| {
+                PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap())
+                    .join("Programs/Ollama/lib/ollama/llama-server.exe")
+            });
         let runtime = verify(exe).await.map_err(|e| e.message()).unwrap();
         let options = json!({"num_predict":1536,"num_thread":8,"num_ctx":8192,"temperature":0});
-        let server = launch(&model, &runtime, plan(&model, &runtime, &options, 6.)).await.unwrap();
+        let server = launch(&model, &runtime, plan(&model, &runtime, &options, 6.))
+            .await
+            .unwrap();
         assert_eq!(server.endpoint.template_caps["supports_tools"], false);
         let mut body = payload(&json!({"messages":[{"role":"user","content":"Reply with exactly READY_OK."}],"options":options,"think":true})).unwrap();
         let mut stream = Stream::start(&server.endpoint, &body).await.unwrap();
@@ -1720,12 +932,27 @@ mod tests {
         loop {
             let event = stream.next().await.unwrap();
             text.push_str(event["message"]["content"].as_str().unwrap_or(""));
-            if event["done"] == true { break; }
+            if event["done"] == true {
+                break;
+            }
         }
         assert!(text.contains("READY_OK"), "{text}");
         body["tools"] = json!([{"type":"function","function":{"name":"read_text_file","parameters":{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}}}]);
-        let error = match Stream::start(&server.endpoint, &body).await { Ok(_) => panic!("Unsupported tool request was sent"), Err(error) => error };
-        assert!(error.contains("local_template_tools_unsupported"), "{error}");
-        eprintln!("Plain chat returned READY_OK; unsupported tool request rejected before generation");
+        let error = match Stream::start(&server.endpoint, &body).await {
+            Ok(_) => panic!("Unsupported tool request was sent"),
+            Err(error) => error,
+        };
+        assert!(
+            error.contains("local_template_tools_unsupported"),
+            "{error}"
+        );
+        eprintln!(
+            "Plain chat returned READY_OK; unsupported tool request rejected before generation"
+        );
     }
+}
+
+#[tauri::command]
+pub async fn list_llama_devices(app: tauri::AppHandle) -> Result<Vec<LlamaDevice>, String> {
+    runtime::list_llama_devices(app).await
 }

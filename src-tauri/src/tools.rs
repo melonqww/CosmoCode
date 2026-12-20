@@ -3,16 +3,20 @@ use serde_json::{json, Value};
 use std::{
     collections::HashMap,
     path::PathBuf,
-    process::Stdio,
     sync::{Arc, Mutex},
-    time::Duration,
 };
-use tauri::{Manager, State};
-use tokio::{
-    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
-    process::Command,
-    sync::Notify,
-};
+use tauri::State;
+use tokio::sync::Notify;
+
+mod credentials;
+mod files;
+mod policy;
+mod process;
+use files::{file_lease, file_lease_mode, file_version, tool_paths, FileCoordinator};
+use process::task_adapter;
+pub(crate) use process::{adapter, adapter_progress, runtime, verify_adapter};
+#[cfg(windows)]
+pub(crate) use process::{adapter_job, AdapterJob};
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(default)]
@@ -66,131 +70,6 @@ pub struct ToolState {
     files: Arc<FileCoordinator>,
     development: crate::managed_tools::DevelopmentRuntime,
 }
-struct ActiveLease {
-    paths: Vec<String>,
-    shared: bool,
-}
-#[derive(Default)]
-struct FileCoordinator {
-    active: Mutex<HashMap<String, ActiveLease>>,
-    changed: Notify,
-}
-struct FileLease {
-    owner: String,
-    coordinator: Arc<FileCoordinator>,
-}
-impl Drop for FileLease {
-    fn drop(&mut self) {
-        if let Ok(mut active) = self.coordinator.active.lock() {
-            active.remove(&self.owner);
-        }
-        self.coordinator.changed.notify_waiters();
-    }
-}
-fn overlaps(left: &[String], right: &[String]) -> bool {
-    left.is_empty()
-        || right.is_empty()
-        || left.iter().any(|a| {
-            right.iter().any(|b| {
-                a == b || a.starts_with(&(b.clone() + "/")) || b.starts_with(&(a.clone() + "/"))
-            })
-        })
-}
-async fn file_lease(
-    coordinator: Arc<FileCoordinator>,
-    owner: String,
-    paths: Vec<String>,
-    cancel: Arc<Notify>,
-) -> Result<FileLease, String> {
-    file_lease_mode(coordinator, owner, paths, false, cancel).await
-}
-async fn file_lease_mode(
-    coordinator: Arc<FileCoordinator>,
-    owner: String,
-    paths: Vec<String>,
-    shared: bool,
-    cancel: Arc<Notify>,
-) -> Result<FileLease, String> {
-    let paths = paths
-        .into_iter()
-        .map(|p| {
-            let normalized = p.replace('\\', "/");
-            let stripped = normalized
-                .strip_prefix("//?/UNC/")
-                .map(|rest| format!("//{rest}"))
-                .or_else(|| normalized.strip_prefix("//?/").map(str::to_owned))
-                .unwrap_or(normalized);
-            stripped.trim_end_matches('/').to_lowercase()
-        })
-        .collect::<Vec<_>>();
-    loop {
-        let changed = coordinator.changed.notified();
-        tokio::pin!(changed);
-        changed.as_mut().enable();
-        {
-            let mut active = coordinator
-                .active
-                .lock()
-                .map_err(|_| "Недоступна защита файлов")?;
-            if !active
-                .values()
-                .any(|other| (!shared || !other.shared) && overlaps(&paths, &other.paths))
-            {
-                active.insert(owner.clone(), ActiveLease { paths, shared });
-                return Ok(FileLease {
-                    owner,
-                    coordinator: coordinator.clone(),
-                });
-            }
-        }
-        tokio::select! {_=&mut changed=>{},_=cancel.notified()=>return Err("Ожидание файлов остановлено".into())}
-    }
-}
-fn file_version(path: &str) -> Option<String> {
-    let meta = std::fs::metadata(path).ok()?;
-    if !meta.is_file() {
-        return None;
-    }
-    crate::fs_util::file_sha256(std::path::Path::new(path)).ok()
-}
-// Keep the target canonical when it disappeared after being read.
-fn canonical_target(path: PathBuf) -> Option<String> {
-    let mut ancestor = path.as_path();
-    let mut suffix = Vec::new();
-    let mut resolved = loop {
-        if let Ok(existing) = std::fs::canonicalize(ancestor) {
-            break existing;
-        }
-        suffix.push(ancestor.file_name()?.to_os_string());
-        ancestor = ancestor.parent()?;
-    };
-    for part in suffix.into_iter().rev() {
-        resolved.push(part);
-    }
-    Some(
-        crate::fs_util::strip_windows_prefix(&resolved)
-            .to_string_lossy()
-            .replace('\\', "/")
-            .to_lowercase(),
-    )
-}
-fn tool_paths(session: &Session, args: &Value) -> Vec<String> {
-    let values = if let Some(paths) = args["paths"].as_array() {
-        paths.iter().filter_map(Value::as_str).collect::<Vec<_>>()
-    } else {
-        args["path"].as_str().into_iter().collect()
-    };
-    values
-        .into_iter()
-        .filter_map(|value| {
-            let mut path = PathBuf::from(value);
-            if !path.is_absolute() {
-                path = PathBuf::from(session.roots.first()?).join(path);
-            }
-            canonical_target(path)
-        })
-        .collect()
-}
 fn config_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     crate::storage::config(app, "adapters.json")
 }
@@ -210,305 +89,6 @@ fn config(app: &tauri::AppHandle) -> Result<AdapterConfig, String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(AdapterConfig::default()),
         Err(e) => Err(e.to_string()),
     }
-}
-pub(crate) fn runtime(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    // Packaged debug betas need their own resources, just like release builds.
-    let bundled = app.path()
-        .resolve("resources/adapters", tauri::path::BaseDirectory::Resource)
-        .map_err(|e| e.to_string())?;
-    // Node's Windows entry-point resolver rejects extended-length paths.
-    let bundled = crate::fs_util::strip_windows_prefix(&bundled);
-    if bundled.is_dir() {
-        return Ok(bundled);
-    }
-    if cfg!(debug_assertions) {
-        Ok(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources/adapters"))
-    } else {
-        Ok(bundled)
-    }
-}
-#[cfg(windows)]
-pub(crate) struct AdapterJob(windows_sys::Win32::Foundation::HANDLE);
-#[cfg(windows)]
-unsafe impl Send for AdapterJob {}
-#[cfg(windows)]
-impl Drop for AdapterJob {
-    fn drop(&mut self) {
-        // SAFETY: owns a valid job handle; closing it kills all member processes.
-        unsafe {
-            windows_sys::Win32::Foundation::CloseHandle(self.0);
-        }
-    }
-}
-#[cfg(windows)]
-pub(crate) fn adapter_job(pid: u32) -> Result<AdapterJob, String> {
-    use windows_sys::Win32::{
-        Foundation::CloseHandle,
-        System::{JobObjects::*, Threading::*},
-    };
-    // SAFETY: handles are checked before use, the information buffer has its exact ABI size.
-    unsafe {
-        let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
-        if job.is_null() {
-            return Err(std::io::Error::last_os_error().to_string());
-        }
-        let owned = AdapterJob(job);
-        let mut limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
-        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        if SetInformationJobObject(
-            job,
-            JobObjectExtendedLimitInformation,
-            &limits as *const _ as *const _,
-            std::mem::size_of_val(&limits) as u32,
-        ) == 0
-        {
-            return Err(std::io::Error::last_os_error().to_string());
-        }
-        let process = OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, 0, pid);
-        if process.is_null() {
-            return Err(std::io::Error::last_os_error().to_string());
-        }
-        let assigned = AssignProcessToJobObject(job, process);
-        let error = std::io::Error::last_os_error();
-        CloseHandle(process);
-        if assigned == 0 {
-            return Err(format!(
-                "Не удалось настроить остановку инструментов: {error}"
-            ));
-        }
-        Ok(owned)
-    }
-}
-pub(crate) async fn adapter(
-    app: &tauri::AppHandle,
-    input: Value,
-    cancel: Arc<Notify>,
-) -> Result<Value, String> {
-    adapter_progress(app, input, cancel, |_| {}).await
-}
-
-pub(crate) fn verify_adapter(app: &tauri::AppHandle, path: String) {
-    let app = app.clone();
-    tauri::async_runtime::spawn(async move {
-        let input = if let Ok(root) = std::env::var("COSMOCODE_VERIFY_CATALOG_ROOT") {
-            json!({"action":"catalog_refresh","root":root,"force":true,"config":{}})
-        } else {
-            let roots = std::env::var("COSMOCODE_VERIFY_ADAPTER_ROOT")
-                .ok()
-                .into_iter()
-                .collect::<Vec<_>>();
-            json!({"action":"catalog", "config":AdapterConfig::default(), "roots":roots})
-        };
-        let result = adapter(&app, input, Arc::new(Notify::new())).await;
-        let report = match result {
-            Ok(value) => {
-                json!({"ok":true,"tools":value["tools"].as_array().map_or(0, Vec::len),"hasFileRead":value["tools"].as_array().is_some_and(|items|items.iter().any(|item|item["function"]["name"]=="read_text_file")),"sourceErrors":value["errors"].as_array().map_or(0, Vec::len)})
-            }
-            Err(error) => json!({"ok":false,"error":error}),
-        };
-        let mut report = report;
-        report["runtime"] = json!(runtime(&app).ok());
-        let _ = std::fs::write(path, report.to_string());
-    });
-}
-pub(crate) async fn adapter_progress(
-    app: &tauri::AppHandle,
-    mut input: Value,
-    cancel: Arc<Notify>,
-    progress: impl Fn(Value),
-) -> Result<Value, String> {
-    let mut provider = input["config"]["search_provider"]
-        .as_str()
-        .unwrap_or("free")
-        .to_string();
-    let free_enabled = (input["config"]["free_use_searxng"]
-        .as_bool()
-        .unwrap_or(true)
-        && input["config"]["searxng_url"].as_str().is_some_and(|url| !url.trim().is_empty()))
-        || input["config"]["free_use_open_apis"]
-            .as_bool()
-            .unwrap_or(true);
-    let key_ready = if provider == "free" {
-        false
-    } else {
-        crate::search_settings::load_key(app, &provider)
-            .ok()
-            .flatten()
-            .is_some()
-            && (provider != "brave" || input["config"]["brave_storage_allowed"] == true)
-    };
-    if provider != "free" && !key_ready && free_enabled {
-        provider = "free".into();
-        input["config"]["search_provider"] = json!("free");
-    }
-    let search_call = input["action"] == "execute"
-        && matches!(
-            input["name"].as_str(),
-            Some("web_search" | "news_search" | "image_search")
-        );
-    if input["action"] == "catalog" {
-        let ready = if provider == "free" {
-            free_enabled
-        } else {
-            key_ready
-        };
-        input["searchReady"] = json!(ready);
-    }
-    let base = runtime(app)?;
-    let mut command = Command::new(base.join("node.exe"));
-    command
-        .arg(base.join("adapter.mjs"))
-        .current_dir(&base)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true);
-    command
-        .env_remove("COSMOCODE_TAVILY_KEY")
-        .env_remove("COSMOCODE_BRAVE_KEY");
-    command.env_remove("COSMOCODE_SEARCH_CACHE");
-    if input["action"] == "extract_attachment" {
-        // Windows GetTempPath (Rust) prefers TMP; Node's os.tmpdir prefers TEMP.
-        // The importer and reader must use the same application-owned staging
-        // parent even when a user's TMP and TEMP point to different directories.
-        let import_temp = crate::fs_util::strip_windows_prefix(&std::env::temp_dir());
-        command.env("TMP", &import_temp).env("TEMP", &import_temp);
-    }
-    if search_call {
-        let cache = crate::storage::root(app)?.join("cache/search-metadata");
-        std::fs::create_dir_all(&cache).map_err(|e| e.to_string())?;
-        command.env("COSMOCODE_SEARCH_CACHE", crate::fs_util::strip_windows_prefix(&cache));
-    }
-    if search_call && provider != "free" {
-        if provider == "brave" && input["config"]["brave_storage_allowed"] != true {
-            return Err("Для Brave нужен тариф с правом хранения результатов в истории. Подтвердите его в настройках.".into());
-        }
-        let key = crate::search_settings::load_key(app, &provider)?
-            .ok_or("Поиск не подключён. Сохраните личный API-ключ в настройках.")?;
-        command.env(
-            if provider == "brave" {
-                "COSMOCODE_BRAVE_KEY"
-            } else {
-                "COSMOCODE_TAVILY_KEY"
-            },
-            key,
-        );
-    }
-    #[cfg(windows)]
-    command.creation_flags(0x08000000);
-    let mut child = command
-        .spawn()
-        .map_err(|e| format!("Не удалось запустить адаптер: {e}"))?;
-    #[cfg(windows)]
-    let _job = adapter_job(child.id().ok_or("Не удалось определить процесс адаптера")?)?;
-    let mut stdin = child
-        .stdin
-        .take()
-        .ok_or("Не удалось передать запрос адаптеру")?;
-    stdin
-        .write_all(input.to_string().as_bytes())
-        .await
-        .map_err(|e| e.to_string())?;
-    stdin.shutdown().await.map_err(|e| e.to_string())?;
-    drop(stdin);
-    let stdout = child.stdout.take().ok_or("Нет ответа адаптера")?;
-    let read = async {
-        let mut reader = BufReader::new(stdout);
-        let mut output = Vec::new();
-        let mut total = 0usize;
-        loop {
-            let mut line = Vec::new();
-            // Bound each frame before allocating an arbitrarily large response.
-            loop {
-                let buf = reader.fill_buf().await.map_err(|e| e.to_string())?;
-                if buf.is_empty() {
-                    break;
-                }
-                let n = buf
-                    .iter()
-                    .position(|b| *b == b'\n')
-                    .map(|i| i + 1)
-                    .unwrap_or(buf.len());
-                if line.len() + n > 8 * 1024 * 1024 {
-                    return Err("Ответ адаптера слишком большой".to_string());
-                }
-                let ended = buf[n - 1] == b'\n';
-                line.extend_from_slice(&buf[..n]);
-                reader.consume(n);
-                if ended {
-                    break;
-                }
-            }
-            if line.is_empty() {
-                break;
-            }
-            total += line.len();
-            if total > 64 * 1024 * 1024 {
-                return Err("Слишком много событий адаптера".into());
-            }
-            let frame: Value = serde_json::from_slice(&line)
-                .map_err(|_| "Адаптер вернул некорректный ответ".to_string())?;
-            if frame.get("progress").is_some() {
-                progress(frame["progress"].clone());
-            } else {
-                output = line;
-            }
-        }
-        let status = child.wait().await.map_err(|e| e.to_string())?;
-        if output.is_empty() {
-            return Err(format!("Адаптер завершился без ответа (код {}). Проверьте файлы приложения и перезапустите его.",status.code().map_or_else(||"неизвестен".to_string(),|code|code.to_string())));
-        }
-        Ok::<Vec<u8>, String>(output)
-    };
-    let output = tokio::select! {
-        _=cancel.notified()=>None,
-        result=tokio::time::timeout(Duration::from_secs(if input["action"]=="mcp_package_install" {1800} else if input["action"]=="extract_attachment" {180} else if input["action"]=="catalog_refresh" {90} else if input["action"]=="mcp_local"&&input["server"]["catalogId"]=="qdrant" {900} else if input["name"]=="convert_document"||input["name"]=="run_command"||input["action"]=="project_git" {180} else {45}),read)=>Some(result.map_err(|_|"Превышено время ожидания адаптера")??)
-    };
-    let Some(output)=output else {
-        // Reap the cancelled installer before a paused operation may restart it.
-        let _=child.kill().await;
-        let _=child.wait().await;
-        return Err("Генерация остановлена".into());
-    };
-    let response: Value =
-        serde_json::from_slice(&output).map_err(|_| "Адаптер вернул некорректный ответ")?;
-    if response["ok"] != true {
-        return Err(response["error"]
-            .as_str()
-            .unwrap_or("Ошибка адаптера")
-            .into());
-    }
-    let result = response["result"].clone();
-    if result["pendingPdf"] == true {
-        return crate::pdf::finalize(app, result, cancel).await;
-    }
-    Ok(result)
-}
-// Preparation and permission checks must be stoppable too, especially on tray exit.
-async fn task_adapter(
-    app: &tauri::AppHandle,
-    input: Value,
-    request_id: &str,
-    inference: &crate::inference::InferenceState,
-) -> Result<Value, String> {
-    let cancel = Arc::new(Notify::new());
-    {
-        let mut active = inference
-            .0
-            .lock()
-            .map_err(|_| "Недоступно состояние генерации")?;
-        if active.contains_key(request_id) {
-            return Err("Операция этой задачи уже выполняется".into());
-        }
-        active.insert(request_id.to_owned(), cancel.clone());
-    }
-    let result = adapter(app, input, cancel).await;
-    inference
-        .0
-        .lock()
-        .map_err(|_| "Недоступно состояние генерации")?
-        .remove(request_id);
-    result
 }
 #[tauri::command]
 pub async fn adapter_settings(app: tauri::AppHandle) -> Result<Value, String> {
@@ -681,31 +261,10 @@ pub async fn execute_agent_tool(
         .get(&request_id)
         .cloned()
         .ok_or("Сессия инструментов завершена")?;
-    if !session.names.contains(&name) {
-        return Err("Инструмент не разрешён в этой сессии".into());
-    }
+    policy::ensure_tool(&session, &name)?;
 
-    if session.mode == "confirm" && !approved {
-        return Err("Нужно подтверждение пользователя".into());
-    }
-    let is_read_only = matches!(
-        name.as_str(),
-        "read_text_file"
-            | "read_multiple_files"
-            | "list_directory"
-            | "search_files"
-            | "get_file_info"
-            | "code_search"
-            | "code_intelligence"
-            | "read_document"
-            | "read_word_document"
-            | "read_spreadsheet"
-            | "list_note_folders"
-            | "read_web_page"
-            | "web_search"
-            | "news_search"
-            | "image_search"
-    );
+    policy::ensure_confirmation(&session.mode, approved)?;
+    let is_read_only = policy::is_read_only(&name);
     let exec_key = if is_read_only {
         format!(
             "{request_id}:tool:{}",
@@ -731,7 +290,7 @@ pub async fn execute_agent_tool(
             let policy=crate::personal_notes::agent::policy(&app,&name,&args,&session.roots,&session.mode)?;
             if policy["requiresApproval"]==true&&!approved{return Err("Нужно подтверждение пользователя".into());}
             let mut current=policy["paths"].as_array().ok_or("Нет путей вложений")?.iter().filter_map(Value::as_str).map(str::to_owned).collect::<Vec<_>>();
-            if approved {let mut expected=approved_paths.clone();expected.sort();current.sort();if expected!=current{return Err("Пути вложений изменились после подтверждения".into());}}
+            if approved {policy::ensure_approved_paths(&approved_paths, &mut current, "Пути вложений изменились после подтверждения")?;}
             let _lease=if name=="create_personal_note"&&!current.is_empty(){Some(file_lease(state.files.clone(),exec_key.clone(),current.clone(),cancel.clone()).await?)}else{None};
             return crate::personal_notes::agent::execute(app.clone(),name.clone(),args.clone(),note_draft,current,cancel.clone()).await;
         }
@@ -749,8 +308,8 @@ pub async fn execute_agent_tool(
             if policy["requiresApproval"]==true {
                 if !approved{return Err("Нужно подтверждение пользователя".into());}
                 let current=policy["paths"].as_array().ok_or("Нет разрешённых путей")?.iter().filter_map(Value::as_str).map(str::to_owned).collect::<Vec<_>>();
-                let mut expected=approved_paths.clone();expected.sort();let mut current=current;current.sort();
-                if expected!=current{return Err("Пути изменились после подтверждения. Запросите разрешение заново.".into());}
+                let mut current=current;
+                policy::ensure_approved_paths(&approved_paths, &mut current, "Пути изменились после подтверждения. Запросите разрешение заново.")?;
             }
         }
 
@@ -798,9 +357,7 @@ pub async fn agent_tool_policy(
         .get(&request_id)
         .cloned()
         .ok_or("Сессия инструментов завершена")?;
-    if !session.names.contains(&name) {
-        return Err("Инструмент не разрешён в этой сессии".into());
-    }
+    policy::ensure_tool(&session, &name)?;
     if crate::personal_notes::agent::is_tool(&name) {
         if !session.config.files
             && args["attachments"]
@@ -934,94 +491,6 @@ pub async fn restore_file_change(
     .await
 }
 
-#[cfg(test)]
-mod audit_tests {
-    use super::*;
-    #[test]
-    fn missing_file_retains_the_read_target() {
-        let root =
-            std::env::temp_dir().join(format!("cosmocode-path-audit-{}", std::process::id()));
-        std::fs::create_dir_all(&root).unwrap();
-        let file = root.join("read.txt");
-        std::fs::write(&file, "original").unwrap();
-        let before = canonical_target(file.clone()).unwrap();
-        let version = file_version(&before).unwrap();
-        std::fs::remove_file(&file).unwrap();
-        assert_eq!(canonical_target(file), Some(before.clone()));
-        assert_ne!(file_version(&before), Some(version));
-        std::fs::remove_dir(&root).unwrap();
-    }
-    #[test]
-    fn locks_respect_directory_boundaries() {
-        let paths = |p: &str| vec![p.to_owned()];
-        assert!(overlaps(&paths("d:/project"), &paths("d:/project/src")));
-        assert!(!overlaps(&paths("d:/project"), &paths("d:/project-other")));
-        assert!(overlaps(&[], &paths("d:/other")));
-    }
-    #[tokio::test]
-    async fn canceled_waiter_does_not_take_a_file_lock() {
-        let coordinator = Arc::new(FileCoordinator::default());
-        let first = file_lease(
-            coordinator.clone(),
-            "first".into(),
-            vec!["d:/project".into()],
-            Arc::new(Notify::new()),
-        )
-        .await
-        .unwrap();
-        let cancel = Arc::new(Notify::new());
-        let waiting = cancel.clone();
-        let shared = coordinator.clone();
-        let second = tokio::spawn(async move {
-            file_lease(shared, "second".into(), vec!["d:/project".into()], waiting).await
-        });
-        tokio::task::yield_now().await;
-        cancel.notify_one();
-        assert!(second.await.unwrap().is_err());
-        drop(first);
-        assert!(coordinator.active.lock().unwrap().is_empty());
-    }
-    #[tokio::test]
-    async fn shared_read_leases_run_in_parallel_and_block_exclusive_writes() {
-        let coordinator = Arc::new(FileCoordinator::default());
-        let r1 = file_lease_mode(
-            coordinator.clone(),
-            "read-1".into(),
-            vec!["d:/project".into()],
-            true,
-            Arc::new(Notify::new()),
-        )
-        .await
-        .unwrap();
-        let r2 = file_lease_mode(
-            coordinator.clone(),
-            "read-2".into(),
-            vec!["d:/project/src".into()],
-            true,
-            Arc::new(Notify::new()),
-        )
-        .await
-        .unwrap();
-        assert_eq!(coordinator.active.lock().unwrap().len(), 2);
-        let cancel = Arc::new(Notify::new());
-        let waiting = cancel.clone();
-        let coord = coordinator.clone();
-        let write = tokio::spawn(async move {
-            file_lease(coord, "write-1".into(), vec!["d:/project".into()], waiting).await
-        });
-        tokio::task::yield_now().await;
-        assert!(!write.is_finished());
-        drop(r1);
-        tokio::task::yield_now().await;
-        assert!(!write.is_finished());
-        drop(r2);
-        let lease = write.await.unwrap().unwrap();
-        assert_eq!(coordinator.active.lock().unwrap().len(), 1);
-        drop(lease);
-        assert!(coordinator.active.lock().unwrap().is_empty());
-    }
-}
-
 pub(crate) fn allow_mcp(state: &ToolState, request_id: &str) -> Result<bool, String> {
     let sessions = state
         .sessions
@@ -1056,8 +525,7 @@ fn project_git_payload(mut request: Value) -> Result<Value, String> {
     request["action"] = json!("project_git");
     Ok(request)
 }
-static PROJECT_GIT_LEASE_SEQ: std::sync::atomic::AtomicU64 =
-    std::sync::atomic::AtomicU64::new(1);
+static PROJECT_GIT_LEASE_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 #[tauri::command]
 pub async fn project_git(

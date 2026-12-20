@@ -1,0 +1,28 @@
+import type { SubagentModelOption } from "./types";
+
+export function buildSubagentCoordinatorInstruction(options: SubagentModelOption[], parentModel: string): string {
+  const localFitting = options
+    .filter((o) => o.kind === "local" && o.fitsNow)
+    .map((o) => `${o.id}${o.sizeGB ? ` (${o.sizeGB}GB)` : ""}${o.id === parentModel ? " [current]" : ""}`)
+    .slice(0, 12);
+  const apiModels = options
+    .filter((o) => o.kind === "api")
+    .map((o) => `${o.id} (${o.providerLabel ?? "API"})`)
+    .slice(0, 16);
+
+  return [
+    "\nSubagent delegation (project chat only):",
+    "- Use spawn_subagent to delegate independent coding, research, analysis, or document-creation tasks into isolated subagent chats so the main context stays clean.",
+    "- Subagents have full project tools (files, commands, DOCX/PPTX/XLSX/PDF, web search, skills, MCP) and report back via message_parent and their final answer. Subagents cannot spawn nested subagents.",
+    "- Each subagent runs in its own isolated context window and memory. Only a compact summary, modified file list, and message_parent notes are returned to you.",
+    "- You may choose any available model, contextLimit (strictly one of: 16000, 32000, 64000, 96000, 128000, 192000, 256000), and files (project paths or filenames of attachments from earlier messages in this chat) for each subagent.",
+    "- Thinking controls: for toggle-only thinking models (e.g. Qwen3.5 4B/9B), pass thinking: true or false (do not pass effort). For models with discrete effort levels (e.g. Qwen 4 35B or level-capable API models), pass effort ('minimal'|'low'|'medium'|'high'|'xhigh').",
+    "- spawn_subagent waits until the subagent finishes and returns its final status and file changes. Never claim a finished subagent is still running.",
+    "- API subagents can run in parallel; local subagents run sequentially in a memory-safe queue. When delegating parallel file edits, assign non-overlapping files/modules to each subagent.",
+    localFitting.length ? `- Fitting local models: ${localFitting.join(", ")}` : "",
+    apiModels.length ? `- Enabled API models: ${apiModels.join(", ")}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+

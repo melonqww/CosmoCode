@@ -1,4 +1,4 @@
-import type { ResponseStyle } from "../components/models/ModelTuning";
+import type { ResponseStyle } from "../lib/modelPreferences";
 import type { AgentEvent, AgentRun, ToolSource } from "../lib/chatLifecycle";
 import type { ForkMetadata } from "../lib/chatFork";
 import type { CompletionSoundPreference } from "../lib/completionSounds";

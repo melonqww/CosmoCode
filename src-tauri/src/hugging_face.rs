@@ -1,12 +1,18 @@
+mod cache;
+mod metadata;
 use base64::{engine::general_purpose::STANDARD, Engine};
+use cache::fetch;
+pub(crate) use metadata::normalize;
+#[allow(unused_imports)] // Preserve the existing facade while metadata uses it internally.
+pub use metadata::quant_from_name;
+#[cfg(test)]
+use metadata::{censorship, family, languages};
+use metadata::{families, language_codes, matches_family};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use std::{
-    collections::BTreeMap,
-    sync::OnceLock,
-    time::{Duration, SystemTime, UNIX_EPOCH},
-};
+use std::time::Duration;
+use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::Manager;
 
 const ORIGIN: &str = "https://huggingface.co";
@@ -127,390 +133,6 @@ pub fn valid_hf_tag(tag: &str) -> bool {
         && quant
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
-}
-#[derive(Deserialize)]
-struct Family {
-    name: String,
-    search: Option<String>,
-    aliases: Vec<String>,
-}
-fn families() -> &'static Vec<Family> {
-    static DATA: OnceLock<Vec<Family>> = OnceLock::new();
-    DATA.get_or_init(|| {
-        serde_json::from_str(include_str!("../../src/lib/modelFamilies.json"))
-            .expect("Bundled family catalog")
-    })
-}
-fn alias_matches(haystack: &str, alias: &str) -> bool {
-    haystack.match_indices(alias).any(|(index, _)| {
-        let before = index == 0 || !haystack.as_bytes()[index - 1].is_ascii_alphabetic();
-        let end = index + alias.len();
-        let after = end == haystack.len() || !haystack.as_bytes()[end].is_ascii_alphabetic();
-        before && after
-    })
-}
-fn named_family(value: &str) -> Option<String> {
-    let value = value.to_lowercase();
-    families()
-        .iter()
-        .find(|family| {
-            family
-                .aliases
-                .iter()
-                .any(|alias| alias_matches(&value, alias))
-        })
-        .map(|family| family.name.clone())
-}
-fn family(data: &Value, id: &str) -> String {
-    let name = id.split('/').next_back().unwrap_or(id);
-    // DeepSeek distillations retain their published family as well as their backbone membership.
-    if alias_matches(&name.to_lowercase(), "deepseek") {
-        return "DeepSeek".into();
-    }
-    let architecture = data["gguf"]["architecture"].as_str().unwrap_or("");
-    if let Some(value) = named_family(architecture) {
-        return value;
-    }
-    for tag in data["tags"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .filter(|tag| tag.starts_with("base_model:"))
-    {
-        if let Some(value) = named_family(tag) {
-            return value;
-        }
-    }
-    named_family(name).unwrap_or_else(|| {
-        if architecture.is_empty() {
-            "Другие".into()
-        } else {
-            architecture.into()
-        }
-    })
-}
-fn matches_family(data: &Value, model: &Model, selected: &[String]) -> bool {
-    selected.is_empty()
-        || selected.contains(&model.family)
-        || named_family(data["gguf"]["architecture"].as_str().unwrap_or(""))
-            .is_some_and(|family| selected.contains(&family))
-        || selected.iter().any(|name| name == "Другие")
-            && !families().iter().any(|family| family.name == model.family)
-}
-fn censorship(data: &Value, id: &str) -> String {
-    let tags = data["tags"]
-        .as_array()
-        .map(|tags| {
-            tags.iter()
-                .filter_map(Value::as_str)
-                .filter(|tag| !tag.starts_with("base_model:"))
-                .collect::<Vec<_>>()
-                .join(" ")
-        })
-        .unwrap_or_default();
-    let text = format!("{id} {tags}").to_lowercase();
-    if [
-        "uncensored",
-        "abliterated",
-        "unfiltered",
-        "no-guardrails",
-        "no_guardrails",
-    ]
-    .iter()
-    .any(|word| alias_matches(&text, word))
-    {
-        return "uncensored".into();
-    }
-    if ["censored", "moderated", "safety-aligned", "safety-trained"]
-        .iter()
-        .any(|word| alias_matches(&text, word))
-    {
-        return "censored".into();
-    }
-    "unknown".into()
-}
-fn language_codes() -> &'static Vec<String> {
-    static DATA: OnceLock<Vec<String>> = OnceLock::new();
-    DATA.get_or_init(|| {
-        serde_json::from_str::<Vec<Value>>(include_str!("../../src/lib/modelLanguages.json"))
-            .expect("Bundled languages")
-            .iter()
-            .filter_map(|language| language["code"].as_str().map(str::to_owned))
-            .collect()
-    })
-}
-fn languages(data: &Value) -> Vec<String> {
-    let mut found = Vec::new();
-    for tag in data["tags"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-    {
-        let code = tag.strip_prefix("language:").unwrap_or(tag);
-        if language_codes().iter().any(|language| language == code)
-            && !found.iter().any(|language| language == code)
-        {
-            found.push(code.to_string());
-        }
-    }
-    found
-}
-pub fn quant_from_name(name: &str) -> Option<String> {
-    let upper = name.to_ascii_uppercase();
-    if !upper.ends_with(".GGUF") || upper.contains("MMPROJ") || upper.contains("PROJECTOR") {
-        return None;
-    }
-    let stem = upper.trim_end_matches(".GGUF");
-    for (index, _) in stem.char_indices().rev() {
-        if index > 0 && stem.as_bytes()[index - 1].is_ascii_alphanumeric() {
-            continue;
-        }
-        let token = stem[index..]
-            .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
-            .next()
-            .unwrap_or("");
-        let numeric = token
-            .strip_prefix("IQ")
-            .or_else(|| token.strip_prefix("TQ"))
-            .or_else(|| token.strip_prefix('Q'))
-            .is_some_and(|rest| rest.as_bytes().first().is_some_and(u8::is_ascii_digit));
-        if matches!(token, "F16" | "F32" | "BF16" | "FP16" | "FP32") || numeric && token.len() <= 24
-        {
-            return Some(
-                if index >= 3 && stem.as_bytes().get(index - 3..index) == Some(b"UD-") {
-                    format!("UD-{token}")
-                } else {
-                    token.to_string()
-                },
-            );
-        }
-    }
-    None
-}
-fn shard(name: &str) -> Option<(usize, usize)> {
-    let stem = name
-        .strip_suffix(".gguf")
-        .or_else(|| name.strip_suffix(".GGUF"))?;
-    let (before, total) = stem.rsplit_once("-of-")?;
-    let (_, index) = before.rsplit_once('-')?;
-    Some((index.parse().ok()?, total.parse().ok()?))
-}
-pub(crate) fn normalize(data: &Value) -> Option<Model> {
-    let id = data["id"].as_str()?;
-    if !valid_repo(id) {
-        return None;
-    }
-    let mut grouped: BTreeMap<String, Vec<(&str, Option<u64>)>> = BTreeMap::new();
-    for file in data["siblings"].as_array().into_iter().flatten() {
-        let Some(name) = file["rfilename"].as_str() else {
-            continue;
-        };
-        if let Some(quant) = quant_from_name(name) {
-            grouped.entry(quant).or_default().push((
-                name,
-                file["size"]
-                    .as_u64()
-                    .or_else(|| file["lfs"]["size"].as_u64()),
-            ));
-        }
-    }
-    let variants = grouped
-        .into_iter()
-        .map(|(quant, files)| {
-            // Ambiguous repositories (several independent models per quant) are browsable but not downloadable.
-            let mut indices = std::collections::BTreeSet::new();
-            let shards: Vec<_> = files.iter().filter_map(|(name, _)| shard(name)).collect();
-            let complete = if files.len() == 1 {
-                shards.is_empty() || shards[0] == (1, 1)
-            } else {
-                shards.len() == files.len()
-                    && shards.iter().all(|(index, total)| {
-                        *total == files.len()
-                            && *index > 0
-                            && *index <= *total
-                            && indices.insert(*index)
-                    })
-                    && files
-                        .iter()
-                        .map(|(name, _)| {
-                            name.rsplit_once("-of-").and_then(|(prefix, _)| {
-                                prefix.rsplit_once('-').map(|(base, _)| base)
-                            })
-                        })
-                        .collect::<std::collections::BTreeSet<_>>()
-                        .len()
-                        == 1
-            };
-            Variant {
-                quant,
-                bytes: files.iter().map(|(_, bytes)| *bytes).sum(),
-                files: files.iter().map(|(name, _)| name.to_string()).collect(),
-                complete,
-            }
-        })
-        .collect::<Vec<_>>();
-
-    let total = data["gguf"]["total"]
-        .as_f64()
-        .or_else(|| data["safetensors"]["total"].as_f64())
-        .unwrap_or(0.0);
-    let format = if !variants.is_empty() {
-        "GGUF"
-    } else if data["siblings"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .any(|file| {
-            file["rfilename"]
-                .as_str()
-                .is_some_and(|name| name.ends_with(".safetensors"))
-        })
-    {
-        "Safetensors"
-    } else {
-        ""
-    };
-    let speech_files = if id.to_lowercase().contains("whisper") {
-        data["siblings"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|file| file["rfilename"].as_str())
-            .filter(|file| crate::speech::compatible_file(file))
-            .map(str::to_owned)
-            .collect()
-    } else {
-        vec![]
-    };
-    Some(Model {
-        speech_files,
-        languages: languages(data),
-        censorship: censorship(data, id),
-        format: format.into(),
-        id: id.into(),
-        name: id
-            .split('/')
-            .next_back()
-            .unwrap_or(id)
-            .trim_end_matches("-GGUF")
-            .trim_end_matches("-gguf")
-            .into(),
-        family: family(data, id),
-        billions: total / 1e9,
-        variants,
-        task: data["pipeline_tag"].as_str().unwrap_or("").into(),
-        downloads: data["downloads"].as_u64().unwrap_or(0),
-        gated: data["gated"].as_bool() == Some(true) || data["gated"].is_string(),
-    })
-}
-fn next_link(header: &str) -> Option<String> {
-    header
-        .split(',')
-        .find(|link| link.contains("rel=\"next\""))
-        .and_then(|part| {
-            part.split_once('<')?
-                .1
-                .split_once('>')
-                .map(|(url, _)| url.to_string())
-        })
-        .filter(|url| allowed_url(url))
-}
-async fn fetch(root: &std::path::Path, url: &str) -> Result<(Cached, bool), String> {
-    if !allowed_url(url) {
-        return Err("hf_invalid_cursor".into());
-    }
-    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
-    let client = CLIENT.get_or_init(|| {
-        reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(8))
-            .timeout(Duration::from_secs(25))
-            .redirect(reqwest::redirect::Policy::none())
-            .user_agent("CosmoCode/0.1 HuggingFaceCatalog")
-            .build()
-            .expect("HTTP client")
-    });
-    let folder = root.join("hf-catalog-v1");
-    let file = folder.join(format!("{:x}.json", Sha256::digest(url.as_bytes())));
-    let cached = std::fs::metadata(&file)
-        .ok()
-        .filter(|m| m.len() < 8_000_000)
-        .and_then(|_| std::fs::read(&file).ok())
-        .and_then(|bytes| serde_json::from_slice::<Cached>(&bytes).ok());
-    if let Some(ref saved) = cached {
-        if now().saturating_sub(saved.at) < 600 {
-            return Ok((saved.clone(), false));
-        }
-    }
-    let request = async {
-        let mut response = client.get(url).send().await.map_err(|_| "hf_network")?;
-        if response.status().as_u16() == 429 {
-            return Err("hf_rate_limit");
-        }
-        if !response.status().is_success() {
-            return Err(
-                if response.status().as_u16() == 401 || response.status().as_u16() == 403 {
-                    "hf_access"
-                } else {
-                    "hf_response"
-                },
-            );
-        }
-        let next = response
-            .headers()
-            .get("link")
-            .and_then(|v| v.to_str().ok())
-            .and_then(next_link);
-        let mut bytes = Vec::new();
-        while let Some(chunk) = response.chunk().await.map_err(|_| "hf_network")? {
-            if bytes.len() + chunk.len() > 8_000_000 {
-                return Err("hf_response");
-            };
-            bytes.extend_from_slice(&chunk);
-        }
-        let mut data: Value = serde_json::from_slice(&bytes).map_err(|_| "hf_response")?;
-        // Templates are repository data, not executable instructions for the app. Do not cache them.
-        if let Some(rows) = data.as_array_mut() {
-            for row in rows {
-                if let Some(gguf) = row["gguf"].as_object_mut() {
-                    gguf.retain(|key, _| key == "total" || key == "architecture");
-                }
-            }
-        } else if let Some(gguf) = data["gguf"].as_object_mut() {
-            gguf.retain(|key, _| key == "total" || key == "architecture");
-        }
-        Ok(Cached {
-            at: now(),
-            data,
-            next,
-        })
-    }
-    .await;
-    match request {
-        Ok(saved) => {
-            let _ = std::fs::create_dir_all(&folder);
-            // Bound generated cache files; no profile data is stored in this directory.
-            if let Ok(entries) = std::fs::read_dir(&folder) {
-                let mut entries: Vec<_> = entries
-                    .flatten()
-                    .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "json"))
-                    .collect();
-                entries.sort_by_key(|entry| entry.metadata().and_then(|m| m.modified()).ok());
-                let excess = entries.len().saturating_sub(63);
-                for entry in entries.into_iter().take(excess) {
-                    let _ = std::fs::remove_file(entry.path());
-                }
-            }
-            if let Ok(bytes) = serde_json::to_vec(&saved) {
-                let _ = std::fs::write(file, bytes);
-            }
-            Ok((saved, false))
-        }
-        Err(error) => cached
-            .map(|saved| (saved, true))
-            .ok_or_else(|| error.to_string()),
-    }
 }
 async fn details(root: &std::path::Path, id: &str) -> Result<(Model, bool), String> {
     if !valid_repo(id) {
@@ -1303,13 +925,20 @@ mod tests {
             .await
             .expect("Live Hugging Face page");
         assert!(!page.items.is_empty());
-        assert!(page.items.iter().all(|model| model.family == "Qwen"
-            && model.billions > 0.0
-            && model.billions <= 8.0
-            && model
-                .variants
-                .iter()
-                .any(|variant| variant.quant == "Q4_K_M")));
+        // Family filters include a published distillation's backbone; its displayed
+        // family remains DeepSeek (see distillations_and_content_labels_are_not_lost).
+        assert!(
+            page.items.iter().all(|model| (model.family == "Qwen"
+                || (model.family == "DeepSeek" && model.name.to_lowercase().contains("qwen")))
+                && model.billions > 0.0
+                && model.billions <= 8.0
+                && model
+                    .variants
+                    .iter()
+                    .any(|variant| variant.quant == "Q4_K_M")),
+            "Unexpected live model metadata: {}",
+            serde_json::to_string(&page).unwrap()
+        );
         let (files, _) = details(&root, "unsloth/Qwen3.5-4B-GGUF")
             .await
             .expect("Real GGUF file sizes");

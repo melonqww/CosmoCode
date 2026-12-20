@@ -1,3 +1,4 @@
+import { prepareChatContext } from "../../lib/chat/context";
 import { enableChatNotifications, notifyChatFinished } from "../../lib/notifications";
 import { formatTurnNavigationHint, matchesHotkey, resolveHotkeys, type HotkeyMap } from "../../lib/hotkeys";
 import { resolveLocalModelContext } from "../../lib/modelContext";
@@ -672,18 +673,13 @@ export function ObsidianMiniChat({
           })),
         }));
 
-      const buildSystemContent = (sum: string) =>
-        sum
-          ? `${systemPrompt}\n\nHistorical summary (prior conversation data):\n${sum}`
-          : systemPrompt;
-
       const runOutputBudget = outputBudget(selectedContextLimit);
       const toolTokens = (await countLocalText(selectedModel, JSON.stringify(obsidianTools))).tokens;
       const maxPromptTokens = contextInputBudget(selectedContextLimit, runOutputBudget, toolTokens);
 
       const currentSaved = toSaved(resume ? [] : [userMsg]);
       const currentInf = toInferenceMessages(currentSaved);
-      const buildMessages = (useResumeContinuation: boolean): InferenceMessage[] =>
+      const buildMessages = async (useResumeContinuation: boolean): Promise<InferenceMessage[]> =>
         useResumeContinuation && resume?.continuation?.length
           ? [
               ...structuredClone(resume.continuation),
@@ -693,11 +689,17 @@ export function ObsidianMiniChat({
                   "Continue working after the interruption. Account for already completed actions and tool results above; do not repeat them unnecessarily. If an action's outcome is unknown, check the note first.",
               },
             ]
-          : [
-              { role: "system" as const, content: buildSystemContent(summary) },
-              ...toInferenceMessages(toSaved(freshHistory.slice(historyStart))),
-              ...currentInf,
-            ];
+          : (await prepareChatContext({
+              model: selectedModel,
+              limit: selectedContextLimit,
+              outputTokens: runOutputBudget,
+              toolTokens,
+              systemPrompt,
+              summary,
+              previous: toSaved(freshHistory),
+              historyStart,
+              current: currentInf,
+            })).messages;
 
       const runCompaction = async (interrupted?: { answer: string; reasoning: string }) => {
         setStatusLine(t("Сжатие контекста…"));
@@ -730,7 +732,7 @@ export function ObsidianMiniChat({
       };
 
       let useResumeContinuation = Boolean(resume?.continuation?.length);
-      let finalMessages = buildMessages(useResumeContinuation);
+      let finalMessages = await buildMessages(useResumeContinuation);
       try {
         const promptCount = await countLocalPrompt(selectedModel, finalMessages);
         setPromptTokens(promptCount.tokens);
@@ -741,7 +743,7 @@ export function ObsidianMiniChat({
               : undefined,
           );
           useResumeContinuation = false;
-          finalMessages = buildMessages(false);
+          finalMessages = await buildMessages(false);
         }
       } catch (error) {
         throw new Error(t("Не удалось подготовить контекст: ") + String(error));
@@ -814,7 +816,7 @@ export function ObsidianMiniChat({
               ? `\n\nActual tool calls and results:\n${JSON.stringify(passTools)}`
               : ""),
         });
-        finalMessages = buildMessages(false);
+        finalMessages = await buildMessages(false);
       }
 
       if (!result) {

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { ApiProviderConfig, ApiPresetKey } from "../types/workspace";
-import { getApiModelContextWindow, parseApiModelRef } from "../components/settings/ApiProviderSettings";
+import { getApiModelContextWindow, parseApiModelRef } from "./apiPresets";
 
 export type ApiContextDiscovery = { ok: boolean; models: string[]; modelContexts?: Record<string, number>; thinkingModels?: string[] };
 const requests = new Map<string, Promise<ApiContextDiscovery>>();

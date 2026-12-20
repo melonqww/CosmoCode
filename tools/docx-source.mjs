@@ -1,3 +1,4 @@
+import {ocrInvocation,runtimePlatform} from './platform.mjs';
 import { readFile, stat, mkdtemp, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -57,12 +58,13 @@ export async function indexDocx(file, { images = true } = {}) {
                     picture.dataUrl = 'data:image/jpeg;base64,' + jpeg.toString('base64');
                     picture.available = true;
                 }
-                if (process.platform === 'win32') {
+                if (runtimePlatform().nativeOcr) {
                     const temp = await mkdtemp(path.join(os.tmpdir(), 'CosmoCode-docx-ocr-'));
                     try {
                         const png = path.join(temp, 'image.png');
                         await writeFile(png, canvas.toBuffer('image/png'));
-                        const { stdout } = await exec('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(here, 'windows-ocr.ps1'), '-ImagePath', png], { windowsHide: true, timeout: 30000, maxBuffer: 1024 * 1024 });
+                        const invocation = ocrInvocation(png, here);
+                        const { stdout } = await exec(invocation.file, invocation.args, { windowsHide: true, timeout: 30000, maxBuffer: 1024 * 1024 });
                         const parsed = JSON.parse(stdout), candidates = Array.isArray(parsed) ? parsed : [parsed];
                         picture.ocr = candidates.sort((a, b) => (b.text.match(/[А-Яа-яЁё]/g)?.length ?? 0) - (a.text.match(/[А-Яа-яЁё]/g)?.length ?? 0))[0]?.text?.slice(0, 16000) ?? '';
                     }

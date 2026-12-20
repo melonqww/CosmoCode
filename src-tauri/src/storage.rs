@@ -311,10 +311,16 @@ pub fn initialize_at(
 // Old Tauri paths are migration sources only. The durable CosmoCode/UserData
 // root and its database keys remain unchanged when the bundle ID changes.
 fn legacy_app_path(current: PathBuf, legacy: PathBuf) -> Result<PathBuf, String> {
-    if legacy.try_exists().map_err(err)? { Ok(legacy) } else { Ok(current) }
+    if legacy.try_exists().map_err(err)? {
+        Ok(legacy)
+    } else {
+        Ok(current)
+    }
 }
 fn prepare_verification_profile(parent: &Path) -> Result<(), String> {
-    if !parent.is_absolute() { return Err("Verification profile must be an absolute path".into()); }
+    if !parent.is_absolute() {
+        return Err("Verification profile must be an absolute path".into());
+    }
     fs::create_dir_all(parent).map_err(err)?;
     let marker = parent.join(".cosmocode-verification-profile");
     match fs::read(&marker) {
@@ -332,16 +338,42 @@ fn prepare_verification_profile(parent: &Path) -> Result<(), String> {
 pub fn setup(app: &mut tauri::App) -> Result<(), String> {
     let prepared = (|| {
         if crate::verification_mode() {
-            let parent = PathBuf::from(std::env::var_os("COSMOCODE_VERIFICATION_PROFILE").ok_or("Set COSMOCODE_VERIFICATION_PROFILE for --verify-runtime")?);
+            let parent = PathBuf::from(
+                std::env::var_os("COSMOCODE_VERIFICATION_PROFILE")
+                    .ok_or("Set COSMOCODE_VERIFICATION_PROFILE for --verify-runtime")?,
+            );
             prepare_verification_profile(&parent)?;
-            return initialize_at(&parent, &parent.join("unused-legacy"), &parent.join("unused-local"), &parent.join("unused-config"));
+            return initialize_at(
+                &parent,
+                &parent.join("unused-legacy"),
+                &parent.join("unused-local"),
+                &parent.join("unused-config"),
+            );
         }
         let parent = app.path().local_data_dir().map_err(err)?.join("CosmoCode");
         initialize_at(
             &parent,
-            &legacy_app_path(app.path().app_data_dir().map_err(err)?, app.path().data_dir().map_err(err)?.join("com.photon.desktop"))?,
-            &legacy_app_path(app.path().app_local_data_dir().map_err(err)?, app.path().local_data_dir().map_err(err)?.join("com.photon.desktop"))?,
-            &legacy_app_path(app.path().app_config_dir().map_err(err)?, app.path().config_dir().map_err(err)?.join("com.photon.desktop"))?,
+            &legacy_app_path(
+                app.path().app_data_dir().map_err(err)?,
+                app.path()
+                    .data_dir()
+                    .map_err(err)?
+                    .join("com.photon.desktop"),
+            )?,
+            &legacy_app_path(
+                app.path().app_local_data_dir().map_err(err)?,
+                app.path()
+                    .local_data_dir()
+                    .map_err(err)?
+                    .join("com.photon.desktop"),
+            )?,
+            &legacy_app_path(
+                app.path().app_config_dir().map_err(err)?,
+                app.path()
+                    .config_dir()
+                    .map_err(err)?
+                    .join("com.photon.desktop"),
+            )?,
         )
     })();
     match prepared {
@@ -380,82 +412,11 @@ pub(crate) fn workspace_db(root: &Path) -> Result<Connection, String> {
     db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA secure_delete=ON; CREATE TABLE IF NOT EXISTS preferences(key TEXT PRIMARY KEY,value TEXT NOT NULL); CREATE TABLE IF NOT EXISTS legacy_imports(origin TEXT NOT NULL,key TEXT NOT NULL,value TEXT NOT NULL,PRIMARY KEY(origin,key));").map_err(err)?;
     Ok(db)
 }
-const SETTINGS_KEY: &str = "photon-workspace-settings-v1";
-const PROTECTED_KEY_PREFIX: &str = "cosmocode-dpapi-v1:";
+mod credentials;
+#[cfg(test)]
+use credentials::PROTECTED_KEY_PREFIX;
+use credentials::{clear_api_keys, decode_preference, encode_preference, SETTINGS_KEY};
 
-// Only the credential fields are transformed. The UI and all other settings retain their schema.
-fn transform_api_keys(value: &mut Value, encrypt: bool) -> Result<(), String> {
-    fn transform(entry: &mut Value, encrypt: bool) -> Result<(), String> {
-        use base64::Engine;
-        let Some(key) = entry.get_mut("apiKey") else {
-            return Ok(());
-        };
-        let Some(text) = key.as_str() else {
-            return Ok(());
-        };
-        if text.is_empty() {
-            return Ok(());
-        }
-        let result = if encrypt {
-            if text.starts_with(PROTECTED_KEY_PREFIX) {
-                return Err("Некорректное значение API-ключа".into());
-            }
-            format!(
-                "{}{}",
-                PROTECTED_KEY_PREFIX,
-                base64::engine::general_purpose::STANDARD
-                    .encode(crate::search_settings::protect(text.as_bytes(), false)?)
-            )
-        } else if let Some(encoded) = text.strip_prefix(PROTECTED_KEY_PREFIX) {
-            let bytes = base64::engine::general_purpose::STANDARD
-                .decode(encoded)
-                .map_err(|_| "Повреждено защищённое хранилище API-ключа")?;
-            String::from_utf8(crate::search_settings::protect(&bytes, true)?)
-                .map_err(|_| "Повреждено защищённое хранилище API-ключа")?
-        } else {
-            return Ok(());
-        };
-        *key = Value::String(result);
-        Ok(())
-    }
-    let Some(provider) = value.get_mut("apiProvider") else {
-        return Ok(());
-    };
-    transform(provider, encrypt)?;
-    if let Some(providers) = provider.get_mut("providers").and_then(Value::as_object_mut) {
-        for entry in providers.values_mut() {
-            transform(entry, encrypt)?;
-        }
-    }
-    Ok(())
-}
-fn encode_preference(key: &str, value: &Value) -> Result<Value, String> {
-    let mut encoded = value.clone();
-    if key == SETTINGS_KEY {
-        transform_api_keys(&mut encoded, true)?;
-    }
-    Ok(encoded)
-}
-fn decode_preference(key: &str, value: &mut Value) -> Result<(), String> {
-    if key == SETTINGS_KEY {
-        transform_api_keys(value, false)?;
-    }
-    Ok(())
-}
-fn clear_api_keys(value: &mut Value) {
-    if let Some(provider) = value.get_mut("apiProvider") {
-        if let Some(key) = provider.get_mut("apiKey") {
-            *key = json!("");
-        }
-        if let Some(providers) = provider.get_mut("providers").and_then(Value::as_object_mut) {
-            for entry in providers.values_mut() {
-                if let Some(key) = entry.get_mut("apiKey") {
-                    *key = json!("");
-                }
-            }
-        }
-    }
-}
 fn valid_key(key: &str) -> bool {
     matches!(
         key,
@@ -495,12 +456,18 @@ fn validate(key: &str, value: &Value) -> Result<(), String> {
                 }
         }),
         "cosmocode-language-v1" => matches!(value.as_str(), Some("ru" | "en")),
-        "cosmocode.project-emojis.v1" => value.as_array().is_some_and(|items| items.len() <= 16 && items.iter().all(|item|item.as_str().is_some_and(|emoji|!emoji.is_empty() && emoji.len() <= 128))),
+        "cosmocode.project-emojis.v1" => value.as_array().is_some_and(|items| {
+            items.len() <= 16
+                && items.iter().all(|item| {
+                    item.as_str()
+                        .is_some_and(|emoji| !emoji.is_empty() && emoji.len() <= 128)
+                })
+        }),
         "cosmocode.automations.v1" => value.as_array().is_some_and(|items| {
             items.len() <= 100
-                && items
-                    .iter()
-                    .all(|v| v["id"].is_string() && v["name"].is_string() && v["prompt"].is_string())
+                && items.iter().all(|v| {
+                    v["id"].is_string() && v["name"].is_string() && v["prompt"].is_string()
+                })
         }),
         "cosmocode.catalog-auto-updates.v1" | "cosmocode-demo-rail-seeded-v1" => value.is_boolean(),
         "cosmocode.model-runtime.v1" => crate::model_runtime::validate_profiles(value),
@@ -559,7 +526,11 @@ fn validate(key: &str, value: &Value) -> Result<(), String> {
         }),
         "cosmocode.transfer-history.v1" => value.as_array().is_some_and(|items| {
             items.len() <= 10000
-                && items.iter().filter(|item| !matches!(item["status"].as_str(), Some("running" | "paused"))).count() <= 200
+                && items
+                    .iter()
+                    .filter(|item| !matches!(item["status"].as_str(), Some("running" | "paused")))
+                    .count()
+                    <= 200
                 && items.iter().all(|item| {
                     item["id"]
                         .as_str()
@@ -572,7 +543,14 @@ fn validate(key: &str, value: &Value) -> Result<(), String> {
                         )
                         && matches!(
                             item["status"].as_str(),
-                            Some("running" | "paused" | "completed" | "failed" | "cancelled" | "interrupted")
+                            Some(
+                                "running"
+                                    | "paused"
+                                    | "completed"
+                                    | "failed"
+                                    | "cancelled"
+                                    | "interrupted"
+                            )
                         )
                 })
         }),
@@ -900,7 +878,7 @@ mod tests {
         assert!(validate(key, &serde_json::json!([])).is_ok());
         assert!(validate(key, &serde_json::json!([0])).is_err());
         assert!(validate(key, &serde_json::json!([""])).is_err());
-        assert!(validate(key, &serde_json::json!(vec!["🚀";17])).is_err());
+        assert!(validate(key, &serde_json::json!(vec!["🚀"; 17])).is_err());
         assert!(validate(key, &serde_json::json!(["x".repeat(129)])).is_err());
     }
     #[test]
@@ -908,10 +886,16 @@ mod tests {
         let base = fixture();
         let legacy = base.join("legacy-app-id");
         let current = base.join("new-app-id");
-        assert_eq!(legacy_app_path(current.clone(), legacy.clone()).unwrap(), current);
+        assert_eq!(
+            legacy_app_path(current.clone(), legacy.clone()).unwrap(),
+            current
+        );
         fs::create_dir_all(&legacy).unwrap();
         fs::write(legacy.join("keep.txt"), b"existing data").unwrap();
-        assert_eq!(legacy_app_path(current.clone(), legacy.clone()).unwrap(), legacy);
+        assert_eq!(
+            legacy_app_path(current.clone(), legacy.clone()).unwrap(),
+            legacy
+        );
         assert!(prepare_verification_profile(&legacy).is_err());
         assert_eq!(fs::read(legacy.join("keep.txt")).unwrap(), b"existing data");
         let diagnostic = base.join("diagnostic");
@@ -961,10 +945,12 @@ mod tests {
         let key = "cosmocode.transfer-history.v1";
         let receipt = json!({"id":"model:test","resourceId":"qwen3.5:4b","kind":"model","name":"Qwen3.5 4B","operation":"download","status":"completed","startedAt":1700000000000_u64,"completedAt":1700000001000_u64,"downloadedBytes":10,"totalBytes":10});
         assert!(validate(key, &json!([receipt.clone()])).is_ok());
-        let mut paused=receipt.clone();paused["status"]=json!("paused");
-        assert!(validate(key,&json!([paused.clone()])).is_ok());
-        let mut history=vec![receipt.clone();200];history.push(paused);
-        assert!(validate(key,&json!(history)).is_ok());
+        let mut paused = receipt.clone();
+        paused["status"] = json!("paused");
+        assert!(validate(key, &json!([paused.clone()])).is_ok());
+        let mut history = vec![receipt.clone(); 200];
+        history.push(paused);
+        assert!(validate(key, &json!(history)).is_ok());
         assert!(validate(key, &json!([])).is_ok());
         assert!(validate(key, &json!([{"id":"bad","kind":"unknown"}])).is_err());
         assert!(validate(key, &json!(vec![receipt; 201])).is_err());

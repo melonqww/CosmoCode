@@ -6,7 +6,7 @@ import { flushSync } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { locale, t } from "../i18n";
 import type { HardwareChoice } from "../components/models/HardwareAdvice";
-import { formatResponseStylePrompt } from "../components/models/ModelTuning";
+import { formatResponseStylePrompt } from "./modelPreferences";
 import type { PlanArtifact } from "../components/chat/PlanCard";
 import {
   activeTaskPrompt,
@@ -26,7 +26,8 @@ import {
 } from "./chatLifecycle";
 import { computerDateInstruction } from "./computerDate";
 import { measureContextBreakdown, type ContextBreakdown } from "./contextBreakdown";
-import { contextInputBudget, fitConversationContext } from "./contextBudget";
+import { contextInputBudget } from "./contextBudget";
+import { prepareChatContext } from "./chat/context";
 import { resolveCompactionTarget } from "./compactionSettings";
 import { compactMemory } from "./contextMemory";
 import { prepareSourceMessages, recallContextSources } from "./contextSources";
@@ -924,7 +925,7 @@ export async function runChatSend(
       );
       preparedPrevious = prepared.previous;
       currentMessage = prepared.current;
-      return fitConversationContext({
+      return prepareChatContext({
         model,
         limit,
         outputTokens: outputBudget(limit),

@@ -1,14 +1,12 @@
 // A separate host is assigned to a native Windows Job before it may launch the
 // shell. Closing that Job stops the entire tree, even after a shell has exited.
 import { spawn } from 'node:child_process';
-import path from 'node:path';
+import { shellInvocation } from './platform.mjs';
 let child;
 process.on('message', message => {
     if (message.action === 'run' && !child) {
-        const script = "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); $ErrorActionPreference = 'Stop'; $LASTEXITCODE = 0;\ntry {\n. {\n" + message.command + "\n}\n$cosmoSucceeded = $?; $cosmoExitCode = $LASTEXITCODE; if ($cosmoExitCode -ne 0) { exit $cosmoExitCode }; if (-not $cosmoSucceeded) { exit 1 }; exit 0;\n} catch { [Console]::Error.WriteLine($_.ToString()); exit 1; }";
-        const shell = process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe') : '/bin/sh';
-        const args = process.platform === 'win32' ? ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')] : ['-c', message.command];
-        child = spawn(shell, args, { cwd: message.cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+        const shell = shellInvocation(message.command);
+        child = spawn(shell.file, shell.args, { cwd: message.cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
         child.stdin.on('error', () => { });
         child.stdout.pipe(process.stdout);
         child.stderr.pipe(process.stderr);

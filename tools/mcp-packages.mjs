@@ -1,3 +1,4 @@
+import {archiveExecutable,requireManagedPython} from './platform.mjs';
 import {mkdir,readFile,writeFile,rename,rm,stat,realpath,lstat,copyFile} from 'node:fs/promises';
 import path from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
@@ -55,7 +56,7 @@ async function runtimeFolder(root,kind,install){
 }
 async function npmRuntime(root){return runtimeFolder(root,'npm-'+runtimes.npm.version,async stage=>{
  const archive=path.join(stage,'npm.tgz');await writeFile(archive,await download(runtimes.npm.url,runtimes.npm));
- const tar=path.join(process.env.SystemRoot??'C:\\Windows','System32','tar.exe');
+ const tar=archiveExecutable();
  const {stdout}=await exec(tar,['-tzf',archive],{windowsHide:true,maxBuffer:4*1024*1024});
  for(const name of stdout.split(/\r?\n/).filter(Boolean)){if(!name.startsWith('package/')||name.split('/').includes('..'))throw Error('Invalid npm archive');inside(stage,name);}
  await exec(tar,['-xzf',archive,'-C',stage],{windowsHide:true,timeout:60000});await rm(archive);
@@ -66,11 +67,12 @@ async function uvRuntime(root){return runtimeFolder(root,'uv-'+runtimes.uv.versi
  for(const name of ['LICENSE-MIT','LICENSE-APACHE']){const url='https://raw.githubusercontent.com/astral-sh/uv/'+runtimes.uv.version+'/'+name;const response=await fetch(url,{signal:AbortSignal.timeout(30000)});if(!response.ok)throw Error('uv license unavailable');await writeFile(path.join(stage,name),await response.text());}
 });}
 async function pythonRuntime(root){
+ requireManagedPython();
  const existing=await checkedTarget(root,inside(root,'runtimes/python/cpython-'+runtimes.python.version+'-windows-x86_64-none/python.exe'));
  if(await exists(existing)){const result=await exec(existing,['--version'],{windowsHide:true,timeout:15000});if(result.stdout.trim()==='Python '+runtimes.python.version)return existing;}
  const folder=await runtimeFolder(root,'python-'+runtimes.python.version,async stage=>{
   const archive=path.join(stage,'python.tar.gz');await writeFile(archive,await download(runtimes.python.url,runtimes.python));
-  const tar=path.join(process.env.SystemRoot??'C:\\Windows','System32','tar.exe');
+  const tar=archiveExecutable();
   const list=await exec(tar,['-tzf',archive],{windowsHide:true,maxBuffer:4*1024*1024});for(const name of list.stdout.split(/\r?\n/).filter(Boolean)){if(!name.startsWith('python/')||name.split('/').includes('..'))throw Error('Unsafe Python archive');inside(stage,name);}
   const details=await exec(tar,['-tvzf',archive],{windowsHide:true,maxBuffer:8*1024*1024});if(details.stdout.split(/\r?\n/).some(line=>/^[lh]/.test(line)))throw Error('Python archive links are not supported');
   await exec(tar,['-xzf',archive,'-C',stage],{windowsHide:true,timeout:60000});await rm(archive);

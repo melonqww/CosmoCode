@@ -292,7 +292,7 @@ pub fn mcp_stop(state: State<McpState>, id: Option<String>) -> Result<(), String
 pub fn mcp_runtime(app: tauri::AppHandle) -> Result<Value, String> {
     let root = crate::tools::runtime(&app)?;
     Ok(
-        json!({"node":root.join("node.exe").to_string_lossy(),"filesystem":root.join("filesystem.mjs").to_string_lossy()}),
+        json!({"node":crate::platform::node_path(&root).to_string_lossy(),"filesystem":root.join("filesystem.mjs").to_string_lossy()}),
     )
 }
 #[tauri::command]

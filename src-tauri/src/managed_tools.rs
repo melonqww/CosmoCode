@@ -3,7 +3,6 @@
 use serde_json::{json, Value};
 use std::{
     collections::HashMap,
-    process::Stdio,
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
         Arc, Mutex,
@@ -12,7 +11,7 @@ use std::{
 };
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
-    process::{Child, ChildStdin, ChildStdout, Command},
+    process::{Child, ChildStdin, ChildStdout},
     sync::{oneshot, Notify},
 };
 
@@ -59,18 +58,12 @@ async fn frame(reader: &mut BufReader<ChildStdout>) -> Result<Vec<u8>, String> {
 impl Worker {
     async fn spawn(app: &tauri::AppHandle) -> Result<Self, String> {
         let runtime = crate::tools::runtime(app)?;
-        let mut command = Command::new(runtime.join("node.exe"));
+        let mut command = crate::platform::adapter_command(&crate::platform::node_path(&runtime));
         command
             .arg(runtime.join("development-worker.mjs"))
             .current_dir(&runtime)
             .env_remove("NODE_OPTIONS")
-            .env_remove("NODE_PATH")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .kill_on_drop(true);
-        #[cfg(windows)]
-        command.creation_flags(0x08000000);
+            .env_remove("NODE_PATH");
         let mut child = command
             .spawn()
             .map_err(|e| format!("Не удалось запустить инструменты разработки: {e}"))?;

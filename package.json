@@ -78,7 +78,13 @@
     "test:xlsx": "node tools/checks/check-xlsx.mjs",
     "test:xlsx-agent": "node tools/checks/check-xlsx-agent.mjs",
     "test:xlsx-advanced": "node tools/checks/check-xlsx-advanced.mjs",
-    "test:conversions": "node tools/checks/check-conversions.mjs"
+    "test:conversions": "node tools/checks/check-conversions.mjs",
+    "test:agent-modules": "node tools/checks/check-agent-modules.mjs",
+    "test:chat-modules": "node tools/checks/check-chat-modules.mjs",
+    "test:adapter-modules": "node tools/checks/check-adapter-modules.mjs",
+    "test:module-boundaries": "node tools/checks/check-module-boundaries.mjs",
+    "test:platform-modules": "node tools/checks/check-platform-modules.mjs",
+    "test:chat-hosts": "node tools/checks/check-chat-hosts.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.31.0",

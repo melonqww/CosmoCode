@@ -1,9 +1,8 @@
 use serde_json::Value;
-use std::process::Stdio;
 use tauri::AppHandle;
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
-    process::{Child, ChildStdin, ChildStdout, Command},
+    process::{Child, ChildStdin, ChildStdout},
 };
 pub(crate) struct McpWorker {
     child: Child,
@@ -16,16 +15,10 @@ pub(crate) struct McpWorker {
 impl McpWorker {
     pub(crate) fn start(app: &AppHandle) -> Result<Self, String> {
         let root = crate::tools::runtime(app)?;
-        let mut command = Command::new(root.join("node.exe"));
+        let mut command = crate::platform::adapter_command(&crate::platform::node_path(&root));
         command
             .arg(root.join("local-mcp-host.mjs"))
-            .current_dir(&root)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .kill_on_drop(true);
-        #[cfg(windows)]
-        command.creation_flags(0x08000000);
+            .current_dir(&root);
         let mut child = command
             .spawn()
             .map_err(|e| format!("Не удалось запустить MCP: {e}"))?;

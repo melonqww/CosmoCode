@@ -1,3 +1,4 @@
+import {ocrInvocation} from './platform.mjs';
 import { readFile, writeFile, mkdtemp, rm, rmdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,7 +50,8 @@ export async function indexPdf(file, options = {}) {
                     const temp = await mkdtemp(path.join(os.tmpdir(), 'CosmoCode-pdf-ocr-')), png = path.join(temp, 'page.png');
                     try {
                         await writeFile(png, canvas.toBuffer('image/png'));
-                        const { stdout } = await exec('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(here, 'windows-ocr.ps1'), '-ImagePath', png], { windowsHide: true, timeout: 30000, maxBuffer: 1024 * 1024 });
+                        const invocation = ocrInvocation(png, here);
+                        const { stdout } = await exec(invocation.file, invocation.args, { windowsHide: true, timeout: 30000, maxBuffer: 1024 * 1024 });
                         const result = JSON.parse(stdout), candidates = Array.isArray(result) ? result : [result];
                         const chosen = candidates.sort((a, b) => (b.text.match(/[А-Яа-яЁё]/g)?.length ?? 0) - (a.text.match(/[А-Яа-яЁё]/g)?.length ?? 0))[0];
                         if (chosen?.text.trim()) {
