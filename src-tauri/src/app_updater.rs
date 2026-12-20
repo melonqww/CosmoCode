@@ -4,14 +4,36 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 use tauri::Emitter;
+use tokio::sync::Notify;
 
 const REPO_API_RELEASES: &str = "https://api.github.com/repos/melonqww/CosmoCode/releases?per_page=15";
 const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 static UPDATE_CANCELED: AtomicBool = AtomicBool::new(false);
 static UPDATE_DOWNLOADING: AtomicBool = AtomicBool::new(false);
+static UPDATE_CANCEL_NOTIFY: LazyLock<Notify> = LazyLock::new(Notify::new);
+
+struct DownloadGuard;
+impl Drop for DownloadGuard {
+    fn drop(&mut self) {
+        UPDATE_DOWNLOADING.store(false, Ordering::SeqCst);
+    }
+}
+
+async fn wait_update_cancel() {
+    loop {
+        let notified = UPDATE_CANCEL_NOTIFY.notified();
+        tokio::pin!(notified);
+        notified.as_mut().enable();
+        if UPDATE_CANCELED.load(Ordering::SeqCst) {
+            return;
+        }
+        notified.await;
+    }
+}
 
 fn updates_dir(root: &Path) -> PathBuf {
     root.join("updates")
@@ -215,6 +237,7 @@ pub async fn app_update_download(
     {
         return Err("Загрузка обновления уже выполняется.".into());
     }
+    let _guard = DownloadGuard;
     UPDATE_CANCELED.store(false, Ordering::SeqCst);
 
     let result = async {
@@ -227,15 +250,23 @@ pub async fn app_update_download(
         let part_path = dir.join(format!("CosmoCode_{safe_ver}_setup.exe.part"));
 
         let client = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(15))
+            .read_timeout(Duration::from_secs(60))
             .user_agent(format!("CosmoCode/{CURRENT_VERSION}"))
             .build()
             .map_err(|e| format!("HTTP client error: {e}"))?;
 
-        let mut resp = client
-            .get(&url)
-            .send()
-            .await
-            .map_err(|e| format!("Ошибка загрузки обновления: {e}"))?;
+        let mut resp = tokio::select! {
+            biased;
+            _ = wait_update_cancel() => {
+                let _ = app.emit(
+                    "cosmocode-app-update-progress",
+                    json!({ "status": "canceled", "version": version }),
+                );
+                return Ok(json!({ "status": "canceled", "version": version }));
+            }
+            res = client.get(&url).send() => res.map_err(|e| format!("Ошибка загрузки обновления: {e}"))?,
+        };
 
         if !resp.status().is_success() {
             return Err(format!("GitHub вернул HTTP {}", resp.status().as_u16()));
@@ -259,20 +290,28 @@ pub async fn app_update_download(
             }),
         );
 
-        while let Some(chunk) = resp
-            .chunk()
-            .await
-            .map_err(|e| format!("Обрыв загрузки обновления: {e}"))?
-        {
-            if UPDATE_CANCELED.load(Ordering::SeqCst) {
-                drop(file);
-                let _ = fs::remove_file(&part_path);
-                let _ = app.emit(
-                    "cosmocode-app-update-progress",
-                    json!({ "status": "canceled", "version": version }),
-                );
-                return Ok(json!({ "status": "canceled", "version": version }));
-            }
+        loop {
+            let chunk = tokio::select! {
+                biased;
+                _ = wait_update_cancel() => {
+                    drop(file);
+                    let _ = fs::remove_file(&part_path);
+                    let _ = app.emit(
+                        "cosmocode-app-update-progress",
+                        json!({ "status": "canceled", "version": version }),
+                    );
+                    return Ok(json!({ "status": "canceled", "version": version }));
+                }
+                next = resp.chunk() => match next {
+                    Ok(Some(chunk)) => chunk,
+                    Ok(None) => break,
+                    Err(e) => {
+                        drop(file);
+                        let _ = fs::remove_file(&part_path);
+                        return Err(format!("Обрыв загрузки обновления: {e}"));
+                    }
+                },
+            };
             file.write_all(&chunk)
                 .map_err(|e| format!("Ошибка записи файла обновления: {e}"))?;
             hasher.update(&chunk);
@@ -334,7 +373,6 @@ pub async fn app_update_download(
     }
     .await;
 
-    UPDATE_DOWNLOADING.store(false, Ordering::SeqCst);
     if let Err(ref err) = result {
         let _ = app.emit(
             "cosmocode-app-update-progress",
@@ -347,7 +385,37 @@ pub async fn app_update_download(
 #[tauri::command]
 pub fn app_update_cancel() -> Result<(), String> {
     UPDATE_CANCELED.store(true, Ordering::SeqCst);
+    UPDATE_CANCEL_NOTIFY.notify_waiters();
     Ok(())
+}
+
+fn build_windows_update_script(pid: u32, installer_clean: &Path, exe_clean: &Path) -> Vec<u8> {
+    let esc = |p: &Path| p.to_string_lossy().replace('\'', "''");
+    let script = format!(
+        "$targetPid = {pid}\n\
+         $installer = '{installer}'\n\
+         $exe = '{exe}'\n\
+         for ($i = 0; $i -lt 40; $i++) {{\n\
+           if (-not (Get-Process -Id $targetPid -ErrorAction SilentlyContinue)) {{ break }}\n\
+           Start-Sleep -Milliseconds 300\n\
+         }}\n\
+         try {{\n\
+           Start-Process -FilePath $installer -ArgumentList '/S' -Wait\n\
+         }} catch {{}}\n\
+         if (Test-Path $exe) {{\n\
+           Start-Process -FilePath $exe\n\
+         }}\n\
+         Remove-Item -Path $installer -Force -ErrorAction SilentlyContinue\n\
+         Remove-Item -Path $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue\n",
+        pid = pid,
+        installer = esc(installer_clean),
+        exe = esc(exe_clean),
+    );
+    // Windows PowerShell 5.1 reads -File scripts as ANSI unless a UTF-8 BOM is present.
+    let mut bytes = Vec::with_capacity(3 + script.len());
+    bytes.extend_from_slice(&[0xEF, 0xBB, 0xBF]);
+    bytes.extend_from_slice(script.as_bytes());
+    bytes
 }
 
 #[tauri::command]
@@ -370,28 +438,8 @@ pub fn app_update_install(app: tauri::AppHandle, installer_path: String) -> Resu
     let installer_clean = crate::fs_util::strip_windows_prefix(&installer);
     let exe_clean = crate::fs_util::strip_windows_prefix(&exe_path);
     let script_path = std::env::temp_dir().join(format!("cosmocode-update-{pid}.ps1"));
-    let esc = |p: &Path| p.to_string_lossy().replace('\'', "''");
-    let script = format!(
-        "$targetPid = {pid}\n\
-         $installer = '{installer}'\n\
-         $exe = '{exe}'\n\
-         for ($i = 0; $i -lt 40; $i++) {{\n\
-           if (-not (Get-Process -Id $targetPid -ErrorAction SilentlyContinue)) {{ break }}\n\
-           Start-Sleep -Milliseconds 300\n\
-         }}\n\
-         try {{\n\
-           Start-Process -FilePath $installer -ArgumentList '/S' -Wait\n\
-         }} catch {{}}\n\
-         if (Test-Path $exe) {{\n\
-           Start-Process -FilePath $exe\n\
-         }}\n\
-         Remove-Item -Path $installer -Force -ErrorAction SilentlyContinue\n\
-         Remove-Item -Path $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue\n",
-        pid = pid,
-        installer = esc(&installer_clean),
-        exe = esc(&exe_clean),
-    );
-    fs::write(&script_path, script.as_bytes())
+    let script_bytes = build_windows_update_script(pid, &installer_clean, &exe_clean);
+    fs::write(&script_path, &script_bytes)
         .map_err(|e| format!("Не удалось подготовить установку обновления: {e}"))?;
 
     let mut cmd = std::process::Command::new("powershell");
@@ -468,5 +516,31 @@ mod tests {
         assert_eq!(version, "0.1.3-beta");
         assert_eq!(asset["name"], "CosmoCode_0.1.3_x64-setup.exe");
         assert!(select_latest_release(&releases, "0.1.3").is_none());
+    }
+
+    #[test]
+    fn windows_update_script_has_utf8_bom_and_escapes_cyrillic_and_quotes() {
+        let bytes = build_windows_update_script(
+            4242,
+            Path::new(r"C:\Users\Иван O'Brien\AppData\Local\CosmoCode\updates\setup.exe"),
+            Path::new(r"C:\Users\Иван O'Brien\AppData\Local\CosmoCode\CosmoCode.exe"),
+        );
+        assert!(bytes.starts_with(&[0xEF, 0xBB, 0xBF]));
+        let text = std::str::from_utf8(&bytes[3..]).expect("valid utf-8 script");
+        assert!(text.contains(r"C:\Users\Иван O''Brien\AppData\Local\CosmoCode\updates\setup.exe"));
+        assert!(text.contains(r"C:\Users\Иван O''Brien\AppData\Local\CosmoCode\CosmoCode.exe"));
+    }
+
+    #[tokio::test]
+    async fn cancel_signal_interrupts_pending_download_wait() {
+        UPDATE_CANCELED.store(false, Ordering::SeqCst);
+        let waiter = tokio::spawn(wait_update_cancel());
+        tokio::task::yield_now().await;
+        app_update_cancel().unwrap();
+        tokio::time::timeout(Duration::from_secs(2), waiter)
+            .await
+            .expect("cancel must wake immediately")
+            .unwrap();
+        UPDATE_CANCELED.store(false, Ordering::SeqCst);
     }
 }

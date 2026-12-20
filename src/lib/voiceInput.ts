@@ -38,7 +38,10 @@ function errorMessage(error: unknown) {
     if (error.name === "NotFoundError") return t("Микрофон не найден. Подключите его и попробуйте ещё раз.");
     if (error.name === "NotReadableError") return t("Микрофон занят другим приложением или недоступен.");
   }
-  return t(errors[String(error)] ?? "Не удалось включить голосовой ввод. Попробуйте ещё раз.");
+  const raw = (error instanceof Error ? error.message : String(error ?? "")).trim();
+  if (raw && errors[raw]) return t(errors[raw]);
+  if (raw && !/^speech_[a-z_]+$/i.test(raw)) return raw;
+  return t("Не удалось включить голосовой ввод. Попробуйте ещё раз.");
 }
 function wav(chunks: Float32Array[], count: number, rate: number) {
   const joined = new Float32Array(count);
@@ -236,7 +239,8 @@ export function useVoiceInput(
       if (!available || !mounted.current || token !== generation.current) return;
       setError("");
       setSeconds(0);
-      if (!available.runtimeReady || !available.modelReady || available.busy) {
+      const apiSpeech = getApiSpeechTarget();
+      if (!apiSpeech && (!available.runtimeReady || !available.modelReady || available.busy)) {
         callbacks.current.onConfigure?.();
         return;
       }
@@ -339,6 +343,7 @@ export function useVoiceInput(
   return {
     phase,
     status,
+    apiReady: Boolean(getApiSpeechTarget()),
     checking,
     refreshStatus,
     error,

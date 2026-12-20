@@ -391,12 +391,32 @@ pub async fn api_stream_chat(
     .map_err(|error| http::redact_api_secret(error, &api_key))
 }
 
+fn decode_speech_audio(raw: &str) -> Result<Vec<u8>, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("speech_empty".into());
+    }
+    if trimmed.len() > 5_200_000 {
+        return Err("speech_audio".into());
+    }
+    let decoded = BASE64
+        .decode(trimmed)
+        .map_err(|_| "speech_audio".to_owned())?;
+    if decoded.is_empty() {
+        return Err("speech_empty".into());
+    }
+    if decoded.len() > 3_840_044 {
+        return Err("speech_audio".into());
+    }
+    Ok(decoded)
+}
+
 #[tauri::command]
 pub async fn api_transcribe_speech(
     base_url: String,
     api_key: String,
     model: String,
-    audio: Vec<u8>,
+    audio: String,
 ) -> Result<String, String> {
     let result = async {
     let base = normalize_base_url(&base_url);
@@ -404,9 +424,7 @@ pub async fn api_transcribe_speech(
     if base.is_empty() || model_id.is_empty() {
         return Err("Не настроен Base URL или модель распознавания речи".into());
     }
-    if audio.is_empty() {
-        return Err("speech_empty".into());
-    }
+    let audio = decode_speech_audio(&audio)?;
     if model_id
         .chars()
         .any(|c| c.is_control() || matches!(c, '?' | '#' | '\\'))
@@ -851,5 +869,16 @@ mod tests {
             r#"{"error":{"message":"tools are not supported"}}"#,
         );
         assert!(tools.contains("инструментов"));
+    }
+
+    #[test]
+    fn api_speech_audio_decodes_base64_and_enforces_size_bounds() {
+        let wav_stub = b"RIFF\x24\x00\x00\x00WAVEfmt ";
+        let encoded = BASE64.encode(wav_stub);
+        assert_eq!(decode_speech_audio(&encoded).unwrap(), wav_stub);
+        assert_eq!(decode_speech_audio("   ").unwrap_err(), "speech_empty");
+        assert_eq!(decode_speech_audio("not-valid-base64!!!").unwrap_err(), "speech_audio");
+        let oversized = "A".repeat(5_200_004);
+        assert_eq!(decode_speech_audio(&oversized).unwrap_err(), "speech_audio");
     }
 }

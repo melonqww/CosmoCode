@@ -77,7 +77,7 @@ export function VoiceInput({ voice, disabled = false }: { voice: VoiceController
       ? t("Завершить диктовку")
       : active
         ? t("Отменить голосовой ввод")
-        : voice.status?.modelReady && voice.status.runtimeReady && !voice.status.busy
+        : voice.apiReady || (voice.status?.modelReady && voice.status.runtimeReady && !voice.status.busy)
           ? t("Голосовой ввод")
           : t("Настроить голосовой ввод");
   return (
