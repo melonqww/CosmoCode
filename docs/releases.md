@@ -34,7 +34,7 @@ The active bundle ID is `io.github.melonqww.cosmocode`. The shared `%LOCALAPPDAT
 
 Setup also checks the x64 Visual C++ Runtime and its OpenMP library, required by file search and voice input. If missing or older than the supported toolset baseline, setup downloads a pinned Microsoft package, verifies SHA-256, and invokes Microsoft's installer. Internet access and Windows administrator approval may be required for that system component. Existing suitable runtimes are reused. Setup never forces a restart; Microsoft's restart-required result is passed to the setup wizard. The package is downloaded from Microsoft, not bundled or licensed as MIT. Pin details are in `tools/windows-runtime-provenance.json`; review the minimum when changing MSVC.
 
-The current application version is 0.2.1. Keep the package, Cargo, Tauri, and public documentation versions consistent when preparing a new version. Use the artifact hash and build record to identify a particular local rebuild. Before its maintenance page runs, setup restores the previous publisher's installation-location record into the current publisher key. This lets the old uninstaller receive its actual directory; an explicit new installation target remains separate.
+The current application version is 0.3.0. Keep the package, Cargo, Tauri, and public documentation versions consistent when preparing a new version. Use the artifact hash and build record to identify a particular local rebuild. Before its maintenance page runs, setup restores the previous publisher's installation-location record into the current publisher key. This lets the old uninstaller receive its actual directory; an explicit new installation target remains separate.
 
 ## Verify the built runtime
 

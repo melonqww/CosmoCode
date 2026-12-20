@@ -111,7 +111,7 @@ Connect your local Obsidian vault directly inside CosmoCode:
 
 ## Quick start (Windows x64 Beta)
 
-CosmoCode is currently in **beta (`0.2.1`)** and targets **Windows x64**.
+CosmoCode is currently in **beta (`0.3.0`)** and targets **Windows x64**.
 
 1. **Download the installer** — get the `-setup.exe` from [GitHub Releases](https://github.com/melonqww/CosmoCode/releases) and verify its SHA-256 checksum against `SHA256SUMS.txt` from the same release. *(GitHub source archives contain source code only.)*
 2. **Install** — setup includes bundled adapters and runtime resources. If WebView2 or the x64 Microsoft Visual C++ Runtime are missing or outdated, setup downloads hash-verified packages from Microsoft (requires Internet access and may require Windows administrator approval). You can choose whether CosmoCode starts at Windows sign-in.
@@ -124,14 +124,14 @@ CosmoCode is currently in **beta (`0.2.1`)** and targets **Windows x64**.
 
 ---
 
-## What's new in 0.2.1
+## What's new in 0.3.0
 
-- Compatibility history for exact local weights and runtime versions.
-- Independent subagent reasoning controls and DeepSeek API tool-continuation fixes.
-- Clearer handling of unknown capabilities, unsupported tools and non-text output.
-- Safer llama.cpp updates with staged validation and recovery on activation failure.
+- Modular architecture across the Rust backend, TypeScript runtime (`src/lib/*`), and bundled Node adapters (`tools/adapter/*`), preserving stable facades and native IPC contracts.
+- Explicit OS and platform boundaries (`platform.rs`, `desktop.rs`, `tools/platform.mjs`) preparing the codebase for future Linux and macOS builds in 0.7.0.
+- Shared chat, agent, memory, and subagent runtime modules with automated module-boundary and host-isolation regression checks.
+- General stability improvements across auto-updates, API voice transcription, subagent permissions, and streaming reliability.
 
-See [release notes](docs/release-notes/0.2.1.md) for changes, checks and limitations.
+See [release notes](docs/release-notes/0.3.0.md) for changes, checks and limitations.
 
 ## Supported platforms and models
 

@@ -1,0 +1,40 @@
+{
+  "version": "0.3.0",
+  "platform": "windows-x64",
+  "profile": "release",
+  "configuration": "src-tauri/tauri.release.conf.json",
+  "baseCommit": "73acc41",
+  "dirty": true,
+  "localBuild": true,
+  "builtAtUtc": "2026-12-20T16:48:34.0876977Z",
+  "signed": false,
+  "commands": [
+    "npm run tauri -- build --no-bundle --config src-tauri/tauri.release.conf.json -- --offline",
+    "npm run tauri -- bundle --bundles nsis --config src-tauri/tauri.release.conf.json --ci"
+  ],
+  "artifacts": [
+    {
+      "sha256": "56d41ba1144177e4038557681c1ba98bae005ccc7a6c4a8716f72bb8e924ca47",
+      "bytes": 56540558,
+      "file": "CosmoCode_0.3.0_x64-setup.exe"
+    },
+    {
+      "sha256": "4b67eee83aa766bd23157e48dd3604093dd75392f8b79122ec6ab65a69914812",
+      "bytes": 29339648,
+      "file": "CosmoCode.exe"
+    }
+  ],
+  "verification": [
+    "58 offline regression suites passed",
+    "check-subagents.mjs passed",
+    "184 locked offline Rust library tests passed; 12 opt-in tests ignored",
+    "Strict dependency license audit passed (479 npm, 339 Rust, 0 release questions)",
+    "Final packaged EXE: isolated catalog exposed 26 tools; real Qwen3.5 2B response completed with stop",
+    "Installer, migration and prerequisite fixtures passed"
+  ],
+  "limitations": [
+    "Unsigned Windows build",
+    "Not installed over the user application; clean-machine installation not verified",
+    "Live cloud providers and cross-platform Linux/macOS execution (planned for 0.7.0) not verified"
+  ]
+}

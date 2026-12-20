@@ -2,6 +2,13 @@
 
 Changes are recorded here before publication. A section under Unreleased does not mean that its installer has been published or independently tested on every supported machine.
 
+## 0.3.0 (beta)
+
+- Transitioned the Rust backend (`src-tauri/src/*`), TypeScript runtime (`src/lib/*`), and bundled Node adapters (`tools/adapter/*`) to a modular architecture with stable facades and preserved IPC contracts.
+- Isolated platform-specific boundaries (`platform.rs`, `desktop.rs`, `hardware/windows.rs`, `speech/platform.rs`, `tools/platform.mjs`) in preparation for future Linux and macOS releases in 0.7.0.
+- Expanded automated module-boundary, chat-host, agent, adapter, platform, and recovery regression suites.
+- General stability improvements across Windows auto-updates (UTF-8 BOM script handling and cancelable downloads), API voice transcription, subagent permission inheritance, and API streaming validation.
+
 ## 0.2.1 (beta)
 
 - Add per-model compatibility history scoped to exact weights and runtime. Unknown capabilities remain unknown, and background probes are bounded.
