@@ -12,7 +12,7 @@ export type ThinkingControlsInfo = {
 };
 
 /**
- * Shared hook that resolves thinking/reasoning capabilities for both local (Ollama)
+ * Shared hook that resolves thinking/reasoning capabilities for both local (llama.cpp)
  * and API models, automatically refreshing whenever local or API capability registries update.
  */
 export function useThinkingSupport(

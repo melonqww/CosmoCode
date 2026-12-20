@@ -20,6 +20,10 @@ The resource scheduler uses GGUF layer and KV metadata. The direct backend owns 
 
 For API models, context and reasoning capabilities combine provider metadata with registries such as models.dev. Local models use local engine metadata and compatibility checks. Unknown capability must remain distinct from confirmed lack of support.
 
+Per-request thinking controls can override saved preferences for a subagent without changing the model profile. Local controls are normalized against confirmed model support. At runtime, explicit negative tool capabilities from llama-server's chat template stop tool requests before generation; unknown template capabilities remain eligible for execution. DeepSeek API tool continuation retains assistant reasoning content as required by its [thinking-mode contract](https://api-docs.deepseek.com/guides/thinking_mode/); other API message schemas remain unchanged.
+
+Local model settings expose compatibility history stored in the workspace database. Observations are scoped to exact weights and runtime identity, with older records displayed separately. The history stores operation, status, context and timestamp without prompt contents. A received response or structured call confirms transport behavior, not answer accuracy or successful tool execution. Missing reasoning metadata remains unknown; unverified effort levels are not invented. Runtime installation validates staged files before replacement and restores the previous installation if activation fails.
+
 A request can include instructions, tool schemas, history, attachments, and retrieved task memory. Estimated context usage can differ from provider token counts. Compression can lose information, so original goals and constraints need separate protection.
 
 ## Agent and tool boundaries
@@ -34,7 +38,7 @@ Search attribution is retained in tool results and source displays. The native b
 
 ## Application identity and builds
 
-The current application version is 0.2.0. Persistent user/project memory is shared through `src/lib/persistentMemory.ts` and native `persistent_memory.rs`. `/goal` uses the agent loop to continue multi-step work. Scheduled automations are stored through workspace preferences and dispatched by the running React application; they are not a standalone Windows scheduling service. Native `app_updater.rs` checks and downloads the project's GitHub releases.
+The current application version is 0.2.1. Persistent user/project memory is shared through `src/lib/persistentMemory.ts` and native `persistent_memory.rs`. `/goal` uses the agent loop to continue multi-step work. Scheduled automations are stored through workspace preferences and dispatched by the running React application; they are not a standalone Windows scheduling service. Native `app_updater.rs` checks and downloads the project's GitHub releases.
 
 The active bundle ID is `io.github.melonqww.cosmocode`, with CosmoCode as the Windows publisher. The shared profile remains at `%LOCALAPPDATA%/CosmoCode/UserData`. Old bundle IDs and preference-key names remain only where needed for data compatibility. Renaming them blindly would disconnect existing settings and conversations.
 

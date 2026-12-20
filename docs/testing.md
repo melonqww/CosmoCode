@@ -17,11 +17,15 @@ Adapter preparation verifies pinned runtime assets and prepares notices. Avoid o
 
 ## Local regression checks
 
+`npm run test:model-compatibility` checks the compatibility-history UI with real React hooks, including stale responses during model changes, previous runtime records, empty history and read failures. Native tests cover SQLite persistence, weights/runtime identity changes, unknown reasoning levels, preserved settings and runtime rollback. Live inference checks remain separate from these deterministic tests.
+
 `npm run test:word-layout` checks Word page orientation, content-based column sizing, row-break control including oversized cells, common styles, page fields and layout retention when editing. Its private generated files and report are saved in `Architecture/validation/word-layout-regression/`. Rendering and real local-model trials remain separate checks.
 
 `npm run test:docx` checks native list/link generation, structural readback, large-document search and continuation, notes and headers, malformed packages, bounded English agent guidance, and embedded-image preparation. Synthetic workspaces and reports are written under `Architecture/validation/docx-regression/`. Real local-model checks are separate; this deterministic suite does not call API providers.
 
 `npm run test:image-transport` checks actual PNG/JPEG/WebP MIME types in API requests and the normalized local inference payload, older history entries, supported/unsupported/unknown image capabilities, cancellation during metadata lookup, and the PDF tool catalog. Provider transport and model-capability lookup are stubbed. Local GGUF metadata and native payload conversion have separate Rust tests. No real API model calls are made. Reports go to `Architecture/validation/image-transport/`.
+
+The same suite checks DeepSeek-specific reasoning history, ordinary provider message compatibility, per-request thinking controls, output budgets, explicit provider selection and non-text-output overrides. `test:subagents` checks exact reasoning levels, toggle-only controls and mandatory local reasoning without changing saved preferences. For a live native run, set `COSMOCODE_TEST_GGUF` and run the ignored `llama_engine::tests::live_stream` Rust test. The separate `live_template_without_tools_keeps_plain_chat` test uses `COSMOCODE_TEST_TOOLLESS_GGUF` to verify that an explicitly unsupported template still permits plain chat. Both require installed weights and a compatible local llama-server; they do not call cloud providers.
 
 Run `npm run test:pdf-read` for PDF extraction, form values, unread-page warnings, page ranges, and the extracted-text-to-model-message path. Synthetic PDF files and its local bundle are written under `Architecture/validation/pdf-read/`. Set `COSMOCODE_PDF_TEST_ADAPTER` and optionally `COSMOCODE_PDF_TEST_NODE` to check a separately prepared adapter bundle and Node runtime. This does not replace a native attachment import check in the built app. See [document support](documents.md) for format limits.
 
@@ -52,10 +56,10 @@ Ignored native tests may require models, services, or manual interaction. Report
 
 Word generation checks are available as `npm run test:word-layout`, `npm run test:word-features`, and `npm run test:docx`. The feature suite covers contents bookmarks/fields, running headers and footers, table captions, embedded PNG/JPEG media, image proportions and snapshots, limits and project-path confinement. It records an explicit skip if the environment prohibits creating a junction fixture; ordinary outside-root rejection is still checked. Visual diagnostics belong in ignored `Architecture/`. A model failing to supply valid Markdown or requested metadata must be reported separately from generator defects.
 
-For the maintainer's local debug build:
+For the maintainer's local optimized build:
 
 ```powershell
-npm run tauri -- build --debug --no-bundle --config output/autostart-build-config.json -- --offline
+npm run tauri -- build --no-bundle --config src-tauri/tauri.release.conf.json -- --offline
 ```
 
 For optimized Windows distribution:

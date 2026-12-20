@@ -10,6 +10,7 @@ export type ToolCall = {
   extra_content?: unknown;
   function: { name: string; arguments: Record<string, unknown> };
 };
+export type ThinkingPreference = { enabled: boolean; level?: string };
 import { Channel, invoke } from "@tauri-apps/api/core";
 
 export type InferenceMessage = {
@@ -117,6 +118,16 @@ export function resolveApiTarget(model: string): {
         disableStreamOptions: entry.disableStreamOptions,
       };
     }
+    if (["openrouter", "google", "openai", "deepseek", "xai", "custom"].includes(preset)) {
+      if (preset !== activeApiConfig.preset || !activeApiConfig.baseUrl?.trim()) return null;
+      return {
+        baseUrl: activeApiConfig.baseUrl.trim(),
+        apiKey: activeApiConfig.apiKey ?? "",
+        modelId,
+        override: entry?.modelOverrides?.[modelId],
+        disableStreamOptions: entry?.disableStreamOptions,
+      };
+    }
   }
   if (activeApiConfig.baseUrl?.trim()) {
     const modelId = rest || activeApiConfig.model;
@@ -148,7 +159,7 @@ export async function getModelImageSupport(model:string, target = model.startsWi
   } catch { return {state:'unknown',reason:'metadata_unavailable'}; }
 }
 
-function toOpenAiMessages(messages: InferenceMessage[]): unknown[] {
+function toOpenAiMessages(messages: InferenceMessage[], preserveReasoning = false): unknown[] {
   const out: unknown[] = [];
   let pendingCallIds: Array<{ id: string; name: string }> = [];
   let syntheticCounter = 0;
@@ -162,6 +173,7 @@ function toOpenAiMessages(messages: InferenceMessage[]): unknown[] {
       out.push({
         role: "assistant",
         content: m.content || null,
+        ...(preserveReasoning && m.thinking ? { reasoning_content: m.thinking } : {}),
         tool_calls: m.tool_calls.map((call, idx) => ({
           id: pendingCallIds[idx].id,
           type: "function",
@@ -205,7 +217,9 @@ function toOpenAiMessages(messages: InferenceMessage[]): unknown[] {
       continue;
     }
 
-    out.push({ role: m.role, content: m.content });
+    out.push({ role: m.role, content: m.content,
+      ...(preserveReasoning && m.role === "assistant" && m.thinking ? { reasoning_content: m.thinking } : {}),
+    });
   }
   return out;
 }
@@ -220,9 +234,13 @@ export async function streamLocalChat(
   effort: string = "Среднее",
   purpose: "chat" | "compaction" | "validation" | "plan_progress" = "chat",
   tools: unknown[] = [],
+  thinkingPreference?: ThinkingPreference,
 ) {
   const channel = new Channel<StreamUpdate>();
   const apiTarget = model.startsWith('api:') ? resolveApiTarget(model) : null;
+  // Capture per-request controls before metadata lookup or preference flushing can yield.
+  const savedThinking = thinkingPreference ?? apiThinkingPrefs[model];
+  const requestThinking = savedThinking ? { ...savedThinking } : undefined;
   const preparing = {canceled:false};
   preparingStreams.set(requestId, preparing);
   let active = true;
@@ -230,6 +248,12 @@ export async function streamLocalChat(
     if (active) onUpdate(update);
   };
   try {
+    if (apiTarget?.override?.outputModalities?.length && !apiTarget.override.outputModalities.includes("text")) {
+      throw new Error(t("Выбранная модель не возвращает текст. Выберите текстовую модель для чата."));
+    }
+    if (tools.length && apiTarget?.override?.supportsTools === false) {
+      onUpdate({content:'',thinking:'',done:false,promptTokens:0,outputTokens:0,doneReason:'',stage:'answer',resetContent:false,contextTokens:0,warning:t("Для выбранной API-модели инструменты отключены. Она ответит без доступа к инструментам.")});
+    }
     if (messages.some(message=>message.images?.length)) {
       const support=await getModelImageSupport(model, apiTarget);
       if(preparing.canceled)throw new Error(t('Генерация остановлена'));
@@ -246,14 +270,19 @@ export async function streamLocalChat(
       if (!target || !target.modelId) {
         throw new Error(t("API-провайдер не настроен. Откройте Настройки → Настройка моделей → API."));
       }
-      const openAiMessages = toOpenAiMessages(messages);
-      const thinkingPref = apiThinkingPrefs[model];
+      // DeepSeek requires reasoning_content when continuing tool-enabled turns.
+      // Other providers retain their existing message schema.
+      let preserveReasoning = false;
+      try { preserveReasoning = new URL(target.baseUrl).hostname === "api.deepseek.com"; } catch { /* Native validation reports malformed endpoints. */ }
+      const openAiMessages = toOpenAiMessages(messages, preserveReasoning);
+      const thinkingPref = requestThinking;
       const override = target.override;
       const allowTools = override?.supportsTools !== false;
       const allowThinking = override?.supportsThinking !== false;
       const overrideMaxOut = override?.maxOutputTokens && override.maxOutputTokens > 0 ? override.maxOutputTokens : undefined;
-      const computedMaxTokens =
-        overrideMaxOut ?? (purpose === "chat" ? undefined : outputLimit > 0 ? outputLimit : undefined);
+      const computedMaxTokens = purpose === "chat"
+        ? overrideMaxOut
+        : outputLimit > 0 ? Math.min(outputLimit, overrideMaxOut ?? outputLimit) : overrideMaxOut;
       return await invoke<StreamUpdate>("api_stream_chat", {
         requestId,
         baseUrl: target.baseUrl,
@@ -267,7 +296,7 @@ export async function streamLocalChat(
         contextLimit: contextLimit > 0 ? contextLimit : undefined,
         purpose,
         effort: effort === "Минимальное" ? "min" : effort === "Максимальное" ? "max" : "medium",
-        thinkingEnabled: allowThinking && thinkingPref ? thinkingPref.enabled : undefined,
+        thinkingEnabled: !allowThinking ? false : thinkingPref?.enabled,
         thinkingLevel: allowThinking && thinkingPref?.enabled ? thinkingPref.level : undefined,
         disableStreamOptions: target.disableStreamOptions || undefined,
         onEvent: channel,
@@ -282,6 +311,7 @@ export async function streamLocalChat(
         outputLimit,
         purpose,
         tools,
+        ...(thinkingPreference ? { thinking: thinkingPreference.enabled ? thinkingPreference.level ?? true : false } : {}),
         effort: effort === "Минимальное" ? "min" : effort === "Максимальное" ? "max" : "medium",
       },
       onEvent: channel,

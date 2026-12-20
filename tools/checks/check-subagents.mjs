@@ -201,6 +201,7 @@ const result = await runSubagentTask({
   executeLoop: async (loopInput) => {
     assert.equal(loopInput.contextLimit, 128000);
     assert.equal(loopInput.effort, "Максимальное");
+    assert.deepEqual(loopInput.thinkingPreference, { enabled: true, level: "high" });
     await loopInput.approve({ name: "run_command", args: {}, reason: "Test" });
     loopInput.onMessageParent("Drafted 5 slides", "progress");
     loopInput.onUpdate({
@@ -243,3 +244,33 @@ assert.equal(childChat.messages[0].text, "Build Q4 slides");
 assert.equal(childChat.messages[1].text, "Presentation ready.");
 assert.ok(parentEvents.some((e) => e.patch.status === "completed"));
 console.log("PASS runSubagentTask enforces 'auto' permissions, creates child chat, delivers message_parent, and tags approval requests");
+
+// Explicit per-child controls must reach the shared loop without changing model preferences.
+for (const scenario of [
+  { model: "api:google:gemini-4-neon", args: { thinking: false, effort: "high" }, expected: { enabled: false } },
+  { model: "qwen3.5:4b", support: { mode: "configurable", values: [false, true] }, args: { thinking: false }, expected: { enabled: false } },
+  { model: "qwen3.5:4b", support: { mode: "always", values: [true], default: true }, args: { thinking: false }, expected: { enabled: true } },
+  { model: "qwen3.5:4b", support: { mode: "configurable", values: ["low", "medium", "high", false], default: "medium" }, args: { effort: "low" }, expected: { enabled: true, level: "low" } },
+]) {
+  globalThis.__subagentInvoke = async (cmd, payload) => {
+    invokeLog.push({ cmd, payload });
+    if (cmd === "model_thinking_support") return scenario.support;
+    if (cmd === "prepare_agent_tools") return { tools: [] };
+    return {};
+  };
+  const nativePreferencesBefore = JSON.stringify(host.settings);
+  const res = await runSubagentTask({
+    host: { ...host, parentModel: scenario.model },
+    args: { name: "Controls check", task: "Reply briefly", model: scenario.model, ...scenario.args },
+    parentCanceled: () => false,
+    onParentEventUpdate() {}, queue,
+    executeLoop: async input => {
+      assert.equal(input.model, scenario.model);
+      assert.deepEqual(input.thinkingPreference, scenario.expected);
+      return { content: "OK", thinking: "", done: true, promptTokens: 10, outputTokens: 1, doneReason: "stop", stage: "answer", resetContent: false, contextTokens: 11 };
+    },
+  });
+  assert.equal(res.status, "completed");
+  assert.equal(JSON.stringify(host.settings), nativePreferencesBefore);
+}
+console.log("PASS local toggle, mandatory reasoning, exact effort levels and API child controls stay isolated from saved settings");

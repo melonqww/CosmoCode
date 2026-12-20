@@ -111,7 +111,7 @@ Connect your local Obsidian vault directly inside CosmoCode:
 
 ## Quick start (Windows x64 Beta)
 
-CosmoCode is currently in **beta (`0.2.0`)** and targets **Windows x64**.
+CosmoCode is currently in **beta (`0.2.1`)** and targets **Windows x64**.
 
 1. **Download the installer** — get the `-setup.exe` from [GitHub Releases](https://github.com/melonqww/CosmoCode/releases) and verify its SHA-256 checksum against `SHA256SUMS.txt` from the same release. *(GitHub source archives contain source code only.)*
 2. **Install** — setup includes bundled adapters and runtime resources. If WebView2 or the x64 Microsoft Visual C++ Runtime are missing or outdated, setup downloads hash-verified packages from Microsoft (requires Internet access and may require Windows administrator approval). You can choose whether CosmoCode starts at Windows sign-in.
@@ -124,15 +124,14 @@ CosmoCode is currently in **beta (`0.2.0`)** and targets **Windows x64**.
 
 ---
 
-## What's new in 0.2.0
+## What's new in 0.2.1
 
-- **Fully Ollama-free local engine** — removed all remaining runtime Ollama HTTP (`127.0.0.1:11434`) calls across thinking compatibility probes, vision detection, resource scheduling, tokenization, and verification helpers; CosmoCode runs 100% on its native `llama.cpp` engine while keeping read-only reuse of existing local GGUF stores.
-- **Unified GGUF capability passport & clean streaming** — local GGUF headers report explicit `inputModalities`, `outputModalities`, `readiness` (`ready` vs `text_only_missing_mmproj`), projector status, and missing-shard counts; `llama_engine` splits inline `<think>`/`<thought>` tags, strips leaked stop tokens, and reads cold-start vocabularies directly from GGUF headers.
-- **Unified modality icons & custom API server controls** — added aligned capability icons with custom tooltips separating analysis (input) vs creation (output) for text, images, audio, and video across API settings and model pickers (local & API), plus manual per-model limits/overrides, `stream_options` fallback, and distinct API error handling that preserves partial streamed text with re-billing warnings.
+- Compatibility history for exact local weights and runtime versions.
+- Independent subagent reasoning controls and DeepSeek API tool-continuation fixes.
+- Clearer handling of unknown capabilities, unsupported tools and non-text output.
+- Safer llama.cpp updates with staged validation and recovery on activation failure.
 
-See [CHANGELOG.md](CHANGELOG.md) for version history and [document support](docs/documents.md) for format and reading limits.
-
----
+See [release notes](docs/release-notes/0.2.1.md) for changes, checks and limitations.
 
 ## Supported platforms and models
 

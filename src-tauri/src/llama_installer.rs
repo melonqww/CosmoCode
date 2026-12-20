@@ -458,6 +458,15 @@ pub async fn install_llama_server(
     }
 
     emit("verifying", &tag, &chosen_backend, total_bytes, total_bytes);
+    let validation = tokio::select! {
+        biased;
+        _ = cancel.notified() => Err("Установка отменена".to_string()),
+        result = crate::llama_engine::validate_installation(extract_dir.join("llama-server.exe")) => result,
+    };
+    if let Err(error) = validation {
+        cleanup(&staging);
+        return Err(error);
+    }
     // Stop any active llama-server process before replacing runtime/llama on Windows.
     app.state::<crate::llama_engine::Engine>().shutdown();
     tokio::time::sleep(Duration::from_millis(200)).await;
@@ -479,10 +488,16 @@ pub async fn install_llama_server(
         cleanup(&staging);
         return Err(format!("Не удалось установить llama-server: {e}"));
     }
+    if let Err(error) = crate::llama_engine::restart(&app).await {
+        app.state::<crate::llama_engine::Engine>().shutdown();
+        let failed = staging.join("failed-runtime");
+        restore_runtime(&final_dir, &backup_dir, &failed, had_previous)?;
+        cleanup(&staging);
+        let _ = crate::llama_engine::restart(&app).await;
+        return Err(format!("Новый движок не прошёл проверку; прежняя установка восстановлена: {error}"));
+    }
     cleanup(&staging);
     let _ = fs::remove_dir_all(&backup_dir);
-
-    crate::llama_engine::restart(&app).await?;
     emit("completed", &tag, &chosen_backend, total_bytes, total_bytes);
     Ok(InstallResult {
         version: tag,
@@ -491,10 +506,34 @@ pub async fn install_llama_server(
     })
 }
 
+fn restore_runtime(current: &Path, previous: &Path, failed: &Path, had_previous: bool) -> Result<(), String> {
+    fs::rename(current, failed).map_err(|e| format!("Не удалось убрать неработающий движок; резервная копия сохранена: {e}"))?;
+    if had_previous {
+        fs::rename(previous, current).map_err(|e| format!("Не удалось восстановить движок; обе копии сохранены: {e}"))?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use flate2::{write::DeflateEncoder, Compression};
+
+    #[test]
+    fn failed_runtime_activation_restores_previous_files() {
+        let root=std::env::temp_dir().join(format!("cosmocode-runtime-rollback-{}",std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        let current=root.join("llama");let previous=root.join("previous");let failed=root.join("failed");
+        fs::create_dir_all(&current).unwrap();fs::create_dir_all(&previous).unwrap();
+        fs::write(current.join("llama-server.exe"),b"new-runtime").unwrap();
+        fs::write(previous.join("llama-server.exe"),b"working-runtime").unwrap();
+        fs::write(root.join("preferences.json"),b"user-settings").unwrap();
+        restore_runtime(&current,&previous,&failed,true).unwrap();
+        assert_eq!(fs::read(current.join("llama-server.exe")).unwrap(),b"working-runtime");
+        assert_eq!(fs::read(failed.join("llama-server.exe")).unwrap(),b"new-runtime");
+        assert_eq!(fs::read(root.join("preferences.json")).unwrap(),b"user-settings");
+        assert!(!previous.exists());
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn selects_cuda_with_cudart_vulkan_and_cpu_assets() {

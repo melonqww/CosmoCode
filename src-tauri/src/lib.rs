@@ -488,6 +488,7 @@ pub fn run() {
             inference::model_hardware_info,
             model_speed::model_speed_history,
             model_compatibility::model_thinking_support,
+            model_compatibility::model_compatibility_history,
             inference::local_chat,
             inference::cancel_local_chat,
             read_project_directory,

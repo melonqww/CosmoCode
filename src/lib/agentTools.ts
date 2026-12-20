@@ -347,6 +347,7 @@ async function runWithToolsInternal(options: {
   limit: number;
   budget: number;
   effort: string;
+  thinkingPreference?: import("./localInference").ThinkingPreference;
   catalog: ToolCatalog;
   canceled: () => boolean;
   onUpdate: (update: StreamUpdate) => void;
@@ -416,6 +417,7 @@ async function runWithToolsInternal(options: {
       options.effort,
       "chat",
       [],
+      options.thinkingPreference,
     );
   }
   const planAvailable =
@@ -733,6 +735,7 @@ async function runWithToolsInternal(options: {
       forceTextSummary || emptyFinalRetries > 0 ? "Минимальное" : options.effort,
       "chat",
       tools,
+      options.thinkingPreference,
     );
     thinking += (thinking ? "\n\n" : "") + response.thinking;
     if (response.doneReason === "context_limit") return { ...response, thinking };
@@ -1378,6 +1381,7 @@ async function runWithToolsInternal(options: {
                     limit: loopInput.contextLimit,
                     budget: loopInput.outputLimit,
                     effort: loopInput.effort,
+                    thinkingPreference: loopInput.thinkingPreference,
                     catalog: { tools: loopInput.tools as ToolCatalog["tools"], status: [] },
                     query: loopInput.query,
                     taskQuery: loopInput.query,

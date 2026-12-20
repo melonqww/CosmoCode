@@ -130,16 +130,14 @@ fn parse_effort_from_template(template: &str) -> (Vec<String>, Option<String>) {
     }
     // Extract canonical effort level literals actually referenced in the Jinja template.
     let canonical = ["minimal", "low", "medium", "high", "xhigh", "max"];
-    let mut found: Vec<String> = canonical
+    let found: Vec<String> = canonical
         .iter()
         .filter(|lvl| {
             template.contains(&format!("'{lvl}'")) || template.contains(&format!("\"{lvl}\""))
         })
         .map(|lvl| (*lvl).to_string())
         .collect();
-    if found.is_empty() {
-        found = vec!["low".into(), "medium".into(), "high".into()];
-    }
+    if found.is_empty() { return (Vec::new(), None); }
     let default = canonical
         .iter()
         .find(|lvl| {
@@ -253,12 +251,8 @@ impl Metadata {
         }
         let output_modalities = vec!["text"];
         let expected_shards = self.split_count.max(1);
-        let thinking = if self.effort {
-            let mut levels: Vec<Value> = if self.effort_levels.is_empty() {
-                vec![json!("low"), json!("medium"), json!("high")]
-            } else {
-                self.effort_levels.iter().map(|v| json!(v)).collect()
-            };
+        let thinking = if self.effort && !self.effort_levels.is_empty() {
+            let mut levels: Vec<Value> = self.effort_levels.iter().map(|v| json!(v)).collect();
             if self.thinking {
                 levels.push(json!(false));
             }
@@ -530,6 +524,14 @@ mod tests {
         let (levels, default) = parse_effort_from_template(tpl);
         assert_eq!(levels, vec!["low", "high", "xhigh"]);
         assert_eq!(default.as_deref(), Some("high"));
+    }
+    #[test]
+    fn unknown_effort_levels_are_not_invented_for_new_families() {
+        assert_eq!(parse_effort_from_template("{{ reasoning_effort }}"),(vec![],None));
+        let model = Metadata { effort:true, ..Default::default() };
+        assert!(model.show(false)["thinking"].is_null());
+        let (levels,default)=parse_effort_from_template("{% set level = reasoning_effort | default(\"max\") %}{% if level in [\"minimal\", \"max\"] %}{% endif %}");
+        assert_eq!(levels,vec!["minimal","max"]);assert_eq!(default.as_deref(),Some("max"));
     }
     #[test]
     fn capability_passport_distinguishes_missing_mmproj_and_ready() {

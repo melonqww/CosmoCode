@@ -2,6 +2,17 @@
 
 Changes are recorded here before publication. A section under Unreleased does not mean that its installer has been published or independently tested on every supported machine.
 
+## 0.2.1 (beta)
+
+- Add per-model compatibility history scoped to exact weights and runtime. Unknown capabilities remain unknown, and background probes are bounded.
+- Use only known reasoning levels for unfamiliar templates and validate a staged llama.cpp runtime before replacement, restoring the previous installation on activation failure.
+
+
+- Forward per-subagent thinking toggles and exact reasoning levels to local and API requests without changing saved model preferences. Mandatory local reasoning remains enabled when required by the model.
+- Preserve DeepSeek API reasoning history during tool continuation, keep service-request output budgets within per-model limits, and prevent an explicitly selected unconfigured provider from falling back to a different account.
+- Read llama-server template capabilities and stop tool requests when the template explicitly cannot receive tool definitions or produce calls. Plain requests remain supported; arbitrary model text is not executed as a tool call.
+- Explain disabled API tools and reject chat requests to models explicitly configured for non-text output. Add shared transport and subagent regression coverage.
+
 ## 0.2.0 (beta)
 
 ### Added

@@ -5,6 +5,7 @@ const suites=['system-offline','agent-loop','agent-reliability','sidebar','skill
 const external=['catalog:updates'];
 suites.push('transfers','transfer-contract','obsidian-lifecycle','obsidian-sessions','model-display-names','thinking-badge','model-speeds','transfer-speed','library-preparation','chat-review','message-rail','pdf-read','extension-transfers','free-search');
 suites.push('localization');
+suites.push('model-compatibility');
 suites.push('hybrid-routing');
 suites.push('image-transport');
 suites.push('docx');

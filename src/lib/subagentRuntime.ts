@@ -88,6 +88,7 @@ export type SubagentLoopInput = {
   contextLimit: number;
   outputLimit: number;
   effort: string;
+  thinkingPreference?: import("./localInference").ThinkingPreference;
   roots: string[];
   query: string;
   tools: unknown[];
@@ -648,7 +649,7 @@ export async function runSubagentTask(params: {
 
   // Respect whether the target model supports toggle-only thinking vs discrete effort levels.
   let requestedEffort = typeof args.effort === "string" ? args.effort.trim().toLowerCase() : undefined;
-  const requestedThinking = typeof args.thinking === "boolean" ? args.thinking : undefined;
+  let requestedThinking = typeof args.thinking === "boolean" ? args.thinking : undefined;
   let thinkingModeLabel: string | undefined;
   if (!targetModel.startsWith("api:")) {
     try {
@@ -659,6 +660,8 @@ export async function runSubagentTask(params: {
       const stringLevels = Array.isArray(support?.values)
         ? support.values.filter((v): v is string => typeof v === "string")
         : [];
+      if (support?.mode === "always" && requestedThinking === false) requestedThinking = true;
+      if (support?.mode === "none") requestedThinking = false;
       if (stringLevels.length === 0) {
         // Toggle-only local model (e.g. Qwen3.5 4B): do not pass discrete effort levels.
         requestedEffort = undefined;
@@ -680,6 +683,11 @@ export async function runSubagentTask(params: {
           requestedEffort ?? existingChat?.subagent?.effort,
           host.parentEffort,
         );
+  const thinkingPreference = requestedThinking === false
+    ? { enabled: false }
+    : requestedEffort
+      ? { enabled: true, level: requestedEffort }
+      : requestedThinking === true ? { enabled: true } : undefined;
 
   // Validate API model availability or local model memory fit before creating a child chat
   if (targetModel.startsWith("api:")) {
@@ -1102,6 +1110,7 @@ export async function runSubagentTask(params: {
       contextLimit,
       outputLimit: outputBudget(contextLimit),
       effort,
+      thinkingPreference,
       roots,
       query: rawTask,
       tools: prepared.tools ?? [],

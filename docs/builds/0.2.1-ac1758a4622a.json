@@ -1,0 +1,41 @@
+{
+  "version": "0.2.1",
+  "platform": "windows-x64",
+  "profile": "release",
+  "configuration": "src-tauri/tauri.release.conf.json",
+  "baseCommit": "dcae97049b64ac3e3f54a5e2a531bf823aae1f07",
+  "dirty": true,
+  "localBuild": true,
+  "builtAtUtc": "2026-12-20T04:04:50.1365253Z",
+  "signed": false,
+  "commands": [
+    "npm run tauri -- build --no-bundle --config src-tauri/tauri.release.conf.json -- --offline",
+    "npm run tauri -- bundle --bundles nsis --config src-tauri/tauri.release.conf.json --ci"
+  ],
+  "artifacts": [
+    {
+      "sha256": "ac1758a4622a0059b2e58539f7231a9471dbee9c8260054083edc7ce8ca714fb",
+      "bytes": 56536174,
+      "file": "CosmoCode_0.2.1_x64-setup.exe"
+    },
+    {
+      "sha256": "033092d267f5836841b85d734bbab801e5ac5128413f8a51c6f3d19234b43502",
+      "bytes": 29331968,
+      "file": "CosmoCode.exe"
+    }
+  ],
+  "verification": [
+    "50 offline regression suites passed",
+    "147 native tests passed; 12 opt-in tests ignored",
+    "Strict dependency license audit passed",
+    "Final packaged EXE: isolated catalog exposed 26 tools; real Qwen3.5 2B response completed with stop",
+    "Real local tests covered JSON, reasoning, tools, API-compatible transport, unfamiliar identifiers and 2B to 4B weight replacement and return",
+    "Installer, migration and prerequisite fixtures passed"
+  ],
+  "limitations": [
+    "Unsigned Windows build",
+    "Not installed over the user application; clean-machine installation not verified",
+    "Live cloud providers and cross-platform execution not verified",
+    "Unfamiliar identifier tests reused installed weights; a new architecture was not downloaded"
+  ]
+}

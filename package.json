@@ -1,7 +1,7 @@
 {
   "name": "cosmocode",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -56,6 +56,7 @@
     "test:model-display-names": "node tools/checks/check-model-display-names.mjs",
     "test:thinking-badge": "node tools/checks/check-thinking-badge.mjs",
     "test:model-speeds": "node tools/checks/check-model-speeds.mjs",
+    "test:model-compatibility": "node tools/checks/check-model-compatibility.mjs",
     "test:transfer-speed": "node tools/checks/check-transfer-speed.mjs",
     "test:regression:live": "node tools/checks/check-regression-suite.mjs --live",
     "test:obsidian-sessions": "node tools/checks/check-obsidian-sessions.mjs",

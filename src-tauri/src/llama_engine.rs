@@ -501,6 +501,9 @@ async fn resolve_runtime(app: &tauri::AppHandle) -> Result<Runtime, RuntimeIssue
 pub async fn runtime(app: &tauri::AppHandle) -> Result<Runtime, String> {
     resolve_runtime(app).await.map_err(|e| e.message())
 }
+pub(crate) async fn validate_installation(exe: PathBuf) -> Result<(), String> {
+    verify(exe).await.map(|_| ()).map_err(|issue| issue.message())
+}
 pub async fn status(app: &tauri::AppHandle) -> Value {
     match resolve_runtime(app).await {
         Ok(r) => json!({
@@ -688,6 +691,14 @@ pub struct Endpoint {
     base: String,
     key: String,
     pub context: u32,
+    template_caps: Value,
+}
+fn validate_template_tools(caps: &Value, body: &Value) -> Result<(), String> {
+    let has_tools = body["tools"].as_array().is_some_and(|tools| !tools.is_empty());
+    if has_tools && (caps["supports_tools"] == false || caps["supports_tool_calls"] == false) {
+        return Err("local_template_tools_unsupported".into());
+    }
+    Ok(())
 }
 impl Endpoint {
     fn req(&self, path: &str, post: bool) -> Result<reqwest::RequestBuilder, String> {
@@ -723,6 +734,7 @@ impl Endpoint {
             .map_err(|e| e.to_string())
     }
     pub async fn post(&self, body: &Value) -> Result<reqwest::Response, String> {
+        validate_template_tools(&self.template_caps, body)?;
         let response = self
             .req("/v1/chat/completions", true)?
             .timeout(Duration::from_secs(3600))
@@ -797,6 +809,7 @@ async fn launch(m: &LocalGguf, r: &Runtime, p: Plan) -> Result<Server, String> {
         base: format!("http://127.0.0.1:{port}"),
         key: secret()?,
         context: p.ctx,
+        template_caps: Value::Null,
     };
     let mut cmd = command(&r.exe);
     let total_ctx = p.ctx.saturating_mul(p.slots.max(1));
@@ -905,6 +918,7 @@ async fn launch(m: &LocalGguf, r: &Runtime, p: Plan) -> Result<Server, String> {
         {
             if resp.status().is_success() {
                 let props = resp.json::<Value>().await.map_err(|e| e.to_string())?;
+                endpoint.template_caps = props["chat_template_caps"].clone();
                 if let Some(ctx) = props["default_generation_settings"]["n_ctx"]
                     .as_u64()
                     .filter(|v| *v > 0 && *v <= u32::MAX as u64)
@@ -1222,6 +1236,7 @@ pub fn payload(local: &Value) -> Result<Value, String> {
 }
 impl Endpoint {
     pub async fn prompt_tokens(&self, body: &Value) -> Result<u64, String> {
+        validate_template_tools(&self.template_caps, body)?;
         if body["messages"]
             .as_array()
             .is_some_and(|a| a.iter().any(|m| m["content"].is_array()))
@@ -1456,6 +1471,17 @@ impl Stream {
 mod tests {
     use super::*;
     #[test]
+    fn unsupported_template_tools_are_rejected_but_plain_chat_and_unknown_caps_work() {
+        let tools = json!({"tools":[{"type":"function","function":{"name":"read_text_file"}}]});
+        let deepseek_template = json!({"supports_tool_calls":true,"supports_tools":false});
+        assert_eq!(validate_template_tools(&deepseek_template, &tools).unwrap_err(), "local_template_tools_unsupported");
+        assert!(validate_template_tools(&deepseek_template, &json!({"messages":[]})).is_ok());
+        assert!(validate_template_tools(&deepseek_template, &json!({"tools":[]})).is_ok());
+        assert!(validate_template_tools(&Value::Null, &tools).is_ok());
+        assert!(validate_template_tools(&json!({"supports_tools":true,"supports_tool_calls":true}), &tools).is_ok());
+        assert!(validate_template_tools(&json!({"supports_tool_calls":false}), &tools).is_err());
+    }
+    #[test]
     fn history_schema_sampling() {
         let body=payload(&json!({"messages":[{"role":"system","content":"<selected_skill>notes</selected_skill>"},{"role":"user","content":"Hi","images":["iVBORabc","/9j/xyz"]},
  {"role":"assistant","thinking":"trace","content":"","tool_calls":[{"function":{"name":"one","arguments":{"id":4}}},{"id":"id2","function":{"name":"two","arguments":"{}"}}]},
@@ -1598,7 +1624,7 @@ mod tests {
         assert_eq!(devs[1].id, "Vulkan0");
     }
     #[tokio::test]
-    #[ignore = "requires local GGUF and a pinned llama-server"]
+    #[ignore = "requires local GGUF and a compatible llama-server"]
     async fn live_stream() {
         let file = PathBuf::from(std::env::var_os("COSMOCODE_TEST_GGUF").unwrap());
         let files = vec![file];
@@ -1676,5 +1702,30 @@ mod tests {
                 )
             }
         }
+    }
+    #[tokio::test]
+    #[ignore = "requires COSMOCODE_TEST_TOOLLESS_GGUF and a compatible llama-server"]
+    async fn live_template_without_tools_keeps_plain_chat() {
+        let files = vec![PathBuf::from(std::env::var_os("COSMOCODE_TEST_TOOLLESS_GGUF").expect("Set COSMOCODE_TEST_TOOLLESS_GGUF"))];
+        let meta = Arc::new(crate::gguf::inspect(&files).unwrap());
+        let model = LocalGguf { name: "template-check".into(), files, projector: None, digest: "test".into(), meta };
+        let exe = std::env::var_os("COSMOCODE_LLAMA_SERVER").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("Programs/Ollama/lib/ollama/llama-server.exe"));
+        let runtime = verify(exe).await.map_err(|e| e.message()).unwrap();
+        let options = json!({"num_predict":1536,"num_thread":8,"num_ctx":8192,"temperature":0});
+        let server = launch(&model, &runtime, plan(&model, &runtime, &options, 6.)).await.unwrap();
+        assert_eq!(server.endpoint.template_caps["supports_tools"], false);
+        let mut body = payload(&json!({"messages":[{"role":"user","content":"Reply with exactly READY_OK."}],"options":options,"think":true})).unwrap();
+        let mut stream = Stream::start(&server.endpoint, &body).await.unwrap();
+        let mut text = String::new();
+        loop {
+            let event = stream.next().await.unwrap();
+            text.push_str(event["message"]["content"].as_str().unwrap_or(""));
+            if event["done"] == true { break; }
+        }
+        assert!(text.contains("READY_OK"), "{text}");
+        body["tools"] = json!([{"type":"function","function":{"name":"read_text_file","parameters":{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}}}]);
+        let error = match Stream::start(&server.endpoint, &body).await { Ok(_) => panic!("Unsupported tool request was sent"), Err(error) => error };
+        assert!(error.contains("local_template_tools_unsupported"), "{error}");
+        eprintln!("Plain chat returned READY_OK; unsupported tool request rejected before generation");
     }
 }

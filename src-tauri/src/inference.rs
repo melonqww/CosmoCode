@@ -124,6 +124,8 @@ pub struct ChatRequest {
     runtime: Value,
     #[serde(skip)]
     thinking: Value,
+    #[serde(default, rename = "thinking")]
+    requested_thinking: Value,
     #[serde(skip)]
     thinking_required: bool,
     #[serde(skip)]
@@ -174,6 +176,16 @@ fn thinking_setting(profiles: &Value, model: &str) -> Value {
     }
 }
 
+fn request_thinking(profiles: &Value, model: &str, requested: &Value) -> Result<Value, String> {
+    if requested.is_null() {
+        return Ok(thinking_setting(profiles, model));
+    }
+    if requested.is_boolean() || requested.as_str().is_some_and(|s| s.len() <= 32) {
+        return Ok(requested.clone());
+    }
+    Err("Invalid thinking preference".into())
+}
+
 #[cfg(test)]
 mod thinking_tests {
     use super::*;
@@ -184,6 +196,21 @@ mod thinking_tests {
         assert_eq!(thinking_setting(&p, "binary"), json!(true));
         assert_eq!(thinking_setting(&p, "levels"), json!("high"));
         assert_eq!(thinking_setting(&p, "unknown"), Value::Null);
+    }
+    #[test]
+    fn per_request_thinking_does_not_change_saved_controls_and_honors_model_support() {
+        let profiles = json!({"model":{"enabled":true,"level":"high"}});
+        assert_eq!(request_thinking(&profiles, "model", &Value::Null).unwrap(), "high");
+        assert_eq!(request_thinking(&profiles, "model", &json!(false)).unwrap(), false);
+        assert_eq!(request_thinking(&profiles, "model", &json!("low")).unwrap(), "low");
+        assert_eq!(profiles["model"]["level"], "high");
+        for invalid in [json!(123), json!({"enabled":false}), json!("a".repeat(33))] {
+            assert!(request_thinking(&profiles, "model", &invalid).is_err());
+        }
+        let preference = request_thinking(&profiles, "model", &json!(false)).unwrap();
+        assert_eq!(crate::model_compatibility::requested_thinking(preference, &json!({"mode":"always","values":[true],"default":true})), true);
+        let request: ChatRequest = serde_json::from_value(json!({"requestId":"fixture","model":"model","messages":[],"contextLimit":4096,"outputLimit":512,"thinking":"low"})).unwrap();
+        assert_eq!(request.requested_thinking, "low");
     }
 }
 
@@ -279,10 +306,11 @@ pub async fn local_chat(
     let registration = ActiveRequest(&state, request.request_id.clone());
     tokio::select! {_ = cancel.notified()=>return Err("Генерация остановлена".into()),_ = prepare_local_tokenizer(&app, &request.model)=>{}};
     request.runtime = crate::model_runtime::profile(&app, &request.model)?;
-    request.thinking = thinking_setting(
+    request.thinking = request_thinking(
         &crate::storage::preference(&app, "cosmocode.thinking-controls.v1")?,
         &request.model,
-    );
+        &request.requested_thinking,
+    )?;
     let support = tokio::select! {
      _ = cancel.notified()=>return Err("Генерация остановлена".into()),
      result=crate::model_compatibility::model_thinking_support(app.clone(),request.model.clone())=>result?
@@ -336,6 +364,27 @@ pub async fn local_chat(
     });
     drop(registration);
     if matches!(request.purpose, RequestPurpose::Chat) {
+        if let Ok(response) = &result {
+            let checked_context = if response.effective_context > 0 { response.effective_context } else { request.context_limit };
+            if response.done_reason == "stop" && !response.content.trim().is_empty() {
+                crate::model_compatibility::record_check(&app, &request.model, &support, "text", "observed", "completed_response", checked_context);
+            }
+            if !response.tool_calls.is_empty() {
+                crate::model_compatibility::record_check(&app, &request.model, &support, "tools", "observed", "structured_call", checked_context);
+            }
+            if !response.thinking.trim().is_empty() {
+                crate::model_compatibility::record_check(&app, &request.model, &support, "reasoning", "observed", "reasoning_received", checked_context);
+            }
+            if request.messages.iter().any(|m| !m.images.is_empty()) && (!response.content.trim().is_empty() || !response.tool_calls.is_empty()) {
+                crate::model_compatibility::record_check(&app, &request.model, &support, "images", "observed", "image_request_completed", checked_context);
+            }
+        } else if let Err(error) = &result {
+            if error.contains("local_template_tools_unsupported") {
+                crate::model_compatibility::record_check(&app, &request.model, &support, "tools", "blocked", "template_tools_unsupported", request.context_limit);
+            } else if error.contains("error parsing tool call") || error.contains("peg-native") {
+                crate::model_compatibility::record_check(&app, &request.model, &support, "tools", "failed", "tool_call_parse_error", request.context_limit);
+            }
+        }
         if let Ok(response) = &result {
             crate::model_compatibility::observe_response(
                 &app,
@@ -655,8 +704,10 @@ async fn stream_chat(
             let runtime=llama_engine::runtime(app).await?;
             let ep=app.state::<Engine>().open(app,&model,&runtime,&body).await?;
             let mut payload=llama_engine::payload(&body)?;
-            if model.meta.effort&&thinking_value!=false&&!thinking_value.is_string(){
-               payload["chat_template_kwargs"]["reasoning_effort"]=json!(match request._effort {ReasoningEffort::Min=>"low",ReasoningEffort::Medium=>"medium",ReasoningEffort::Max=>"high"});
+            if model.meta.effort&&thinking_value!=false&&!thinking_value.is_string()&&!model.meta.effort_levels.is_empty(){
+               let preferred=match request._effort {ReasoningEffort::Min=>"low",ReasoningEffort::Medium=>"medium",ReasoningEffort::Max=>"high"};
+               let chosen=model.meta.effort_levels.iter().find(|level|level.as_str()==preferred).or_else(||model.meta.effort_default.as_ref().filter(|level|model.meta.effort_levels.contains(level))).unwrap_or(&model.meta.effort_levels[0]);
+               payload["chat_template_kwargs"]["reasoning_effort"]=json!(chosen);
             }
             Ok::<_,String>((ep,payload,runtime.id))
         }=>result?};

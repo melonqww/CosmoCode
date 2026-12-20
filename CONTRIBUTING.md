@@ -45,7 +45,7 @@ Use focused tests while developing. Run `npm run test:regression:live` separatel
 Build the application with the required command:
 
 ```powershell
-npm run tauri -- build --debug --no-bundle --config output/autostart-build-config.json -- --offline
+npm run tauri -- build --no-bundle --config src-tauri/tauri.release.conf.json -- --offline
 ```
 
 An offline build needs cached Cargo dependencies and prepared resources. After compilation, check the adapter catalog with an isolated project folder and a short real model reply. Keep the user's memory reserve and private files unchanged during testing.

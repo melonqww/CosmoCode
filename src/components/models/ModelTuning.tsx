@@ -23,6 +23,7 @@ import { ApiProviderSettings, ApiSpeechSettings, DEFAULT_API_PROVIDER } from "..
 import { CompactionModelSection } from "../settings/CompactionModelSettings";
 import type { ApiProviderConfig } from "../../types/workspace";
 import "./ModelTuning.css";
+import { ModelCompatibilityHistory } from "./ModelCompatibilityHistory";
 type Profile = Record<string, number | string | string[]>;
 type Profiles = Record<string, Profile>;
 type LlamaDevice = { id: string; name: string; totalMib?: number | null; freeMib?: number | null };
@@ -426,6 +427,7 @@ export function ModelTuning({
               )}
             </section>
             <div className="tuning-main-groups" key={model}>
+              <ModelCompatibilityHistory model={model} />
               <AnimatedDisclosure
                 title={t("Промпт и ответы")}
                 description={t("Характер, общие пожелания, стиль и длина ответа")}
