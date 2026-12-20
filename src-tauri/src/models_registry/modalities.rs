@@ -177,8 +177,12 @@ pub(super) fn strip_date_or_variant_suffix(id: &str) -> String {
         }
     }
     // Strip -YYYY-MM-DD suffix
-    if s.len() > 11 {
-        let tail = &s[s.len() - 11..];
+    if let Some(tail) = s
+        .len()
+        .checked_sub(11)
+        .filter(|start| *start > 0)
+        .and_then(|start| s.get(start..))
+    {
         let b = tail.as_bytes();
         if b[0] == b'-'
             && b[1..5].iter().all(u8::is_ascii_digit)
@@ -191,8 +195,12 @@ pub(super) fn strip_date_or_variant_suffix(id: &str) -> String {
         }
     }
     // Strip -YYYYMMDD suffix
-    if s.len() > 9 {
-        let tail = &s[s.len() - 9..];
+    if let Some(tail) = s
+        .len()
+        .checked_sub(9)
+        .filter(|start| *start > 0)
+        .and_then(|start| s.get(start..))
+    {
         let b = tail.as_bytes();
         if b[0] == b'-' && b[1..9].iter().all(u8::is_ascii_digit) {
             s = &s[..s.len() - 9];
@@ -206,6 +214,31 @@ pub(super) fn strip_date_or_variant_suffix(id: &str) -> String {
         }
     }
     s.to_owned()
+}
+
+#[cfg(test)]
+mod unicode_tests {
+    use super::*;
+    #[test]
+    fn unicode_identifiers_keep_char_boundaries_and_ascii_suffix_rules() {
+        for name in ["model-😀12345678", "abc-😀123456", "模型", "😀😀😀😀"] {
+            assert_eq!(strip_date_or_variant_suffix(name), name);
+        }
+        for name in [
+            "模型-2026-12-20",
+            "模型-20261220",
+            "模型-latest",
+            "模型-preview",
+            "模型-exp",
+            "模型:tag",
+        ] {
+            assert_eq!(strip_date_or_variant_suffix(name), "模型");
+        }
+        assert_eq!(
+            strip_date_or_variant_suffix("ordinary-model"),
+            "ordinary-model"
+        );
+    }
 }
 
 pub(super) fn lookup_modality_in_map(map: &HashMap<String, Value>, id: &str) -> Option<Value> {

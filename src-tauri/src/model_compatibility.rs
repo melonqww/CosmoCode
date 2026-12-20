@@ -41,16 +41,36 @@ fn initialize_evidence(db: &Connection) -> Result<(), String> {
     Ok(())
 }
 
-fn store_check(db: &Connection, identity: &str, model: &str, operation: &str, status: &str, detail: &str, context: u32) -> Result<(), String> {
-    if !matches!(operation, "text" | "tools" | "images" | "reasoning") || !matches!(status, "observed" | "blocked" | "failed") {
+fn store_check(
+    db: &Connection,
+    identity: &str,
+    model: &str,
+    operation: &str,
+    status: &str,
+    detail: &str,
+    context: u32,
+) -> Result<(), String> {
+    if !matches!(operation, "text" | "tools" | "images" | "reasoning")
+        || !matches!(status, "observed" | "blocked" | "failed")
+    {
         return Err("Invalid compatibility observation".into());
     }
     db.execute("INSERT INTO model_compatibility_checks(identity,model,operation,status,detail,context,checked_at) VALUES(?1,?2,?3,?4,?5,?6,unixepoch()) ON CONFLICT(identity,operation) DO UPDATE SET model=excluded.model,status=excluded.status,detail=excluded.detail,context=excluded.context,checked_at=excluded.checked_at,samples=samples+1",params![identity,model,operation,status,detail,context]).map_err(|e|e.to_string())?;
     Ok(())
 }
 
-pub(crate) fn record_check(app: &tauri::AppHandle, model: &str, support: &Value, operation: &str, status: &str, detail: &str, context: u32) {
-    let Some(identity) = evidence_key(support) else { return; };
+pub(crate) fn record_check(
+    app: &tauri::AppHandle,
+    model: &str,
+    support: &Value,
+    operation: &str,
+    status: &str,
+    detail: &str,
+    context: u32,
+) {
+    let Some(identity) = evidence_key(support) else {
+        return;
+    };
     if let Ok(db) = evidence_db(app) {
         if store_check(&db, &identity, model, operation, status, detail, context).is_ok() {
             let _ = app.emit("cosmocode-model-compatibility-updated", ());
@@ -68,7 +88,10 @@ fn checks(db: &Connection, model: &str, current: &str) -> Result<Value, String> 
 }
 
 #[tauri::command]
-pub async fn model_compatibility_history(app: tauri::AppHandle, model: String) -> Result<Value, String> {
+pub async fn model_compatibility_history(
+    app: tauri::AppHandle,
+    model: String,
+) -> Result<Value, String> {
     let support = model_thinking_support(app.clone(), model.clone()).await?;
     let current = evidence_key(&support).unwrap_or_default();
     checks(&evidence_db(&app)?, &model, &current)
@@ -80,7 +103,9 @@ fn with_evidence(
     ignored_disable: bool,
     no_thinking: bool,
 ) -> Value {
-    if no_thinking { support["probeChecked"] = json!(true); }
+    if no_thinking {
+        support["probeChecked"] = json!(true);
+    }
     if ignored_disable {
         let levels = support["values"]
             .as_array()
@@ -272,9 +297,6 @@ pub(crate) fn observe_response(
                 return Err("busy".to_owned());
             }
             let engine_state = app.state::<crate::llama_engine::Engine>();
-            let Ok(_permit) = engine_state.gate.try_lock() else {
-                return Err("engine_busy".to_owned());
-            };
             let Some(ep) = engine_state.endpoint(&model) else {
                 return Err("not_resident".to_owned());
             };
@@ -300,6 +322,26 @@ pub(crate) fn observe_response(
                 runtime["num_gpu"].as_f64() == Some(0.0),
             )
             .await?;
+            // Match chat admission order: CPU -> resource lease -> engine gate.
+            let Ok(_permit) = engine_state.gate.try_lock() else {
+                return Err("engine_busy".to_owned());
+            };
+            if !app
+                .state::<crate::inference::InferenceState>()
+                .0
+                .lock()
+                .map_err(|_| "state")?
+                .is_empty()
+            {
+                return Err("busy".to_owned());
+            }
+            let Some(current) = engine_state.endpoint(&model) else {
+                return Err("not_resident".to_owned());
+            };
+            if !ep.same_instance(&current) {
+                return Err("resident_changed".to_owned());
+            }
+            let ep = current;
             let mut body = json!({
                 "model": model,
                 "messages": [{"role": "user", "content": "Reply with exactly OK."}],
@@ -394,29 +436,113 @@ mod tests {
     use super::*;
     #[test]
     fn compatibility_history_preserves_versions_and_separates_unverified_from_unsupported() {
-        let path = std::env::temp_dir().join(format!("cosmocode-evidence-{}.db",std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        let path = std::env::temp_dir().join(format!(
+            "cosmocode-evidence-{}.db",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
         {
-            let db = Connection::open(&path).unwrap(); initialize_evidence(&db).unwrap();
+            let db = Connection::open(&path).unwrap();
+            initialize_evidence(&db).unwrap();
             db.execute_batch("CREATE TABLE preferences(key TEXT PRIMARY KEY,value TEXT);INSERT INTO preferences VALUES('runtime','custom-settings')").unwrap();
-            store_check(&db,"weights-v1:runtime-v1","unknown-alias","text","observed","completed_response",8192).unwrap();
-            store_check(&db,"weights-v1:runtime-v1","unknown-alias","tools","blocked","template_tools_unsupported",8192).unwrap();
-            assert_eq!(checks(&db,"another-model", "weights-v1:runtime-v1").unwrap(),json!([]));
+            store_check(
+                &db,
+                "weights-v1:runtime-v1",
+                "unknown-alias",
+                "text",
+                "observed",
+                "completed_response",
+                8192,
+            )
+            .unwrap();
+            store_check(
+                &db,
+                "weights-v1:runtime-v1",
+                "unknown-alias",
+                "tools",
+                "blocked",
+                "template_tools_unsupported",
+                8192,
+            )
+            .unwrap();
+            assert_eq!(
+                checks(&db, "another-model", "weights-v1:runtime-v1").unwrap(),
+                json!([])
+            );
         }
-        let db = Connection::open(&path).unwrap(); initialize_evidence(&db).unwrap();
-        let before = checks(&db,"unknown-alias","weights-v2:runtime-v1").unwrap();
-        assert!(before.as_array().unwrap().iter().all(|row| row["current"]==false));
-        store_check(&db,"weights-v2:runtime-v1","unknown-alias","text","observed","completed_response",4096).unwrap();
-        store_check(&db,"weights-v2:runtime-v1","unknown-alias","text","observed","completed_response",8192).unwrap();
-        let rows = checks(&db,"unknown-alias","weights-v2:runtime-v1").unwrap();
-        let current=rows.as_array().unwrap().iter().find(|r|r["current"]==true).unwrap();
-        assert_eq!(current["samples"],2); assert_eq!(current["context"],8192);
-        assert!(checks(&db,"unknown-alias","weights-v2:runtime-v2").unwrap().as_array().unwrap().iter().all(|r|r["current"]==false));
-        assert!(checks(&db,"unknown-alias","weights-v1:runtime-v1").unwrap().as_array().unwrap().iter().any(|r|r["current"]==true && r["operation"]=="tools" && r["status"]=="blocked"));
-        let preference:String=db.query_row("SELECT value FROM preferences WHERE key='runtime'",[],|r|r.get(0)).unwrap();assert_eq!(preference,"custom-settings");
-        assert!(store_check(&db,"id","model","unsupported-kind","observed","",8192).is_err());
-        let negative=with_evidence(json!({"mode":"unknown","values":[]}),false,false,false,true);
-        assert_eq!(negative["mode"],"unknown"); assert_eq!(negative["probeChecked"],true);
-        drop(db);std::fs::remove_file(path).unwrap();
+        let db = Connection::open(&path).unwrap();
+        initialize_evidence(&db).unwrap();
+        let before = checks(&db, "unknown-alias", "weights-v2:runtime-v1").unwrap();
+        assert!(before
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|row| row["current"] == false));
+        store_check(
+            &db,
+            "weights-v2:runtime-v1",
+            "unknown-alias",
+            "text",
+            "observed",
+            "completed_response",
+            4096,
+        )
+        .unwrap();
+        store_check(
+            &db,
+            "weights-v2:runtime-v1",
+            "unknown-alias",
+            "text",
+            "observed",
+            "completed_response",
+            8192,
+        )
+        .unwrap();
+        let rows = checks(&db, "unknown-alias", "weights-v2:runtime-v1").unwrap();
+        let current = rows
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["current"] == true)
+            .unwrap();
+        assert_eq!(current["samples"], 2);
+        assert_eq!(current["context"], 8192);
+        assert!(checks(&db, "unknown-alias", "weights-v2:runtime-v2")
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r["current"] == false));
+        assert!(checks(&db, "unknown-alias", "weights-v1:runtime-v1")
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["current"] == true
+                && r["operation"] == "tools"
+                && r["status"] == "blocked"));
+        let preference: String = db
+            .query_row(
+                "SELECT value FROM preferences WHERE key='runtime'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(preference, "custom-settings");
+        assert!(store_check(&db, "id", "model", "unsupported-kind", "observed", "", 8192).is_err());
+        let negative = with_evidence(
+            json!({"mode":"unknown","values":[]}),
+            false,
+            false,
+            false,
+            true,
+        );
+        assert_eq!(negative["mode"], "unknown");
+        assert_eq!(negative["probeChecked"], true);
+        drop(db);
+        std::fs::remove_file(path).unwrap();
     }
     #[test]
     fn actual_responses_confirm_presence_and_controls_without_inventing_levels() {
@@ -508,7 +634,14 @@ mod tests {
             classify(&json!({"thinking":{"values":[false]}}), "", "1")["mode"],
             "none"
         );
-        assert_eq!(classify(&json!({"capabilities":["completion"]}), "new-weights", "new-engine")["mode"], "unknown");
+        assert_eq!(
+            classify(
+                &json!({"capabilities":["completion"]}),
+                "new-weights",
+                "new-engine"
+            )["mode"],
+            "unknown"
+        );
     }
     #[test]
     fn native_levels_are_validated() {

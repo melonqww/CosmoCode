@@ -238,7 +238,7 @@ pub(super) fn installed_ggufs(root: &Path, wanted: Option<&str>) -> Result<Vec<L
         let mut projectors = entry
             .files
             .iter()
-            .filter(|f| is_projector(&f.path) && f.path.ends_with(".gguf"))
+            .filter(|f| is_projector(&f.path) && f.path.to_ascii_lowercase().ends_with(".gguf"))
             .collect::<Vec<_>>();
         projectors.sort_by_key(|f| {
             let lower = f.path.to_ascii_lowercase();

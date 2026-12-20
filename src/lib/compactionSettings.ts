@@ -1,7 +1,8 @@
 import { modelDisplayName } from "./modelCatalog";
 import { resolveApiTarget, type LocalModel } from "./localInference";
 import { readPreference } from "./workspaceStorage";
-import type { ApiPresetKey, ApiProviderConfig } from "../types/workspace";
+import { getEnabledApiModels, getApiModelContextWindow, getEntry, parseApiModelRef } from "./apiPresets";
+import type { ApiProviderConfig } from "../types/workspace";
 
 export const COMPACTION_SETTINGS_KEY = "cosmocode.compaction-settings.v1";
 
@@ -36,15 +37,6 @@ export function readCompactionSettings(): CompactionModelSettings {
   );
 }
 
-const PRESET_LABELS: Record<ApiPresetKey, string> = {
-  openrouter: "OpenRouter",
-  google: "Google",
-  openai: "OpenAI",
-  deepseek: "DeepSeek",
-  xai: "xAI",
-  custom: "Custom",
-};
-
 export type CompactionModelOption = {
   value: string;
   label: string;
@@ -67,35 +59,8 @@ export function buildCompactionModelOptions(
     });
   }
 
-  if (apiConfig) {
-    const presets: ApiPresetKey[] = [...new Set<ApiPresetKey>(["openrouter", "google", "openai", "deepseek", "xai", "custom",...Object.keys(apiConfig.providers??{}) as ApiPresetKey[]])];
-    for (const preset of presets) {
-      const entry = apiConfig.providers?.[preset];
-      if (!entry || !entry.baseUrl?.trim()) continue;
-      const disabled = new Set(entry.disabledModels ?? []);
-      const models = entry.models?.length ? entry.models : entry.model ? [entry.model] : [];
-      for (const modelId of models) {
-        if (!modelId || disabled.has(modelId)) continue;
-        const fullId = `api:${preset}:${modelId}`;
-        if (seen.has(fullId)) continue;
-        seen.add(fullId);
-        options.push({
-          value: fullId,
-          label: `API · ${apiConfig.providers?.[preset]?.label || PRESET_LABELS[preset] || "Custom URL"} · ${modelId}`,
-        });
-      }
-    }
-    if (apiConfig.baseUrl?.trim() && apiConfig.model?.trim()) {
-      const preset = apiConfig.preset ?? "custom";
-      const fullId = `api:${preset}:${apiConfig.model.trim()}`;
-      if (!seen.has(fullId)) {
-        seen.add(fullId);
-        options.push({
-          value: fullId,
-          label: `API · ${apiConfig.providers?.[preset]?.label || PRESET_LABELS[preset] || "Custom URL"} · ${apiConfig.model.trim()}`,
-        });
-      }
-    }
+  for (const item of getEnabledApiModels(apiConfig)) {
+    if (!seen.has(item.apiId)) { seen.add(item.apiId); options.push({value: item.apiId,label: "API · " + item.presetLabel + " · " + item.modelId}); }
   }
 
   return options;
@@ -121,16 +86,15 @@ export function resolveCompactionTarget(options: {
   }
 
   if (configured.startsWith("api:")) {
+    const parsed = parseApiModelRef(configured);
+    if (options.apiConfig && parsed && getEntry(options.apiConfig, parsed.preset ?? options.apiConfig.preset).disabledModels?.includes(parsed.modelId)) {
+      return { model: options.chatModel, limit: options.chatLimit, isCustom: false };
+    }
     const target = resolveApiTarget(configured);
     if (!target || !target.modelId) {
       return { model: options.chatModel, limit: options.chatLimit, isCustom: false };
     }
-    const parts = configured.split(":");
-    const preset = parts.length >= 3 ? (parts[1] as ApiPresetKey) : options.apiConfig?.preset;
-    const rawLimit =
-      (preset ? options.apiConfig?.providers?.[preset]?.modelContexts?.[target.modelId] : undefined) ??
-      options.apiConfig?.modelContexts?.[target.modelId];
-    const apiLimit = typeof rawLimit === "number" && rawLimit > 0 ? rawLimit : 64000;
+    const apiLimit = getApiModelContextWindow(options.apiConfig, configured) ?? 64000;
     return {
       model: configured,
       limit: Math.max(1, Math.floor(Math.min(apiLimit, 128000))),

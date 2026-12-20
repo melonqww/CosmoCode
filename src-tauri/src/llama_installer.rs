@@ -34,19 +34,25 @@ struct ReleaseAsset {
     size: u64,
 }
 
-fn detect_preferred_backend(explicit: Option<&str>) -> String {
-    if let Some(b) = explicit.map(str::trim).filter(|s| !s.is_empty() && *s != "auto") {
+fn backend_from_hardware(explicit: Option<&str>, info: &Value) -> String {
+    if let Some(b) = explicit
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && *s != "auto")
+    {
         let lower = b.to_ascii_lowercase();
         if matches!(lower.as_str(), "cuda" | "vulkan" | "cpu") {
             return lower;
         }
     }
-    if let Ok(info) = crate::hardware::computer_resources() {
+    {
         let gpus = info["gpus"].as_array().cloned().unwrap_or_default();
         let has_nvidia = gpus.iter().any(|g| {
-            g["name"]
-                .as_str()
-                .is_some_and(|n| n.to_ascii_lowercase().contains("nvidia") || n.to_ascii_lowercase().contains("geforce") || n.to_ascii_lowercase().contains("rtx") || n.to_ascii_lowercase().contains("gtx"))
+            g["name"].as_str().is_some_and(|n| {
+                n.to_ascii_lowercase().contains("nvidia")
+                    || n.to_ascii_lowercase().contains("geforce")
+                    || n.to_ascii_lowercase().contains("rtx")
+                    || n.to_ascii_lowercase().contains("gtx")
+            })
         });
         if has_nvidia {
             return "cuda".into();
@@ -58,7 +64,30 @@ fn detect_preferred_backend(explicit: Option<&str>) -> String {
     "cpu".into()
 }
 
-fn select_release_assets(assets: &[ReleaseAsset], backend: &str) -> Option<(String, Vec<ReleaseAsset>)> {
+async fn detect_preferred_backend(explicit: Option<&str>) -> String {
+    if let Some(value) = explicit
+        .map(str::trim)
+        .filter(|value| ["cuda", "vulkan", "cpu"].contains(&value.to_ascii_lowercase().as_str()))
+    {
+        return value.to_ascii_lowercase();
+    }
+    let info = crate::hardware::computer_hardware()
+        .await
+        .unwrap_or(Value::Null);
+    backend_from_hardware(None, &info)
+}
+
+async fn cancellable<T>(
+    cancel: &Notify,
+    work: impl std::future::Future<Output = Result<T, String>>,
+) -> Result<T, String> {
+    tokio::select! { biased; _ = cancel.notified() => Err("Установка отменена".into()), result = work => result }
+}
+
+fn select_release_assets(
+    assets: &[ReleaseAsset],
+    backend: &str,
+) -> Option<(String, Vec<ReleaseAsset>)> {
     let find_matching = |pred: &dyn Fn(&str) -> bool| -> Option<ReleaseAsset> {
         assets
             .iter()
@@ -71,15 +100,20 @@ fn select_release_assets(assets: &[ReleaseAsset], backend: &str) -> Option<(Stri
 
     if backend == "cuda" {
         // Prefer CUDA 12.4 x64, then any CUDA 12.x x64.
-        let main = find_matching(&|n| {
-            n.starts_with("llama-") && n.contains("bin-win-cuda-12.4-x64")
-        })
-        .or_else(|| {
-            find_matching(&|n| n.starts_with("llama-") && n.contains("bin-win-cuda-12") && n.contains("x64"))
-        })
-        .or_else(|| {
-            find_matching(&|n| n.starts_with("llama-") && n.contains("bin-win-cuda") && n.contains("x64"))
-        });
+        let main =
+            find_matching(&|n| n.starts_with("llama-") && n.contains("bin-win-cuda-12.4-x64"))
+                .or_else(|| {
+                    find_matching(&|n| {
+                        n.starts_with("llama-")
+                            && n.contains("bin-win-cuda-12")
+                            && n.contains("x64")
+                    })
+                })
+                .or_else(|| {
+                    find_matching(&|n| {
+                        n.starts_with("llama-") && n.contains("bin-win-cuda") && n.contains("x64")
+                    })
+                });
         if let Some(main_asset) = main {
             let mut chosen = vec![main_asset.clone()];
             // Include matching cudart runtime zip if published alongside the binary archive.
@@ -98,9 +132,9 @@ fn select_release_assets(assets: &[ReleaseAsset], backend: &str) -> Option<(Stri
     }
 
     if backend == "vulkan" || backend == "cuda" {
-        if let Some(vk) = find_matching(&|n| {
-            n.starts_with("llama-") && n.contains("bin-win-vulkan-x64")
-        }) {
+        if let Some(vk) =
+            find_matching(&|n| n.starts_with("llama-") && n.contains("bin-win-vulkan-x64"))
+        {
             return Some(("vulkan".into(), vec![vk]));
         }
     }
@@ -123,7 +157,9 @@ fn safe_relative_zip_path(name: &str) -> Option<PathBuf> {
         if part.is_empty()
             || part == "."
             || part == ".."
-            || part.chars().any(|c| c.is_control() || "<>\"|?*".contains(c))
+            || part
+                .chars()
+                .any(|c| c.is_control() || "<>\"|?*".contains(c))
         {
             return None;
         }
@@ -216,26 +252,25 @@ fn extract_zip_safe(zip_path: &Path, dest: &Path) -> Result<(), String> {
     }
 
     // Flatten a single shared top-level folder (common in GitHub release zips) so llama-server.exe sits at dest root.
-    let strip_prefix: Option<std::ffi::OsString> = if !entries.is_empty()
-        && entries.iter().all(|e| e.rel.components().count() >= 2)
-    {
-        let first = entries[0]
-            .rel
-            .components()
-            .next()
-            .map(|c| c.as_os_str().to_os_string());
-        if first.as_ref().is_some_and(|root| {
-            entries
-                .iter()
-                .all(|e| e.rel.components().next().map(|c| c.as_os_str()) == Some(root.as_os_str()))
-        }) {
-            first
+    let strip_prefix: Option<std::ffi::OsString> =
+        if !entries.is_empty() && entries.iter().all(|e| e.rel.components().count() >= 2) {
+            let first = entries[0]
+                .rel
+                .components()
+                .next()
+                .map(|c| c.as_os_str().to_os_string());
+            if first.as_ref().is_some_and(|root| {
+                entries.iter().all(|e| {
+                    e.rel.components().next().map(|c| c.as_os_str()) == Some(root.as_os_str())
+                })
+            }) {
+                first
+            } else {
+                None
+            }
         } else {
             None
-        }
-    } else {
-        None
-    };
+        };
 
     fs::create_dir_all(dest).map_err(|e| e.to_string())?;
     for entry in entries {
@@ -323,7 +358,7 @@ pub async fn install_llama_server(
         );
     };
 
-    let preferred = detect_preferred_backend(backend.as_deref());
+    let preferred = detect_preferred_backend(backend.as_deref()).await;
     emit("checking", "", &preferred, 0, 0);
 
     let client = reqwest::Client::builder()
@@ -363,7 +398,9 @@ pub async fn install_llama_server(
             let name = item["name"].as_str()?.to_string();
             let url = item["browser_download_url"].as_str()?.to_string();
             let size = item["size"].as_u64().unwrap_or(0);
-            if url.starts_with("https://github.com/") || url.starts_with("https://objects.githubusercontent.com/") {
+            if url.starts_with("https://github.com/")
+                || url.starts_with("https://objects.githubusercontent.com/")
+            {
                 Some(ReleaseAsset { name, url, size })
             } else {
                 None
@@ -400,7 +437,7 @@ pub async fn install_llama_server(
     let mut zip_paths = Vec::new();
     for asset in &chosen_assets {
         let zip_file_path = zips_dir.join(&asset.name);
-        let dl_result: Result<(), String> = async {
+        let download = async {
             let mut resp = client
                 .get(&asset.url)
                 .send()
@@ -425,12 +462,8 @@ pub async fn install_llama_server(
             }
             out.sync_all().map_err(|e| e.to_string())?;
             Ok(())
-        }
-        .await;
-        let res = tokio::select! {
-            _ = cancel.notified() => Err("Установка отменена".into()),
-            r = async { dl_result } => r,
         };
+        let res = cancellable(&cancel, download).await;
         if let Err(err) = res {
             cleanup(&staging);
             return Err(err);
@@ -438,7 +471,13 @@ pub async fn install_llama_server(
         zip_paths.push(zip_file_path);
     }
 
-    emit("extracting", &tag, &chosen_backend, total_bytes, total_bytes);
+    emit(
+        "extracting",
+        &tag,
+        &chosen_backend,
+        total_bytes,
+        total_bytes,
+    );
     let extract_dir_clone = extract_dir.clone();
     let extract_res = tauri::async_runtime::spawn_blocking(move || {
         for zp in &zip_paths {
@@ -494,7 +533,9 @@ pub async fn install_llama_server(
         restore_runtime(&final_dir, &backup_dir, &failed, had_previous)?;
         cleanup(&staging);
         let _ = crate::llama_engine::restart(&app).await;
-        return Err(format!("Новый движок не прошёл проверку; прежняя установка восстановлена: {error}"));
+        return Err(format!(
+            "Новый движок не прошёл проверку; прежняя установка восстановлена: {error}"
+        ));
     }
     cleanup(&staging);
     let _ = fs::remove_dir_all(&backup_dir);
@@ -502,14 +543,25 @@ pub async fn install_llama_server(
     Ok(InstallResult {
         version: tag,
         backend: chosen_backend,
-        path: final_dir.join("llama-server.exe").to_string_lossy().into_owned(),
+        path: final_dir
+            .join("llama-server.exe")
+            .to_string_lossy()
+            .into_owned(),
     })
 }
 
-fn restore_runtime(current: &Path, previous: &Path, failed: &Path, had_previous: bool) -> Result<(), String> {
-    fs::rename(current, failed).map_err(|e| format!("Не удалось убрать неработающий движок; резервная копия сохранена: {e}"))?;
+fn restore_runtime(
+    current: &Path,
+    previous: &Path,
+    failed: &Path,
+    had_previous: bool,
+) -> Result<(), String> {
+    fs::rename(current, failed).map_err(|e| {
+        format!("Не удалось убрать неработающий движок; резервная копия сохранена: {e}")
+    })?;
     if had_previous {
-        fs::rename(previous, current).map_err(|e| format!("Не удалось восстановить движок; обе копии сохранены: {e}"))?;
+        fs::rename(previous, current)
+            .map_err(|e| format!("Не удалось восстановить движок; обе копии сохранены: {e}"))?;
     }
     Ok(())
 }
@@ -517,20 +569,103 @@ fn restore_runtime(current: &Path, previous: &Path, failed: &Path, had_previous:
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn automatic_gpu_selection_and_explicit_override() {
+        let nvidia = json!({"gpus":[{"name":"NVIDIA RTX"}]});
+        assert_eq!(backend_from_hardware(None, &nvidia), "cuda");
+        assert_eq!(backend_from_hardware(Some("CPU"), &nvidia), "cpu");
+        assert_eq!(
+            backend_from_hardware(None, &json!({"gpus":[{"name":"AMD Radeon"}]})),
+            "vulkan"
+        );
+        assert_eq!(backend_from_hardware(None, &Value::Null), "cpu");
+    }
+    #[tokio::test]
+    async fn cancellation_interrupts_an_active_http_body() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let (close_tx, close_rx) = std::sync::mpsc::channel();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut request = [0; 4096];
+            let _ = stream.read(&mut request);
+            stream
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 1048576\r\nConnection: close\r\n\r\nx",
+                )
+                .unwrap();
+            stream.flush().unwrap();
+            let _ = close_rx.recv_timeout(Duration::from_secs(5));
+        });
+        let cancel = Arc::new(Notify::new());
+        let task_cancel = cancel.clone();
+        let (started_tx, started_rx) = tokio::sync::oneshot::channel();
+        let task = tokio::spawn(async move {
+            cancellable(&task_cancel, async move {
+                let mut response = reqwest::Client::builder()
+                    .no_proxy()
+                    .build()
+                    .unwrap()
+                    .get(format!("http://{address}"))
+                    .send()
+                    .await
+                    .map_err(|e| e.to_string())?;
+                assert!(response.chunk().await.unwrap().is_some());
+                let _ = started_tx.send(());
+                while response.chunk().await.map_err(|e| e.to_string())?.is_some() {}
+                Ok(())
+            })
+            .await
+        });
+        tokio::time::timeout(Duration::from_secs(4), started_rx)
+            .await
+            .unwrap()
+            .unwrap();
+        cancel.notify_one();
+        let result = tokio::time::timeout(Duration::from_millis(500), task)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(result.unwrap_err().contains("отменена"));
+        let _ = close_tx.send(());
+        server.join().unwrap();
+    }
     use flate2::{write::DeflateEncoder, Compression};
 
     #[test]
     fn failed_runtime_activation_restores_previous_files() {
-        let root=std::env::temp_dir().join(format!("cosmocode-runtime-rollback-{}",std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
-        let current=root.join("llama");let previous=root.join("previous");let failed=root.join("failed");
-        fs::create_dir_all(&current).unwrap();fs::create_dir_all(&previous).unwrap();
-        fs::write(current.join("llama-server.exe"),b"new-runtime").unwrap();
-        fs::write(previous.join("llama-server.exe"),b"working-runtime").unwrap();
-        fs::write(root.join("preferences.json"),b"user-settings").unwrap();
-        restore_runtime(&current,&previous,&failed,true).unwrap();
-        assert_eq!(fs::read(current.join("llama-server.exe")).unwrap(),b"working-runtime");
-        assert_eq!(fs::read(failed.join("llama-server.exe")).unwrap(),b"new-runtime");
-        assert_eq!(fs::read(root.join("preferences.json")).unwrap(),b"user-settings");
+        let root = std::env::temp_dir().join(format!(
+            "cosmocode-runtime-rollback-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let current = root.join("llama");
+        let previous = root.join("previous");
+        let failed = root.join("failed");
+        fs::create_dir_all(&current).unwrap();
+        fs::create_dir_all(&previous).unwrap();
+        fs::write(current.join("llama-server.exe"), b"new-runtime").unwrap();
+        fs::write(previous.join("llama-server.exe"), b"working-runtime").unwrap();
+        fs::write(root.join("preferences.json"), b"user-settings").unwrap();
+        restore_runtime(&current, &previous, &failed, true).unwrap();
+        assert_eq!(
+            fs::read(current.join("llama-server.exe")).unwrap(),
+            b"working-runtime"
+        );
+        assert_eq!(
+            fs::read(failed.join("llama-server.exe")).unwrap(),
+            b"new-runtime"
+        );
+        assert_eq!(
+            fs::read(root.join("preferences.json")).unwrap(),
+            b"user-settings"
+        );
         assert!(!previous.exists());
         fs::remove_dir_all(root).unwrap();
     }
@@ -538,10 +673,26 @@ mod tests {
     #[test]
     fn selects_cuda_with_cudart_vulkan_and_cpu_assets() {
         let assets = vec![
-            ReleaseAsset { name: "llama-b5400-bin-win-cpu-x64.zip".into(), url: "u1".into(), size: 10 },
-            ReleaseAsset { name: "llama-b5400-bin-win-vulkan-x64.zip".into(), url: "u2".into(), size: 20 },
-            ReleaseAsset { name: "llama-b5400-bin-win-cuda-12.4-x64.zip".into(), url: "u3".into(), size: 30 },
-            ReleaseAsset { name: "cudart-llama-bin-win-cuda-12.4-x64.zip".into(), url: "u4".into(), size: 40 },
+            ReleaseAsset {
+                name: "llama-b5400-bin-win-cpu-x64.zip".into(),
+                url: "u1".into(),
+                size: 10,
+            },
+            ReleaseAsset {
+                name: "llama-b5400-bin-win-vulkan-x64.zip".into(),
+                url: "u2".into(),
+                size: 20,
+            },
+            ReleaseAsset {
+                name: "llama-b5400-bin-win-cuda-12.4-x64.zip".into(),
+                url: "u3".into(),
+                size: 30,
+            },
+            ReleaseAsset {
+                name: "cudart-llama-bin-win-cuda-12.4-x64.zip".into(),
+                url: "u4".into(),
+                size: 40,
+            },
         ];
         let (b, list) = select_release_assets(&assets, "cuda").unwrap();
         assert_eq!(b, "cuda");

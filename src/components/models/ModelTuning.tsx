@@ -19,7 +19,8 @@ import {
 } from "../../lib/speechModels";
 import { CatalogSelect } from "../ui/CatalogSelect";
 import { AnimatedDisclosure } from "../ui/AnimatedDisclosure";
-import { ApiProviderSettings, ApiSpeechSettings, DEFAULT_API_PROVIDER } from "../settings/ApiProviderSettings";
+import { ApiProviderSettings, ApiSpeechSettings } from "../settings/ApiProviderSettings";
+import { DEFAULT_API_PROVIDER } from "../../lib/apiPresets";
 import { CompactionModelSection } from "../settings/CompactionModelSettings";
 import type { ApiProviderConfig } from "../../types/workspace";
 import "./ModelTuning.css";

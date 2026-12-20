@@ -32,7 +32,7 @@ export type ApiTarget = {
 };
 
 export function resolveApiTarget(model: string): ApiTarget | null {
-  if (!activeApiConfig) return null;
+  if (!model.startsWith("api:") || !activeApiConfig) return null;
   const rest = model.slice(4); // strip "api:"
   const colonIdx = rest.indexOf(":");
   if (colonIdx > 0) {

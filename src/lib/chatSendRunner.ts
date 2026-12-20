@@ -1,4 +1,5 @@
 import type { Dispatch, FormEvent, MutableRefObject, SetStateAction } from "react";
+import { ContextRecoveryGuard } from "./chat/contextRecovery";
 import type { PdfAttachment } from './pdfAttachments';
 import { chatModel } from "./chatModel";
 import { modelDisplayName } from "./modelCatalog";
@@ -404,7 +405,7 @@ export async function runChatSend(
   let reasoningEvent: AgentEvent | undefined;
   let phase: AgentRun["status"] = "running";
   let stage: "thinking" | "answer" = "thinking";
-  let compactionAttempts = 0;
+  const contextRecovery = new ContextRecoveryGuard(activity);
   let consecutiveZeroCompactions = 0;
   let keepAwakeActive = false;
   let summary = selectedChat?.contextSummary ?? "";
@@ -949,7 +950,6 @@ export async function runChatSend(
     }
     const compact = async (interrupted?: { answer: string; reasoning: string }) => {
       if (run.cancel) throw new Error(t("Генерация остановлена"));
-      compactionAttempts++;
       compactionContext = liveContext;
       phase = "compacting";
       if (reasoning) reasoningFinishedAt ??= Date.now();
@@ -1272,7 +1272,10 @@ export async function runChatSend(
           };
           activity.push(recoverEvent);
           flush();
-          await new Promise((resolve) => setTimeout(resolve, waitMs));
+          const sleepUntil = Date.now() + waitMs;
+          while (!run.cancel && Date.now() < sleepUntil) {
+            await new Promise((resolve) => setTimeout(resolve, Math.min(150, sleepUntil - Date.now())));
+          }
           if (run.cancel) throw new Error(t("Генерация остановлена"));
           const ready = await invoke<boolean>("ensure_ollama_running").catch(() => false);
           recoverEvent.status = ready ? "completed" : "failed";
@@ -1292,6 +1295,9 @@ export async function runChatSend(
         finalUpdate = update;
         break;
       }
+      if (!contextRecovery.canRecover(activity)) {
+        throw new Error(t("Не удалось освободить достаточно места в контексте. Переписка сохранена. Увеличьте контекст или сократите запрос."));
+      }
       await compact({
         answer,
         reasoning:
@@ -1306,7 +1312,7 @@ export async function runChatSend(
     if (!finalUpdate?.done)
       throw new Error(
         t(
-          "Не удалось продолжить ответ после трёх сжатий. Написанный текст и исходная переписка сохранены.",
+          "Помощник не завершил ответ",
         ),
       );
     if (!answer.trim()) throw new Error(t("Помощник не завершил ответ"));

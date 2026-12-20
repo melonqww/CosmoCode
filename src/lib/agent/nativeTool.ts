@@ -92,7 +92,8 @@ export async function executeNativeTool(context: ToolExecutionContext & { pendin
     });
     if (
       name === "create_personal_note" &&
-      (result.verification as { status?: string } | undefined)?.status === "verified"
+      (result.verification as { status?: string } | undefined)?.status === "verified" &&
+      typeof window !== "undefined"
     )
       window.dispatchEvent(new CustomEvent("cosmocode-notes-changed"));
     guard.complete(name, args, result);
@@ -115,7 +116,7 @@ export async function executeNativeTool(context: ToolExecutionContext & { pendin
     if (assessment.status !== "verified") event.status = "failed";
     if (
       assessment.status === "verified" &&
-      ["write_file", "edit_file", "create_directory", "apply_patch"].includes(name) &&
+      ["write_file", "edit_file", "create_directory", "apply_patch", "delete_path"].includes(name) &&
       typeof args.path === "string"
     )
       event.filePath = args.path;

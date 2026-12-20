@@ -94,6 +94,7 @@ export type { ToolCatalog, ToolApproval, ToolPolicy } from "./contracts";
 export { toolLabels, obsidianTools } from "./catalog";
 
 async function runWithToolsInternal(options: AgentRunOptions) {
+  const managedIntegrations = options.managedIntegrations !== false;
   const messages = options.messages,
     guard = options.guard ?? new ToolLoopGuard();
   let profile = toolProfile(options.profile ?? options.model);
@@ -188,7 +189,7 @@ async function runWithToolsInternal(options: AgentRunOptions) {
       ...(readableDocx.length ? [attachmentDocxTool(readableDocx, pdfVisualSupported, !!profile.shortInstructions)] : []),
       ...(attachedXlsx.length ? [xlsxAttachmentTool(attachedXlsx.map(item=>item.xlsxSource!))] : []),
       ...(options.questions ? questionTools : []),
-      ...(!options.planning ? [createSkillTool] : []),
+      ...(!options.planning && managedIntegrations ? [createSkillTool] : []),
       ...(planAvailable ? [executionPlanTool] : []),
       ...(!options.planning ? [visualTool] : []),
       ...(allowedMemoryScopes.length ? [buildMemoryTool(allowedMemoryScopes)] : []),
@@ -199,7 +200,7 @@ async function runWithToolsInternal(options: AgentRunOptions) {
       ...(hasObsidian ? obsidianTools.filter(tool => !options.planning || !obsidianWrites.has(tool.function.name)) : []),
     ],
   };
-  const mcpEntries = options.planning ? [] : await mcpIndex().catch(() => []);
+  const mcpEntries = options.planning || !managedIntegrations ? [] : await mcpIndex().catch(() => []);
   const mcpCandidates = new Map<string, McpEntry>(),
     mcpUncertain = guard.uncertainMcp;
   const availableCatalog = mcpEntries.length
@@ -246,7 +247,7 @@ async function runWithToolsInternal(options: AgentRunOptions) {
       selected.add(toolName);
     }
   }
-  if (!options.planning && /create.skill|созда[\s\S]{0,60}(?:скилл|навык)/i.test(options.taskQuery ?? query))
+  if (!options.planning && managedIntegrations && /create.skill|созда[\s\S]{0,60}(?:скилл|навык)/i.test(options.taskQuery ?? query))
     selected.add("create_skill");
   if (options.questions) {
     selected.add("ask_user");
@@ -952,6 +953,7 @@ async function runWithToolsInternal(options: AgentRunOptions) {
       }
       if (
         subagentsEnabled &&
+        !options.questions?.needsAnswer() &&
         !finalPlanReview &&
         !toolsStopped &&
         !options.canceled() &&
@@ -1060,7 +1062,7 @@ async function runWithToolsInternal(options: AgentRunOptions) {
                   }
                 },
                 executeLoop: (loopInput) =>
-                  runWithToolsInternal({
+                  runWithTools({
                     requestId: loopInput.requestId,
                     model: loopInput.model,
                     messages: loopInput.messages,
@@ -1073,6 +1075,7 @@ async function runWithToolsInternal(options: AgentRunOptions) {
                     taskQuery: loopInput.query,
                     goalMode: true,
                     isSubagent: true,
+                    managedIntegrations: options.managedIntegrations,
                     onMessageParent: loopInput.onMessageParent,
                     obsidianVaultPath: options.obsidianVaultPath,
                     persistentMemory: options.persistentMemory,
@@ -1374,7 +1377,7 @@ async function runWithToolsInternal(options: AgentRunOptions) {
             "run_command",
             "create_personal_note",
           ].includes(name) ||
-            mcpCandidates.has(name))
+            mcpCandidates.has(name) || obsidianWrites.has(name) || ["memory_update", "create_automation", "spawn_subagent"].includes(name))
         ) {
           failureKind = "clarification_pending";
           throw Error(
@@ -1516,6 +1519,7 @@ async function runWithToolsInternal(options: AgentRunOptions) {
           event.actionState = "verified";
           event.title = "Автоматизация создана";
         } else if (name === "create_skill") {
+          if (!managedIntegrations) throw Error("Managed skill creation is unavailable in this chat.");
           if (options.planning) throw Error("Создание скиллов недоступно в режиме планирования");
           const policy = await invoke<{ requiresApproval: boolean }>("skills_create_policy", {
             requestId: options.requestId,
@@ -1610,6 +1614,7 @@ async function runWithToolsInternal(options: AgentRunOptions) {
             nextStep: "Call the needed tools in the next response. Permissions are unchanged.",
           });
         } else if (name === "find_mcp_tools") {
+          if (!managedIntegrations) throw Error("MCP integrations are unavailable in this chat.");
           guard.begin(name, args);
           attemptStarted = true;
           const found = findMcpEntries(await mcpIndex(), String(args.query));

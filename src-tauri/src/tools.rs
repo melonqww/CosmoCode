@@ -177,29 +177,13 @@ pub async fn prepare_agent_tools(
         .ok_or("Нет списка инструментов")?
         .extend(crate::personal_notes::agent::definitions());
     if planning.unwrap_or(false) {
-        const READ_ONLY: &[&str] = &[
-            "read_text_file",
-            "read_multiple_files",
-            "list_directory",
-            "search_files",
-            "get_file_info",
-            "code_search",
-            "code_intelligence",
-            "read_document",
-            "read_word_document",
-            "read_spreadsheet",
-            "read_web_page",
-            "web_search",
-            "news_search",
-            "image_search",
-        ];
         result["tools"]
             .as_array_mut()
             .ok_or("Нет списка инструментов")?
             .retain(|tool| {
                 tool["function"]["name"]
                     .as_str()
-                    .is_some_and(|name| READ_ONLY.contains(&name))
+                    .is_some_and(policy::is_read_only)
             });
     }
     let names = result["tools"]

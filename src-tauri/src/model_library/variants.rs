@@ -1,14 +1,17 @@
 use super::ModelFile;
 
 pub(super) fn shards(path: &str) -> Option<Vec<String>> {
-    let base = path.strip_suffix(".gguf")?;
+    let (base, extension) = path.split_at_checked(path.len().checked_sub(5)?)?;
+    if !extension.eq_ignore_ascii_case(".gguf") {
+        return None;
+    }
     if let Some((head, n)) = base.rsplit_once("-of-") {
         if n.len() == 5 && n.bytes().all(|b| b.is_ascii_digit()) {
             let prefix = head.strip_suffix("-00001")?;
             let count = n.parse::<usize>().ok().filter(|v| (1..=512).contains(v))?;
             return Some(
                 (1..=count)
-                    .map(|i| format!("{prefix}-{i:05}-of-{n}.gguf"))
+                    .map(|i| format!("{prefix}-{i:05}-of-{n}{extension}"))
                     .collect(),
             );
         }
@@ -110,4 +113,33 @@ pub(super) fn pick_gguf_variant_files(files: &[ModelFile], quant: &str) -> Vec<M
         result.push((*proj).clone());
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn file(path: &str) -> ModelFile {
+        ModelFile {
+            path: path.into(),
+            bytes: 5,
+            sha256: None,
+        }
+    }
+    #[test]
+    fn upper_case_extension_preserves_remote_paths_and_complete_first_shard() {
+        let files = vec![
+            file("模型-Q4_K_M-00002-of-00002.GGUF"),
+            file("模型-Q4_K_M-00001-of-00002.GGUF"),
+        ];
+        assert!(shards(&files[0].path).is_none());
+        let picked = pick_gguf_variant_files(&files, "Q4_K_M");
+        assert_eq!(
+            picked.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(),
+            vec![files[1].path.as_str(), files[0].path.as_str()]
+        );
+        assert!(pick_gguf_variant_files(&files[1..], "Q4_K_M").is_empty());
+        let single = pick_gguf_variant_files(&[file("Model-Q4_K_M.GgUf")], "Q4_K_M");
+        assert_eq!(single[0].path, "Model-Q4_K_M.GgUf");
+        assert!(shards("模型😀").is_none());
+    }
 }

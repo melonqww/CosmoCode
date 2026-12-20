@@ -195,9 +195,17 @@ export async function accessPolicy(input) {
             if (parameters.path !== undefined && typeof parameters.path !== 'string')
                 throw new Error('Некорректный путь инструмента.');
             if (input.name === 'delete_path') {
+                if (!roots.length)
+                    throw new Error('Для файловых действий нужна папка проекта.');
                 const requested = path.resolve(roots[0], parameters.path || '.');
-                if ((await lstat(requested)).isSymbolicLink())
-                    throw new Error('Удаление символических ссылок этим инструментом запрещено.');
+                try {
+                    if ((await lstat(requested)).isSymbolicLink())
+                        throw new Error('Удаление символических ссылок этим инструментом запрещено.');
+                }
+                catch (error) {
+                    if (error?.code !== 'ENOENT')
+                        throw error;
+                }
             }
             const resolved = await resolveAccessPath(roots, parameters.path);
             parameters.path = resolved;

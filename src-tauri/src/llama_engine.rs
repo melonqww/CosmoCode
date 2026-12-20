@@ -203,6 +203,9 @@ fn validate_template_tools(caps: &Value, body: &Value) -> Result<(), String> {
     Ok(())
 }
 impl Endpoint {
+    pub(crate) fn same_instance(&self, other: &Self) -> bool {
+        self.base == other.base && self.key == other.key
+    }
     fn req(&self, path: &str, post: bool) -> Result<reqwest::RequestBuilder, String> {
         let http = crate::http::local_client()?;
         let url = format!("{}{path}", self.base);
@@ -304,6 +307,34 @@ fn secret() -> Result<String, String> {
     }
     Ok(b.iter().map(|x| format!("{x:02x}")).collect())
 }
+fn startup_error(summary: &str, log: &Mutex<VecDeque<u8>>, secret: &str) -> String {
+    let bytes = log
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .copied()
+        .collect::<Vec<_>>();
+    let text = String::from_utf8_lossy(&bytes);
+    let safe = if secret.is_empty() {
+        text.into_owned()
+    } else {
+        text.replace(secret, "[redacted]")
+    };
+    let tail = safe
+        .chars()
+        .rev()
+        .take(8192)
+        .collect::<String>()
+        .chars()
+        .rev()
+        .collect::<String>();
+    if tail.trim().is_empty() {
+        summary.to_owned()
+    } else {
+        format!("{summary}\n{}", tail.trim())
+    }
+}
+
 async fn launch(m: &LocalGguf, r: &Runtime, p: Plan) -> Result<Server, String> {
     let socket = std::net::TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
     let port = socket.local_addr().map_err(|e| e.to_string())?.port();
@@ -396,7 +427,7 @@ async fn launch(m: &LocalGguf, r: &Runtime, p: Plan) -> Result<Server, String> {
     let log = Arc::new(Mutex::new(VecDeque::with_capacity(32768)));
     let tail = log.clone();
     let mut stderr = child.stderr.take().ok_or("Missing stderr")?;
-    tokio::spawn(async move {
+    let log_reader = tokio::spawn(async move {
         let mut b = [0; 4096];
         while let Ok(n) = stderr.read(&mut b).await {
             if n == 0 {
@@ -411,10 +442,22 @@ async fn launch(m: &LocalGguf, r: &Runtime, p: Plan) -> Result<Server, String> {
     let start = Instant::now();
     loop {
         if let Some(exit) = child.try_wait().map_err(|e| e.to_string())? {
-            return Err(format!("llama-server завершился при загрузке ({exit})"));
+            let _ = tokio::time::timeout(Duration::from_millis(250), log_reader).await;
+            return Err(startup_error(
+                &format!("llama-server завершился при загрузке ({exit})"),
+                &log,
+                &endpoint.key,
+            ));
         }
         if start.elapsed() > Duration::from_secs(240) {
-            return Err("Истекло время загрузки GGUF".into());
+            let _ = child.kill().await;
+            let _ = child.wait().await;
+            let _ = tokio::time::timeout(Duration::from_millis(250), log_reader).await;
+            return Err(startup_error(
+                "Истекло время загрузки GGUF",
+                &log,
+                &endpoint.key,
+            ));
         }
         if let Ok(resp) = endpoint
             .req("/props", false)?
@@ -642,6 +685,38 @@ pub fn expire(app: &tauri::AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn warm_endpoint_identity_changes_on_replacement() {
+        let original = Endpoint {
+            base: "http://127.0.0.1:1".into(),
+            key: "one".into(),
+            context: 4096,
+            template_caps: Value::Null,
+        };
+        assert!(original.same_instance(&original.clone()));
+        let mut changed = original.clone();
+        changed.key = "two".into();
+        assert!(!original.same_instance(&changed));
+        changed = original.clone();
+        changed.base = "http://127.0.0.1:2".into();
+        assert!(!original.same_instance(&changed));
+    }
+    #[test]
+    fn startup_stderr_preserves_oom_cause_but_not_server_secret() {
+        let log = Mutex::new(VecDeque::from(
+            b"CUDA failed to allocate memory; token=fixture-secret".to_vec(),
+        ));
+        let error = startup_error("server exited", &log, "fixture-secret");
+        assert!(is_oom_error(&error));
+        assert!(error.contains("server exited"));
+        assert!(!error.contains("fixture-secret"));
+        let large = Mutex::new(VecDeque::from(vec![b'x'; 32768]));
+        assert!(startup_error("exit", &large, "").len() <= 8200);
+        assert_eq!(
+            startup_error("exit", &Mutex::new(VecDeque::new()), ""),
+            "exit"
+        );
+    }
     #[test]
     fn unsupported_template_tools_are_rejected_but_plain_chat_and_unknown_caps_work() {
         let tools = json!({"tools":[{"type":"function","function":{"name":"read_text_file"}}]});

@@ -124,7 +124,7 @@ const PersonalNotesWorkspace = lazy(() => import("./components/PersonalNotes").t
 const ObsidianWorkspace = lazy(() => import("./components/ObsidianWorkspace").then((m) => ({ default: m.ObsidianWorkspace })));
 import {
   DEFAULT_API_CONTEXT_WINDOW,
-} from "./components/settings/ApiProviderSettings";
+} from "./lib/apiPresets";
 import {
   CreateProjectModal,
   HierarchyDialogModal,

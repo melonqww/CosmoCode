@@ -30,6 +30,8 @@ export type ToolPolicy = {
 };
 
 export type AgentRunOptions = {
+  // Hosts without native tool sessions can retain local/read-only tools without advertising managed integrations.
+  managedIntegrations?: boolean;
   visualRequested?: boolean;
   onVisual?: (block: ReturnType<typeof createVisual>) => void;
   obsidianVaultPath?: string | null;

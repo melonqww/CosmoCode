@@ -37,7 +37,10 @@ const outside=path.join(directory,'private.txt');await writeFile(outside,'PRIVAT
 await assert.rejects(()=>runAdapter({...input,action:'execute',name:'read_text_file',args:{path:outside}}),error=>!error.message.includes(key)&&!error.message.includes('PRIVATE_OUTSIDE_MARKER'));
 await assert.rejects(()=>runAdapter({...input,action:'execute',name:'write_file',mode:'confirm',args:{path:'sample.txt',content:'not authorized'}}));assert((await readFile(path.join(root,'sample.txt'),'utf8')).startsWith('MODULE_MARKER'));
 await assert.rejects(()=>runAdapter({...input,action:'execute',name:'read_web_page',args:{url:'http://127.0.0.1:11434/api/tags'}}));
-console.log('PASS actual bounded file read works; outside reads, unapproved writes and private web targets are blocked');
+await assert.rejects(()=>runAdapter({...input,roots:[],action:'execute',name:'delete_path',args:{path:'sample.txt'}}),error=>!(error instanceof TypeError)&&error.message.includes('папк'));
+await assert.rejects(()=>runAdapter({...input,action:'execute',name:'delete_path',args:{path:outside}}),error=>/вне проекта|за пределами|разрешение/i.test(error.message));
+await assert.rejects(()=>runAdapter({...input,roots:[],action:'policy',name:'delete_path',args:{path:'sample.txt'}}),error=>!(error instanceof TypeError)&&error.message.includes('папк'));
+console.log('PASS actual bounded file read works; outside reads, unapproved writes, delete_path bounds and private web targets are blocked');
 const cli=await new Promise((resolve,reject)=>{const child=spawn(process.execPath,[bundle],{windowsHide:true,stdio:['pipe','pipe','pipe']});let stdout='',stderr='';child.stdout.on('data',d=>stdout+=d);child.stderr.on('data',d=>stderr+=d);child.on('error',reject);child.on('close',code=>resolve({code,stdout,stderr}));child.stdin.end(JSON.stringify({...input,action:'execute',name:'read_text_file',args:{path:'sample.txt',startLine:2,lineCount:1}}));});
 assert.equal(cli.code,0,cli.stderr);const response=JSON.parse(cli.stdout);assert(response.ok);assert(JSON.stringify(response.result).includes('second line'));assert(!cli.stdout.includes(key));
 console.log('PASS standalone bundled CLI preserves one JSON response and resolves adjacent filesystem resources');

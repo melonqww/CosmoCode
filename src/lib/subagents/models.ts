@@ -1,4 +1,4 @@
-import { apiPresetKeys, apiPresetLabel } from "../apiPresets";
+import { getEnabledApiModels, getApiModelContextWindow } from "../apiPresets";
 import { contextChoices, formatApiModelName, modelDisplayName } from "../modelCatalog";
 import type { Hardware } from "../hardwareAdvisor";
 import type { LocalModel } from "../localInference";
@@ -177,49 +177,9 @@ export function listSubagentModels(params: {
     });
   }
 
-  if (apiConfig) {
-    const seen = new Set<string>();
-    for (const preset of apiPresetKeys(apiConfig)) {
-      const entry = apiConfig.providers?.[preset];
-      if (!entry) continue;
-      if (!entry.apiKey && !entry.baseUrl) continue;
-      const disabled = new Set(entry.disabledModels ?? []);
-      const models = entry.models?.length ? entry.models : entry.model ? [entry.model] : [];
-      const label = apiPresetLabel(apiConfig, preset);
-      for (const modelId of models) {
-        if (!modelId || disabled.has(modelId)) continue;
-        const fullId = `api:${preset}:${modelId}`;
-        if (seen.has(fullId)) continue;
-        seen.add(fullId);
-        options.push({
-          id: fullId,
-          displayName: formatApiModelName(modelId),
-          kind: "api",
-          providerLabel: label,
-          maxContext: entry.modelContexts?.[modelId] ?? apiConfig.modelContexts?.[modelId] ?? 128000,
-          fitsNow: true,
-        });
-      }
-    }
-    if (!seen.size && apiConfig.enabled && (apiConfig.models?.length || apiConfig.model)) {
-      const preset = apiConfig.preset ?? "openrouter";
-      const label = apiPresetLabel(apiConfig, preset);
-      const models = apiConfig.models?.length ? apiConfig.models : [apiConfig.model];
-      for (const modelId of models) {
-        if (!modelId) continue;
-        const fullId = `api:${preset}:${modelId}`;
-        if (seen.has(fullId)) continue;
-        seen.add(fullId);
-        options.push({
-          id: fullId,
-          displayName: formatApiModelName(modelId),
-          kind: "api",
-          providerLabel: label,
-          maxContext: apiConfig.modelContexts?.[modelId] ?? 128000,
-          fitsNow: true,
-        });
-      }
-    }
+  for (const item of getEnabledApiModels(apiConfig)) {
+    options.push({ id: item.apiId, displayName: formatApiModelName(item.modelId), kind: "api",
+      providerLabel: item.presetLabel, maxContext: getApiModelContextWindow(apiConfig, item.apiId) ?? 128000, fitsNow: true });
   }
 
   return options;

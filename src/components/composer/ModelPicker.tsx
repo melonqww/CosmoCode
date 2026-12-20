@@ -17,7 +17,7 @@ import type { useModelSpeeds } from "../../lib/useModelSpeeds";
 import { HardwareBadge } from "../models/HardwareAdvice";
 import { ThinkingControls } from "../models/ThinkingControls";
 import "../models/ModelTuning.css";
-import { getEnabledApiModels } from "../settings/ApiProviderSettings";
+import { getEnabledApiModels } from "../../lib/apiPresets";
 
 type HardwareAssessment = ComponentProps<typeof HardwareBadge>["assessment"];
 type ThinkingPreferences = NonNullable<ComponentProps<typeof ThinkingControls>["sharedPreferences"]>;

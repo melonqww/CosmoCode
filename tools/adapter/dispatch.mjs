@@ -46,12 +46,35 @@ export async function executeAdapter(input, resourceDir) {
         if (name === "delete_path") {
             if (typeof args.path !== "string" || !args.path.trim())
                 throw new Error("Укажите путь для удаления.");
-            const requested = path.resolve(input.roots[0], args.path);
-            if ((await lstat(requested)).isSymbolicLink())
-                throw new Error("Удаление символических ссылок этим инструментом запрещено.");
+            if (!Array.isArray(input.roots) || !input.roots.length)
+                throw new Error("Файловые инструменты доступны только в проекте с выбранной папкой.");
+            const realRoots = await Promise.all(input.roots.map(root => realpath(root)));
+            const isWithinRoots = (candidate) => realRoots.some(base => {
+                const relative = path.relative(base, candidate);
+                return relative === "" || (!relative.startsWith(".." + path.sep) && relative !== ".." && !path.isAbsolute(relative));
+            });
+            const requested = path.resolve(realRoots[0], args.path);
+            if (realRoots.some(base => path.relative(base, requested) === ""))
+                throw new Error("Удаление корневой папки проекта запрещено.");
+            const parentDir = path.dirname(requested);
+            if (parentDir !== requested) {
+                let realParent = null;
+                try { realParent = await realpath(parentDir); } catch { realParent = null; }
+                if (realParent && !isWithinRoots(realParent))
+                    throw new Error("Путь находится за пределами папок проекта. Операция заблокирована.");
+                if (!realParent)
+                    await checkedPath(input, args.path, true);
+                else {
+                    const leaf = path.join(realParent, path.basename(requested));
+                    if (!isWithinRoots(leaf))
+                        throw new Error("Путь находится за пределами папок проекта. Операция заблокирована.");
+                    if ((await lstat(leaf)).isSymbolicLink())
+                        throw new Error("Удаление символических ссылок этим инструментом запрещено.");
+                }
+            }
             const target = await checkedPath(input, args.path);
-            for (const root of input.roots)
-                if (path.relative(await realpath(root), target) === "")
+            for (const base of realRoots)
+                if (path.relative(base, target) === "")
                     throw new Error("Удаление корневой папки проекта запрещено.");
             const info = await stat(target);
             if (info.isDirectory() && args.recursive !== true)

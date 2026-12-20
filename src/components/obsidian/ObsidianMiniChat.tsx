@@ -1,9 +1,10 @@
+import { invoke } from "@tauri-apps/api/core";
 import { prepareChatContext } from "../../lib/chat/context";
 import { enableChatNotifications, notifyChatFinished } from "../../lib/notifications";
 import { formatTurnNavigationHint, matchesHotkey, resolveHotkeys, type HotkeyMap } from "../../lib/hotkeys";
 import { resolveLocalModelContext } from "../../lib/modelContext";
 import { useApiModelContext } from "../../lib/useApiModelContext";
-import { DEFAULT_API_CONTEXT_WINDOW, getEnabledApiModels, parseApiModelRef } from "../settings/ApiProviderSettings";
+import { DEFAULT_API_CONTEXT_WINDOW, getEnabledApiModels, parseApiModelRef } from "../../lib/apiPresets";
 import { ModelCapabilityIcons } from "../models/ModelCapabilityIcons";
 import { loadRegistryModalities, resolveApiModelModalities, resolveLocalModelModalities } from "../../lib/modelModalities";
 import {
@@ -657,8 +658,13 @@ export function ObsidianMiniChat({
     let summary = prunedBeforeSend.summary;
     let summaryUpdatedAt = prunedBeforeSend.summaryUpdatedAt;
     let historyStart = prunedBeforeSend.historyStart;
+    let modelRegistered = false;
 
     try {
+      if (!selectedModel.startsWith("api:")) {
+        await invoke("begin_model_task", { requestId: reqId, model: selectedModel });
+        modelRegistered = true;
+      }
       const toSaved = (items: MiniMessage[]): SavedMessage[] =>
         items.map((m) => ({
           id: m.id,
@@ -755,6 +761,7 @@ export function ObsidianMiniChat({
         trace = finalMessages;
         const toolBase = finalMessages.length;
         const pass = await runWithTools({
+          managedIntegrations: false,
           requestId: reqId,
           model: selectedModel,
           messages: finalMessages,
@@ -871,6 +878,7 @@ export function ObsidianMiniChat({
         );
       }
     } finally {
+      if (modelRegistered) await invoke("finish_model_task", { requestId: reqId }).catch(() => {});
       setStored(current=>({...current,tokenUsage:(current.tokenUsage ?? []).map(record=>
         record.requestId===reqId && record.status==="running" ? {...record,status:"incomplete" as const} : record,
       )}));

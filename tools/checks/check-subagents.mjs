@@ -274,3 +274,17 @@ for (const scenario of [
   assert.equal(JSON.stringify(host.settings), nativePreferencesBefore);
 }
 console.log("PASS local toggle, mandatory reasoning, exact effort levels and API child controls stay isolated from saved settings");
+
+// Confirm mode from parent must not be silently escalated to 'auto', and legacy 2-segment API refs keep a non-empty display name.
+invokeLog.length = 0;
+const confirmRes = await runSubagentTask({
+  host: { ...host, accessMode: "confirm", parentModel: "api:gpt-4o" },
+  args: { name: "Confirm check", task: "Inspect safely" },
+  parentCanceled: () => false,
+  onParentEventUpdate() {}, queue,
+  executeLoop: async () => ({ content: "OK", thinking: "", done: true, promptTokens: 10, outputTokens: 1, doneReason: "stop", stage: "answer", resetContent: false, contextTokens: 11 }),
+});
+const confirmPrep = invokeLog.find((c) => c.cmd === "prepare_agent_tools");
+assert.equal(confirmPrep?.payload?.mode, "confirm", "Subagent must inherit 'confirm' mode when parent requires confirmation");
+assert.match(confirmRes.modelDisplayName, /gpt[\s-]*4o/i, "Legacy 2-segment api:<modelId> must keep a readable display name");
+console.log("PASS subagent inherits 'confirm' mode and formats legacy 2-segment API model names");

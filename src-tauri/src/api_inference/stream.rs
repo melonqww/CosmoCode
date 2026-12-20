@@ -175,6 +175,7 @@ pub(super) async fn stream_chat(
     let mut prompt_tokens: u64 = 0;
     let mut output_tokens: u64 = 0;
     let mut done_reason = String::new();
+    let mut seen_done = false;
     let mut has_usage = false;
     let mut input_known = false;
     let mut output_known = false;
@@ -255,7 +256,11 @@ pub(super) async fn stream_chat(
                 continue;
             };
             let data = data.trim();
-            if data.is_empty() || data == "[DONE]" {
+            if data.is_empty() {
+                continue;
+            }
+            if data == "[DONE]" {
+                seen_done = true;
                 continue;
             }
             let Ok(parsed) = serde_json::from_str::<Value>(data) else {
@@ -441,25 +446,13 @@ pub(super) async fn stream_chat(
         }));
     }
 
-    let formatted_calls: Vec<Value> = tool_calls
-        .into_iter()
-        .filter(|tc| !tc.name.is_empty())
-        .enumerate()
-        .map(|(idx, tc)| {
-            let parsed_args = serde_json::from_str::<Value>(&tc.args).unwrap_or_else(|_| json!({}));
-            let mut obj = json!({
-                "id": if tc.id.is_empty() { format!("call_{idx}") } else { tc.id },
-                "function": {
-                    "name": tc.name,
-                    "arguments": parsed_args,
-                }
-            });
-            if let Some(extra) = tc.extra_content {
-                obj["extra_content"] = extra;
-            }
-            obj
-        })
-        .collect();
+    ensure_stream_completed(
+        seen_done,
+        &done_reason,
+        !content.is_empty() || !thinking.is_empty(),
+    )?;
+
+    let formatted_calls = finalize_tool_calls(tool_calls, &done_reason)?;
 
     let total_context = prompt_tokens + output_tokens;
     let elapsed_ns = started.elapsed().as_nanos().min(u64::MAX as u128) as u64;
@@ -507,4 +500,112 @@ pub(super) async fn stream_chat(
         "effectiveContext": effective_ctx,
         "toolCalls": formatted_calls,
     }))
+}
+
+fn ensure_stream_completed(
+    seen_done: bool,
+    done_reason: &str,
+    has_partial: bool,
+) -> Result<(), String> {
+    if seen_done || !done_reason.is_empty() {
+        return Ok(());
+    }
+    if has_partial {
+        return Err("Поток ответа API завершился неожиданно. Уже полученный текст сохранён. Повторный запрос может быть тарифицирован провайдером заново.".into());
+    }
+    Err("Поток ответа API завершился без ответа. Если провайдер успел обработать запрос, повторная отправка может быть тарифицирована заново.".into())
+}
+
+fn finalize_tool_calls(
+    tool_calls: Vec<StreamedToolCall>,
+    done_reason: &str,
+) -> Result<Vec<Value>, String> {
+    if done_reason == "length" {
+        return Ok(Vec::new());
+    }
+    let mut formatted_calls = Vec::new();
+    for (idx, tc) in tool_calls
+        .into_iter()
+        .filter(|tc| !tc.name.is_empty())
+        .enumerate()
+    {
+        let parsed_args: Value = if tc.args.trim().is_empty() {
+            json!({})
+        } else {
+            serde_json::from_str::<Value>(&tc.args)
+                .map_err(|_| "Неполные аргументы инструмента".to_owned())?
+        };
+        if !parsed_args.is_object() {
+            return Err("Некорректный вызов инструмента".into());
+        }
+        let mut obj = json!({
+            "id": if tc.id.is_empty() { format!("call_{idx}") } else { tc.id },
+            "function": {
+                "name": tc.name,
+                "arguments": parsed_args,
+            }
+        });
+        if let Some(extra) = tc.extra_content {
+            obj["extra_content"] = extra;
+        }
+        formatted_calls.push(obj);
+    }
+    Ok(formatted_calls)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn premature_stream_eof_is_rejected_while_done_or_finish_reason_succeeds() {
+        assert!(ensure_stream_completed(true, "", false).is_ok());
+        assert!(ensure_stream_completed(false, "stop", false).is_ok());
+        let partial_err = ensure_stream_completed(false, "", true).unwrap_err();
+        assert!(partial_err.contains("сохранён"));
+        let empty_err = ensure_stream_completed(false, "", false).unwrap_err();
+        assert!(empty_err.contains("без ответа"));
+    }
+
+    #[test]
+    fn api_tool_calls_reject_malformed_json_and_drop_length_truncated_calls() {
+        let truncated = vec![StreamedToolCall {
+            id: "call_1".into(),
+            name: "write_file".into(),
+            args: "{\"path\":\"a.txt\"".into(),
+            extra_content: None,
+        }];
+        assert_eq!(finalize_tool_calls(truncated.clone(), "length").unwrap(), Vec::<Value>::new());
+        assert!(finalize_tool_calls(truncated, "tool_calls").is_err());
+
+        let non_object = vec![StreamedToolCall {
+            id: "call_2".into(),
+            name: "write_file".into(),
+            args: "[1,2,3]".into(),
+            extra_content: None,
+        }];
+        assert!(finalize_tool_calls(non_object, "tool_calls").is_err());
+
+        let valid = vec![
+            StreamedToolCall {
+                id: "".into(),
+                name: "list_directory".into(),
+                args: "".into(),
+                extra_content: None,
+            },
+            StreamedToolCall {
+                id: "call_ok".into(),
+                name: "read_text_file".into(),
+                args: r#"{"path":"README.md"}"#.into(),
+                extra_content: Some(json!({"sig":"abc"})),
+            },
+        ];
+        let out = finalize_tool_calls(valid, "tool_calls").unwrap();
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0]["id"], "call_0");
+        assert_eq!(out[0]["function"]["arguments"], json!({}));
+        assert_eq!(out[1]["id"], "call_ok");
+        assert_eq!(out[1]["function"]["arguments"]["path"], "README.md");
+        assert_eq!(out[1]["extra_content"]["sig"], "abc");
+    }
 }

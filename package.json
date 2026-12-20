@@ -84,7 +84,9 @@
     "test:adapter-modules": "node tools/checks/check-adapter-modules.mjs",
     "test:module-boundaries": "node tools/checks/check-module-boundaries.mjs",
     "test:platform-modules": "node tools/checks/check-platform-modules.mjs",
-    "test:chat-hosts": "node tools/checks/check-chat-hosts.mjs"
+    "test:chat-hosts": "node tools/checks/check-chat-hosts.mjs",
+    "test:review-fixes": "node tools/checks/check-review-fixes.mjs",
+    "test:chat-recovery": "node tools/checks/check-chat-recovery.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.31.0",

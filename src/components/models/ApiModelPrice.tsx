@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { ApiProviderConfig } from "../../types/workspace";
-import { parseApiModelRef } from "../settings/ApiProviderSettings";
+import { parseApiModelRef } from "../../lib/apiPresets";
 import { t } from "../../i18n";
 type Price = {text?:{input?:{price?:number;overrides?:unknown[]};output?:{price?:number;overrides?:unknown[]}}};
 const cache = new Map<string,Promise<Record<string,Price>>>();

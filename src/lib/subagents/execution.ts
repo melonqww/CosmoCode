@@ -5,6 +5,7 @@ import { mergeAgentActivity } from "../selectedSkillActivity";
 import type { AgentEvent, DocumentArtifact, ToolSource } from "../chatLifecycle";
 import { countLocalText, outputBudget, type InferenceMessage, type StreamUpdate } from "../localInference";
 import { formatApiModelName, modelDisplayName } from "../modelCatalog";
+import { parseApiModelRef } from "../apiPresets";
 import type { ContextBreakdown } from "../contextBreakdown";
 import {
   buildPersistentMemoryPrompt,
@@ -66,7 +67,9 @@ export async function runSubagentTask(params: {
   const matchedOption = resolvedOption ?? availableModels.find((o) => o.id === targetModel);
   const targetDisplayName =
     matchedOption?.displayName ??
-    (targetModel.startsWith("api:") ? formatApiModelName(targetModel.split(":").slice(2).join(":")) : modelDisplayName(targetModel));
+    (targetModel.startsWith("api:")
+      ? formatApiModelName(parseApiModelRef(targetModel)?.modelId ?? targetModel.slice(4))
+      : modelDisplayName(targetModel));
   const maxContext = matchedOption?.maxContext ?? (targetModel.startsWith("api:") ? 128000 : 128000);
   const contextLimit = resolveSubagentContextLimit(
     args.contextLimit,
@@ -325,7 +328,7 @@ export async function runSubagentTask(params: {
     const prepared = await invoke<{ tools: unknown[] }>("prepare_agent_tools", {
       requestId: subagentRequestId,
       roots,
-      mode: "auto",
+      mode: host.accessMode === "confirm" ? "confirm" : "auto",
       planning: false,
     });
     toolsPrepared = true;
@@ -527,8 +530,7 @@ export async function runSubagentTask(params: {
               "edit_file",
               "apply_patch",
               "create_directory",
-              "delete_file",
-              "move_file",
+              "delete_path",
               "create_document",
               "create_spreadsheet",
             ].includes(event.toolName ?? "");

@@ -4,7 +4,6 @@ use serde_json::{json, Value};
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
-    time::Duration,
 };
 use tauri::{ipc::Channel, Manager, State};
 use tokio::sync::Notify;
@@ -200,15 +199,30 @@ mod thinking_tests {
     #[test]
     fn per_request_thinking_does_not_change_saved_controls_and_honors_model_support() {
         let profiles = json!({"model":{"enabled":true,"level":"high"}});
-        assert_eq!(request_thinking(&profiles, "model", &Value::Null).unwrap(), "high");
-        assert_eq!(request_thinking(&profiles, "model", &json!(false)).unwrap(), false);
-        assert_eq!(request_thinking(&profiles, "model", &json!("low")).unwrap(), "low");
+        assert_eq!(
+            request_thinking(&profiles, "model", &Value::Null).unwrap(),
+            "high"
+        );
+        assert_eq!(
+            request_thinking(&profiles, "model", &json!(false)).unwrap(),
+            false
+        );
+        assert_eq!(
+            request_thinking(&profiles, "model", &json!("low")).unwrap(),
+            "low"
+        );
         assert_eq!(profiles["model"]["level"], "high");
         for invalid in [json!(123), json!({"enabled":false}), json!("a".repeat(33))] {
             assert!(request_thinking(&profiles, "model", &invalid).is_err());
         }
         let preference = request_thinking(&profiles, "model", &json!(false)).unwrap();
-        assert_eq!(crate::model_compatibility::requested_thinking(preference, &json!({"mode":"always","values":[true],"default":true})), true);
+        assert_eq!(
+            crate::model_compatibility::requested_thinking(
+                preference,
+                &json!({"mode":"always","values":[true],"default":true})
+            ),
+            true
+        );
         let request: ChatRequest = serde_json::from_value(json!({"requestId":"fixture","model":"model","messages":[],"contextLimit":4096,"outputLimit":512,"thinking":"low"})).unwrap();
         assert_eq!(request.requested_thinking, "low");
     }
@@ -228,16 +242,6 @@ pub struct StreamUpdate {
     context_tokens: u64,
     effective_context: u32,
     tool_calls: Vec<Value>,
-}
-
-fn client() -> Result<reqwest::Client, String> {
-    reqwest::Client::builder()
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .connect_timeout(Duration::from_secs(5))
-        .timeout(Duration::from_secs(900))
-        .build()
-        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -365,24 +369,78 @@ pub async fn local_chat(
     drop(registration);
     if matches!(request.purpose, RequestPurpose::Chat) {
         if let Ok(response) = &result {
-            let checked_context = if response.effective_context > 0 { response.effective_context } else { request.context_limit };
+            let checked_context = if response.effective_context > 0 {
+                response.effective_context
+            } else {
+                request.context_limit
+            };
             if response.done_reason == "stop" && !response.content.trim().is_empty() {
-                crate::model_compatibility::record_check(&app, &request.model, &support, "text", "observed", "completed_response", checked_context);
+                crate::model_compatibility::record_check(
+                    &app,
+                    &request.model,
+                    &support,
+                    "text",
+                    "observed",
+                    "completed_response",
+                    checked_context,
+                );
             }
             if !response.tool_calls.is_empty() {
-                crate::model_compatibility::record_check(&app, &request.model, &support, "tools", "observed", "structured_call", checked_context);
+                crate::model_compatibility::record_check(
+                    &app,
+                    &request.model,
+                    &support,
+                    "tools",
+                    "observed",
+                    "structured_call",
+                    checked_context,
+                );
             }
             if !response.thinking.trim().is_empty() {
-                crate::model_compatibility::record_check(&app, &request.model, &support, "reasoning", "observed", "reasoning_received", checked_context);
+                crate::model_compatibility::record_check(
+                    &app,
+                    &request.model,
+                    &support,
+                    "reasoning",
+                    "observed",
+                    "reasoning_received",
+                    checked_context,
+                );
             }
-            if request.messages.iter().any(|m| !m.images.is_empty()) && (!response.content.trim().is_empty() || !response.tool_calls.is_empty()) {
-                crate::model_compatibility::record_check(&app, &request.model, &support, "images", "observed", "image_request_completed", checked_context);
+            if request.messages.iter().any(|m| !m.images.is_empty())
+                && (!response.content.trim().is_empty() || !response.tool_calls.is_empty())
+            {
+                crate::model_compatibility::record_check(
+                    &app,
+                    &request.model,
+                    &support,
+                    "images",
+                    "observed",
+                    "image_request_completed",
+                    checked_context,
+                );
             }
         } else if let Err(error) = &result {
             if error.contains("local_template_tools_unsupported") {
-                crate::model_compatibility::record_check(&app, &request.model, &support, "tools", "blocked", "template_tools_unsupported", request.context_limit);
+                crate::model_compatibility::record_check(
+                    &app,
+                    &request.model,
+                    &support,
+                    "tools",
+                    "blocked",
+                    "template_tools_unsupported",
+                    request.context_limit,
+                );
             } else if error.contains("error parsing tool call") || error.contains("peg-native") {
-                crate::model_compatibility::record_check(&app, &request.model, &support, "tools", "failed", "tool_call_parse_error", request.context_limit);
+                crate::model_compatibility::record_check(
+                    &app,
+                    &request.model,
+                    &support,
+                    "tools",
+                    "failed",
+                    "tool_call_parse_error",
+                    request.context_limit,
+                );
             }
         }
         if let Ok(response) = &result {
@@ -561,7 +619,6 @@ async fn stream_chat(
         json!(false)
     };
     let think = thinking_value != false;
-    let http = client()?;
     let mut configured = request.clone();
     configured.messages = normalize_local_messages(&request.messages);
     if matches!(request.purpose, RequestPurpose::Chat) {
@@ -784,7 +841,7 @@ async fn stream_chat(
     let Some((ep, payload, _, clipped)) = direct else {
         return Err("Локальный движок llama-server не инициализирован".into());
     };
-    let _ = (&http, &token_profile, &body);
+    let _ = (&token_profile, &body);
     tokio::select! {
         biased;
         _=cancel.notified()=>Err("Генерация остановлена".into()),

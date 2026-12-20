@@ -29,6 +29,19 @@ impl Drop for FileLease {
         self.coordinator.changed.notify_waiters();
     }
 }
+// Lease/version comparison keys preserve POSIX case and literal backslashes.
+fn comparison_path(path: &str, windows: bool) -> String {
+    if !windows {
+        return path.trim_end_matches('/').to_owned();
+    }
+    let normalized = path.replace('\\', "/");
+    let stripped = normalized
+        .strip_prefix("//?/UNC/")
+        .map(|rest| format!("//{rest}"))
+        .or_else(|| normalized.strip_prefix("//?/").map(str::to_owned))
+        .unwrap_or(normalized);
+    stripped.trim_end_matches('/').to_lowercase()
+}
 fn overlaps(left: &[String], right: &[String]) -> bool {
     left.is_empty()
         || right.is_empty()
@@ -55,15 +68,7 @@ pub(super) async fn file_lease_mode(
 ) -> Result<FileLease, String> {
     let paths = paths
         .into_iter()
-        .map(|p| {
-            let normalized = p.replace('\\', "/");
-            let stripped = normalized
-                .strip_prefix("//?/UNC/")
-                .map(|rest| format!("//{rest}"))
-                .or_else(|| normalized.strip_prefix("//?/").map(str::to_owned))
-                .unwrap_or(normalized);
-            stripped.trim_end_matches('/').to_lowercase()
-        })
+        .map(|p| comparison_path(&p, cfg!(windows)))
         .collect::<Vec<_>>();
     loop {
         let changed = coordinator.changed.notified();
@@ -109,12 +114,10 @@ pub(super) fn canonical_target(path: PathBuf) -> Option<String> {
     for part in suffix.into_iter().rev() {
         resolved.push(part);
     }
-    Some(
-        crate::fs_util::strip_windows_prefix(&resolved)
-            .to_string_lossy()
-            .replace('\\', "/")
-            .to_lowercase(),
-    )
+    Some(comparison_path(
+        &crate::fs_util::strip_windows_prefix(&resolved).to_string_lossy(),
+        cfg!(windows),
+    ))
 }
 pub(super) fn tool_paths(session: &Session, args: &Value) -> Vec<String> {
     let values = if let Some(paths) = args["paths"].as_array() {
@@ -137,6 +140,31 @@ pub(super) fn tool_paths(session: &Session, args: &Value) -> Vec<String> {
 #[cfg(test)]
 mod audit_tests {
     use super::*;
+    #[test]
+    fn path_keys_are_case_sensitive_only_on_posix() {
+        assert_ne!(
+            comparison_path("/tmp/Abc", false),
+            comparison_path("/tmp/abc", false)
+        );
+        assert_eq!(comparison_path("/tmp/a\\b", false), "/tmp/a\\b");
+        assert_eq!(
+            comparison_path("C:\\Abc\\", true),
+            comparison_path("c:/abc", true)
+        );
+    }
+    #[cfg(not(windows))]
+    #[test]
+    fn actual_mixed_case_file_retains_read_version_on_posix() {
+        let root = std::env::temp_dir().join(format!("cosmocode-Case-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let file = root.join("MixedCase.txt");
+        std::fs::write(&file, "marker").unwrap();
+        let canonical = canonical_target(file.clone()).unwrap();
+        assert!(canonical.ends_with("/MixedCase.txt"));
+        assert!(file_version(&canonical).is_some());
+        std::fs::remove_file(file).unwrap();
+        std::fs::remove_dir(root).unwrap();
+    }
     #[test]
     fn missing_file_retains_the_read_target() {
         let root =

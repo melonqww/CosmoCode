@@ -42,6 +42,11 @@ const {ObsidianMiniChat}=await import(pathToFileURL(path.join(directory,'mini.mj
 const {runChatSend,runSubagentTask,SubagentExecutionQueue}=await import(pathToFileURL(path.join(directory,'hosts.mjs')).href);
 const done={content:'fixture reply',thinking:'',done:true,promptTokens:10,outputTokens:2,doneReason:'stop',stage:'answer',resetContent:false,contextTokens:12};
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return {resolve,reject,promise};};
+function assertResidency(requestId){
+ const begins=nativeCalls.filter(x=>x.name==='begin_model_task'&&x.args.requestId===requestId);
+ const ends=nativeCalls.filter(x=>x.name==='finish_model_task'&&x.args.requestId===requestId);
+ assert.equal(begins.length,1);assert.equal(ends.length,1);
+}
 const tick=()=>new Promise(r=>setTimeout(r,0));
 const props={vaultPath:'D:/selected-vault',vaultName:'Selected',activeNotePath:'note.md',localModels:[{name:'fixture-model',size:1}],defaultModel:'fixture-model',defaultContext:32000};
 const root=createRoot(document.getElementById('root'));
@@ -52,10 +57,12 @@ globalThis.hostLoop=args=>{captured=args;ready.resolve();return gate.promise;};
 await draft('Read this vault only');let running;
 await act(async()=>{running=hostView.handleSend();await ready.promise;});
 assert.equal(captured.obsidianVaultPath,props.vaultPath);assert.equal(captured.obsidianPrimary,true);
+assert.equal(captured.managedIntegrations,false);
 assert(!captured.roots?.includes('D:/other-vault'));
 await act(async()=>root.render(React.createElement(ObsidianMiniChat,{...props,hidden:true})));
 assert.equal(captured.canceled(),false);assert(!nativeCalls.some(x=>x.name==='cancel_local_chat'));
 await act(async()=>{gate.resolve(done);await running;});
+assertResidency(captured.requestId);
 assert.equal(hostView.stored.messages.at(-1).run.status,'completed');
 console.log('PASS actual vault send callback retains selected scope and finishes while its panel is hidden');
 for(const cancel of [false,true]){
@@ -63,18 +70,25 @@ for(const cancel of [false,true]){
  await draft(cancel?'Cancel fixture':'Fail fixture');
  await act(async()=>{running=hostView.handleSend();await ready.promise;});
  await act(async()=>{if(cancel)hostView.handleStop();gate.reject(new Error(cancel?'fixture stopped':'fixture unavailable'));await running;});
+ assertResidency(captured.requestId);
  assert.equal(hostView.stored.messages.at(-1).run.status,'interrupted');assert(hostView.stored.messages.at(-1).error);
 }
 console.log('PASS actual vault errors and explicit cancellation remain interrupted in saved history');
 let attempts=0,compactInput;const before=structuredClone(hostView.stored.messages);
 const trace={role:'tool',tool_name:'read_text_file',content:'Actual read marker'};
-globalThis.hostLoop=async args=>{assert.equal(args.obsidianVaultPath,props.vaultPath);if(++attempts===1){args.messages.push(trace);return {...done,doneReason:'context_limit',content:'partial'};}return done;};
+globalThis.hostLoop=async args=>{captured=args;assert.equal(args.obsidianVaultPath,props.vaultPath);if(++attempts===1){args.messages.push(trace);return {...done,doneReason:'context_limit',content:'partial'};}return done;};
 globalThis.hostCompact=async args=>{compactInput=args;return {summary:'{"goal":"fixture prior task"}',historyStart:0};};
 await draft('Continue after context limit');await act(async()=>hostView.handleSend());
 assert.equal(attempts,2);assert(compactInput.interrupted.reasoning.includes('Actual read marker'));
+assertResidency(captured.requestId);
 for(const old of before)assert.deepEqual(hostView.stored.messages.find(x=>x.id===old.id),old);
 assert.equal(hostView.stored.messages.at(-1).run.status,'completed');
 console.log('PASS actual vault context-limit recovery passes tool provenance to compaction and preserves original saved messages');
+const residencyBeforeApi=nativeCalls.filter(x=>['begin_model_task','finish_model_task'].includes(x.name)).length;
+await act(async()=>root.render(React.createElement(ObsidianMiniChat,{...props,vaultPath:'D:/api-vault',defaultModel:'api:openai:fixture',localModels:[],apiProvider:{enabled:true,preset:'openai',baseUrl:'https://example.invalid/v1',apiKey:'fixture',model:'fixture',models:['fixture'],providers:{}}})));
+globalThis.hostLoop=async args=>{assert(args.model.startsWith('api:'));assert.equal(args.managedIntegrations,false);return done;};
+await draft('API host fixture');await act(async()=>hostView.handleSend());
+assert.equal(nativeCalls.filter(x=>['begin_model_task','finish_model_task'].includes(x.name)).length,residencyBeforeApi);
 await act(async()=>root.unmount());
 
 // The executor owns project isolation and confirmations independently of the vault host.
@@ -89,17 +103,17 @@ for(const failure of [false,true,"cancel"]){
 console.log('PASS actual subagent execution preserves project roots, denied confirmations, failure and cancellation status');
 
 const noop=()=>{};
-for(const projectMode of [false,true])for(const outcome of ["done","error","cancel","context"]){
+for(const projectMode of [false,true])for(const outcome of ["done","error","cancel","context","stalled_context"]){
  let mainChats=[{id:'main-chat',title:'Main fixture',projectId:projectMode?'project':null,localModel:'fixture-model',messages:[{id:'old-user',role:'user',text:'Earlier request'},{id:'old-assistant',role:'assistant',text:'Earlier answer',toolTrace:[{role:'tool',tool_name:'read_text_file',content:'Saved original trace'}]}]}];
  const selected=mainChats[0];const originalMessages=structuredClone(selected.messages);let modelRequests=0,mainCompact;const notices=[];
  globalThis.hostCompact=async args=>{mainCompact=args;return {id:'fixture-version',summary:JSON.stringify({goal:'Earlier goal',requirements:[],decisions:[],facts:[],artifacts:[],pending_tasks:[],open_questions:[],uncertainties:[]}),historyStart:0,sourceMessageIds:[],retainedTokens:100,summaryTokens:20,createdAt:Date.now(),model:'fixture-model'};};
  const mainIPC=globalThis.hostIPC;
  globalThis.hostIPC=async(name,args)=>{if(name==='load_history_pdf_sources'||name==='load_task_memory_sources')return [];if(name==='search_context_fragments')return {fragments:[],pendingMessages:0};if(name==='project_rules')return '';if(name==='project_repo_map')return {mapText:''};if(name==='persistent_memory_get')return {entries:[]};return mainIPC(name,args);};
- globalThis.hostLoop=async args=>{modelRequests++;assert.deepEqual(prepared.roots,projectMode?['D:/selected-project']:[]);assert.deepEqual(args.subagentHost?.project.folderPaths??[],projectMode?['D:/selected-project']:[]);assert.equal(args.obsidianVaultPath,undefined);if(outcome==='error')throw Error('fixture unavailable');if(outcome==='cancel'){ctx.activeInference.current.get(selected.id).cancel=true;throw Error('fixture stopped');}if(outcome==='context'&&modelRequests===1){args.messages.push({role:'tool',tool_name:'read_text_file',content:'Main recovery marker'});args.onHistory?.();return {...done,content:'partial',doneReason:'context_limit'};}return done;};
+ globalThis.hostLoop=async args=>{modelRequests++;if(modelRequests>6)throw Error('Unbounded context retry');assert.deepEqual(prepared.roots,projectMode?['D:/selected-project']:[]);assert.deepEqual(args.subagentHost?.project.folderPaths??[],projectMode?['D:/selected-project']:[]);assert.equal(args.obsidianVaultPath,undefined);if(outcome==='error')throw Error('fixture unavailable');if(outcome==='cancel'){ctx.activeInference.current.get(selected.id).cancel=true;throw Error('fixture stopped');}if(outcome==='stalled_context')return {...done,content:'partial',doneReason:'context_limit'};if(outcome==='context'&&modelRequests===1){args.messages.push({role:'tool',tool_name:'read_text_file',content:'Main recovery marker'});args.onHistory?.();return {...done,content:'partial',doneReason:'context_limit'};}return done;};
  const ctx={speechBusy:false,isAppExiting:()=>false,selectedChat:selected,selectedChatId:selected.id,selectedProject:projectMode?{id:'project',name:'Selected project',folderPaths:['D:/selected-project']}:null,pendingChat:null,settings:{localModel:'fixture-model',model:'fixture-model',effort:'Среднее'},draft:'Explain this task',setDraft:noop,pendingLinks:[],setPendingLinks:noop,files:[],setFiles:noop,composerMode:'send',isCurrentChatRunning:false,fileLimit:4,linkLimit:4,draftsReady:true,historyReady:true,resourceScheduler:{ready:true},modelSetup:{connected:true,models:[{name:'fixture-model'}],refresh:async()=>{}},sending:{current:new Set()},activeInference:{current:new Map()},contextLimit:32000,contextUsed:0,hardwareAssessment:{warn:false,recommendedContext:32000},hardwareWarningsEnabled:false,hardwareWarningsHidden:{},hardwareAcknowledged:{current:new Set()},advisor:{hardware:null},shownSearchNotices:{current:new Set()},setMessageEdit:noop,setRevisionSelection:noop,setDiffTarget:noop,setProjectTab:noop,planningEnabled:false,accessMode:'auto',setChats:update=>{mainChats=typeof update==='function'?update(mainChats):update;},setSelectedChatId:noop,selectedChatRef:{current:selected.id},visibleChatRef:{current:selected.id},notificationChats:{current:mainChats},questionSessions:{current:new Map()},usageListener:{current:Promise.resolve()},loadHistoryRange:async(chat,start,end)=>chat.messages.slice(start,end),flushHistory:async()=>{},requestToolApproval:async()=>false,resolveToolApproval:noop,announceChatFinished:noop,setNotice:x=>notices.push(x)};
  await runChatSend(ctx,undefined,true);
- assert.equal(modelRequests,outcome==='context'?2:1,JSON.stringify({outcome,mainChats,notices}));
- assert.equal(mainChats[0].messages.at(-1).run.status,['error','cancel'].includes(outcome)?'interrupted':'completed',JSON.stringify({outcome,mainChats}));
+ assert.equal(modelRequests,outcome==='stalled_context'?3:outcome==='context'?2:1,JSON.stringify({outcome,mainChats,notices}));
+ assert.equal(mainChats[0].messages.at(-1).run.status,['error','cancel','stalled_context'].includes(outcome)?'interrupted':'completed',JSON.stringify({outcome,mainChats}));
  for(const old of originalMessages)assert.deepEqual(mainChats[0].messages.find(m=>m.id===old.id),old);
  if(outcome==='context')assert(mainCompact.interrupted.reasoning.includes('Main recovery marker'));
  assert.equal(ctx.activeInference.current.size,0);assert.equal(ctx.sending.current.size,0);

@@ -5,6 +5,32 @@ use super::{MODALITIES_INDEX, MODELS, OPENROUTER_FALLBACK, OPENROUTER_MODELS_URL
 use std::time::Duration;
 use tauri::Emitter;
 
+fn append_bounded(bytes: &mut Vec<u8>, chunk: &[u8], limit: usize) -> Result<(), String> {
+    if chunk.len() > limit.saturating_sub(bytes.len()) {
+        return Err("Catalog response exceeds the size limit".into());
+    }
+    bytes.extend_from_slice(chunk);
+    Ok(())
+}
+
+async fn bounded_text(mut response: reqwest::Response, limit: usize) -> Result<String, String> {
+    if response
+        .content_length()
+        .is_some_and(|size| size > limit as u64)
+    {
+        return Err("Catalog response exceeds the size limit".into());
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|_| "Catalog download failed")?
+    {
+        append_bounded(&mut bytes, &chunk, limit)?;
+    }
+    String::from_utf8(bytes).map_err(|_| "Catalog text is not valid UTF-8".into())
+}
+
 pub(super) async fn refresh_openrouter_fallback(
     app: &tauri::AppHandle,
     client: &reqwest::Client,
@@ -30,12 +56,9 @@ pub(super) async fn refresh_openrouter_fallback(
     if !resp.status().is_success() {
         return;
     }
-    let Ok(text) = resp.text().await else {
+    let Ok(text) = bounded_text(resp, 16 * 1024 * 1024).await else {
         return;
     };
-    if text.len() > 16 * 1024 * 1024 {
-        return;
-    }
     let Ok(parsed) = parse_openrouter_public_modalities(&text) else {
         return;
     };
@@ -54,6 +77,49 @@ pub(super) async fn refresh_openrouter_fallback(
     }
     if let Ok(mut cache) = OPENROUTER_FALLBACK.write() {
         *cache = parsed;
+    }
+}
+
+#[cfg(test)]
+mod bounded_tests {
+    use super::*;
+    #[test]
+    fn overflow_chunk_is_rejected_before_mutating_accumulated_catalog() {
+        let mut bytes = Vec::new();
+        append_bounded(&mut bytes, b"abc", 5).unwrap();
+        assert!(append_bounded(&mut bytes, b"def", 5).is_err());
+        assert_eq!(bytes, b"abc");
+        append_bounded(&mut bytes, b"de", 5).unwrap();
+        assert!(append_bounded(&mut bytes, b"f", 5).is_err());
+        assert_eq!(bytes, b"abcde");
+    }
+
+    #[tokio::test]
+    async fn chunked_response_without_length_is_still_bounded() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut request = [0; 2048];
+            stream.read(&mut request).unwrap();
+            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n3\r\nabc\r\n3\r\ndef\r\n0\r\n\r\n");
+        });
+        let response = reqwest::Client::builder()
+            .no_proxy()
+            .timeout(Duration::from_secs(5))
+            .build()
+            .unwrap()
+            .get(format!("http://{address}"))
+            .send()
+            .await
+            .unwrap();
+        assert!(response.content_length().is_none());
+        assert!(bounded_text(response, 5).await.is_err());
+        server.join().unwrap();
     }
 }
 
