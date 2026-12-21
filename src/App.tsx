@@ -447,6 +447,51 @@ function App() {
     return () => window.removeEventListener("keydown", close);
   }, [noteCapture]);
   const [toolApproval, setToolApproval] = useState<ToolApproval | null>(null);
+  const [budgetPrompt, setBudgetPrompt] = useState<{
+    requestId: string;
+    spentUSD: number;
+    limitUSD: number;
+    model: string;
+    chatTitle: string;
+  } | null>(null);
+  const budgetQueue = useRef<
+    {
+      requestId: string;
+      info: { requestId: string; spentUSD: number; limitUSD: number; model: string; chatTitle: string };
+      resolve: (allowed: boolean) => void;
+    }[]
+  >([]);
+  function resolveBudgetApproval(allowed: boolean, requestId?: string) {
+    const entries = budgetQueue.current;
+    const selected = requestId
+      ? entries.filter((item) => item.requestId === requestId || item.requestId.startsWith(`${requestId}:`))
+      : entries.slice(0, 1);
+    budgetQueue.current = entries.filter((item) => !selected.includes(item));
+    selected.forEach((item) => item.resolve(allowed));
+    setBudgetPrompt(budgetQueue.current[0]?.info ?? null);
+  }
+  function requestBudgetApproval(info: {
+    requestId?: string;
+    spentUSD: number;
+    limitUSD: number;
+    model: string;
+    chatTitle: string;
+  }) {
+    const requestId = info.requestId ?? "";
+    if (
+      requestId &&
+      ![...activeInference.current.values()].some(
+        (run) => (run.requestId === requestId || requestId.startsWith(`${run.requestId}:`)) && !run.cancel,
+      )
+    ) {
+      return Promise.resolve(false);
+    }
+    return new Promise<boolean>((resolve) => {
+      const entryInfo = { ...info, requestId };
+      budgetQueue.current.push({ requestId, info: entryInfo, resolve });
+      setBudgetPrompt(budgetQueue.current[0]?.info ?? null);
+    });
+  }
   useEffect(() => {
     if (historyError) setNotice(historyError);
   }, [historyError]);
@@ -602,7 +647,10 @@ function App() {
       setQuestionBusy(false);
     }
   }
-  async function resumeInterruptedTask(message: Message) {
+  async function resumeInterruptedTask(
+    message: Message,
+    overrides?: Partial<Parameters<typeof runChatSend>[0]>,
+  ) {
     if (!selectedChat || questionBusy || isCurrentChatRunning) return;
     setQuestionBusy(true);
     try {
@@ -628,17 +676,67 @@ function App() {
         setNotice(t("Сначала ответьте на уточнение."));
         return;
       }
-      void send(undefined, true, undefined, {
-        original: loaded[userIndex],
-        message: loaded[position],
-        previous: loaded.slice(0, userIndex),
-        questions,
-      }).catch((reason) => setNotice(String(reason)));
+      void send(
+        undefined,
+        true,
+        undefined,
+        {
+          original: loaded[userIndex],
+          message: loaded[position],
+          previous: loaded.slice(0, userIndex),
+          questions,
+        },
+        overrides,
+      ).catch((reason) => setNotice(String(reason)));
     } catch (reason) {
       setNotice(String(reason));
     } finally {
       setQuestionBusy(false);
     }
+  }
+  function applyRecoveryAction(
+    message: Message,
+    action: { kind: "context"; context: number } | { kind: "model"; modelId: string; label: string },
+  ) {
+    if (!selectedChat || isCurrentChatRunning || questionBusy) return;
+    if (action.kind === "context") {
+      const nextContext = action.context;
+      const nextChat: Chat = { ...selectedChat, contextLimit: nextContext };
+      setChats((current) =>
+        current.map((chat) => (chat.id === selectedChat.id ? { ...chat, contextLimit: nextContext } : chat)),
+      );
+      void resumeInterruptedTask(message, {
+        selectedChat: nextChat,
+        contextLimit: nextContext,
+      });
+      return;
+    }
+    const isApi = action.modelId.startsWith("api:");
+    const display = modelDisplayName(action.modelId);
+    let nextContext: number | undefined;
+    if (!isApi) {
+      const targetMarks = contextChoices(action.modelId, !selectedProject);
+      const configured = settings.modelContexts?.[action.modelId] ?? settings.defaultContext ?? 32000;
+      const used = Math.max(0, selectedChat.contextUsed ?? 0);
+      const preferred = nearestChoice(configured, targetMarks);
+      nextContext =
+        preferred >= used
+          ? preferred
+          : (targetMarks.find((mark) => mark >= used) ?? targetMarks[targetMarks.length - 1]);
+    }
+    const nextChat: Chat = {
+      ...selectedChat,
+      model: display,
+      localModel: action.modelId,
+      ...(nextContext !== undefined ? { contextLimit: nextContext } : {}),
+    };
+    setChats((current) =>
+      current.map((chat) => (chat.id === selectedChat.id ? nextChat : chat)),
+    );
+    void resumeInterruptedTask(message, {
+      selectedChat: nextChat,
+      ...(nextContext !== undefined ? { contextLimit: nextContext } : {}),
+    });
   }
   function stopQuestion(question: UserQuestion) {
     if (questionSessions.current.has(question.requestId)) void stopGeneration();
@@ -893,7 +991,7 @@ function App() {
   )?.context;
   const estimatedContext = automaticContextWindow(
     contextUsed + Math.ceil(draft.length / 2),
-    outputBudget(contextLimit),
+    outputBudget(contextLimit, activeLocalModel),
     contextLimit,
     maximumAssessment.modelContextLimit,
   );
@@ -947,6 +1045,7 @@ function App() {
         void stopLocalChat(run.requestId);
       }
       approvalQueue.current.splice(0).forEach((item) => item.resolve(false));
+      budgetQueue.current.splice(0).forEach((item) => item.resolve(false));
     };
   }, []);
   useEffect(() => {
@@ -1242,7 +1341,7 @@ function App() {
     const maximum = await advisor.evaluate(modelName, context);
     const evaluatedContext = automaticContextWindow(
       contextUsed + Math.ceil(draft.length / 2),
-      outputBudget(context),
+      outputBudget(context, modelName),
       context,
       maximum.modelContextLimit,
     );
@@ -1741,6 +1840,7 @@ function App() {
     run.cancel = true;
     questionSessions.current.get(run.requestId)?.cancel(preserveQuestions);
     resolveToolApproval(false, run.requestId);
+    resolveBudgetApproval(false, run.requestId);
     try {
       await stopLocalChat(run.requestId);
     } catch (error) {
@@ -1846,6 +1946,7 @@ function App() {
         flushHistory,
         requestToolApproval,
         resolveToolApproval,
+        requestBudgetApproval,
         announceChatFinished,
         setNotice,
         ...overrides,
@@ -1857,7 +1958,34 @@ function App() {
     );
   }
   const anyChatRunning = chats.some((chat) => chat.messages.some((message) => isRunActive(message.run)));
-  const { automations, triggerAutomation } = useAutomationScheduler({
+  const backgroundTaskSummary = useMemo(() => {
+    const visibleChatId = !settingsOpen && !storageOpen && !automationsOpen ? selectedChatId : null;
+    const running: Chat[] = [];
+    const waiting: Chat[] = [];
+    const paused: Chat[] = [];
+    for (const chat of chats) {
+      if (chat.archived || chat.parentChatId || chat.id === visibleChatId) continue;
+      const last = chat.messages[chat.messages.length - 1];
+      const run = last?.run;
+      if (!run) continue;
+      const queued = last?.id
+        ? resourceScheduler.tasks.some((task) => task.requestId === last.id && task.status === "waiting")
+        : false;
+      if (queued) {
+        waiting.push(chat);
+      } else if (isRunActive(run)) {
+        running.push(chat);
+      } else if (
+        run.status === "interrupted" &&
+        (run.interruptedReason === "restart" || run.interruptedReason === "budget")
+      ) {
+        paused.push(chat);
+      }
+    }
+    const firstTarget = running[0] ?? waiting[0] ?? paused[0] ?? null;
+    return { running: running.length, waiting: waiting.length, paused: paused.length, firstTarget };
+  }, [chats, selectedChatId, settingsOpen, storageOpen, automationsOpen, resourceScheduler.tasks]);
+  const { automations, triggerAutomation, runningAutomationIds } = useAutomationScheduler({
     chats,
     projects,
     shuttingDown,
@@ -2052,6 +2180,42 @@ function App() {
           />,
           document.body,
         )}
+      {budgetPrompt &&
+        createPortal(
+          <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={t("Лимит расходов API")}>
+            <div className="modal-card budget-modal-card">
+              <h3>{t("Достигнут лимит расходов API")}</h3>
+              <p>
+                {t(
+                  "В чате «{{chat}}» уже израсходовано ≈ ${{spent}} (лимит: ${{limit}}). Продолжить работу с моделью {{model}}?",
+                  {
+                    chat: budgetPrompt.chatTitle,
+                    spent: budgetPrompt.spentUSD.toFixed(budgetPrompt.spentUSD < 0.01 ? 4 : 2),
+                    limit: budgetPrompt.limitUSD.toFixed(budgetPrompt.limitUSD < 0.01 ? 4 : 2),
+                    model: budgetPrompt.model,
+                  },
+                )}
+              </p>
+              <div className="budget-modal-actions">
+                <button
+                  type="button"
+                  className="secondary-action"
+                  onClick={() => resolveBudgetApproval(false, budgetPrompt.requestId)}
+                >
+                  {t("Остановить")}
+                </button>
+                <button
+                  type="button"
+                  className="primary-action"
+                  onClick={() => resolveBudgetApproval(true, budgetPrompt.requestId)}
+                >
+                  {t("Продолжить")}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
       <main
         {...fileDrop.handlers}
         className={`main-panel ${fileDrop.hover ? "file-drop-active" : ""} ${projectPanelOpen && !settingsOpen && !storageOpen && selectedProject ? "with-project-panel" : ""}`}
@@ -2114,6 +2278,7 @@ function App() {
             projects={projects}
             chats={chats}
             busyRunning={anyChatRunning}
+            runningAutomationIds={runningAutomationIds}
             onCreateWithAi={() => {
               startChat();
               setDraftForKey("new:general", "/automation ");
@@ -2299,6 +2464,7 @@ function App() {
               selectRevision={selectRevision}
               latestUserId={latestUserId}
               setMessageEdit={setMessageEdit}
+              onApplyRecovery={applyRecoveryAction}
             />
             <ChatComposer
               isActiveApiModel={isActiveApiModel}
@@ -2502,7 +2668,34 @@ function App() {
         composerKey={composerKey}
         contextLimit={contextLimit}
         isActiveApiModel={isActiveApiModel}
+        budgetLimitUSD={settings.apiBudgetLimitUSD ?? null}
+        onBudgetLimitChange={(limit) =>
+          setSettings((current) => ({ ...current, apiBudgetLimitUSD: limit }))
+        }
       />
+      {backgroundTaskSummary.firstTarget && (
+        <button
+          type="button"
+          className="background-tasks-pill"
+          onClick={() => selectChat(backgroundTaskSummary.firstTarget!)}
+          title={backgroundTaskSummary.firstTarget.title}
+        >
+          <span className="background-tasks-dot" aria-hidden="true" />
+          {[
+            backgroundTaskSummary.running > 0
+              ? t("В фоне: {{count}}", { count: backgroundTaskSummary.running })
+              : null,
+            backgroundTaskSummary.waiting > 0
+              ? t("В очереди: {{count}}", { count: backgroundTaskSummary.waiting })
+              : null,
+            backgroundTaskSummary.paused > 0
+              ? t("На паузе: {{count}}", { count: backgroundTaskSummary.paused })
+              : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </button>
+      )}
       <TooltipLayer />
       {profileError && !profileErrorDismissed && (
         <div className="profile-save-error" role="alert">

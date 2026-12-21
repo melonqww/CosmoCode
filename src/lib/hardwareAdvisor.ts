@@ -45,7 +45,7 @@ export type Assessment = {
   unsupportedContext?: boolean;
   memory?: MemoryEstimate;
 };
-const marks = [8192, 16384, 32000, 64000, 96000, 128000, 192000, 256000];
+const marks = [16000, 32000, 64000, 96000, 128000, 192000, 256000];
 const GiB = 1024 ** 3;
 export function hardwareKey(hardware: Hardware | null) {
   return hardware

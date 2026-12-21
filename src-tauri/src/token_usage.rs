@@ -86,6 +86,8 @@ impl Meter {
                 value["cached_input_tokens"].as_u64(),
             )
             .map_or(Value::Null, Value::from);
+            self.record["confirmedCostUSD"] = extract_confirmed_cost(value)
+                .map_or(Value::Null, Value::from);
         }
         if (self.record["purpose"] == "chat" || self.record["purpose"] == "calibration")
             && self.record["source"] != "api"
@@ -123,6 +125,11 @@ impl Meter {
             .and_then(|entry| entry.get("pricing").cloned())
             .unwrap_or(Value::Null);
     }
+}
+fn extract_confirmed_cost(value: &Value) -> Option<f64> {
+    value["confirmed_cost_usd"]
+        .as_f64()
+        .filter(|v| v.is_finite() && *v >= 0.0)
 }
 fn estimate_cost(
     pricing: &Value,
@@ -255,5 +262,13 @@ mod tests {
         apply_counts(&mut record, &json!({"done":true}));
         assert_eq!(record["status"], "incomplete");
         assert!(record["inputTokens"].is_null());
+        assert_eq!(
+            extract_confirmed_cost(&json!({"confirmed_cost_usd": 0.0042})),
+            Some(0.0042)
+        );
+        assert_eq!(
+            extract_confirmed_cost(&json!({"confirmed_cost_usd": -1.0})),
+            None
+        );
     }
 }

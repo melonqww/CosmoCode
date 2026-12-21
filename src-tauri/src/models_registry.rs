@@ -112,6 +112,7 @@ pub fn models_dev_context(base_url: String, model: String) -> Option<u64> {
 
 /// Best-effort lookup of a local model tag (e.g. "qwen3.5:4b", "gemma4:12b")
 /// against Models.dev entries that publish an explicit `limit.output`.
+#[allow(dead_code)]
 pub fn local_output_limit(model_tag: &str) -> Option<u32> {
     let norm = |s: &str| -> String {
         s.to_ascii_lowercase()

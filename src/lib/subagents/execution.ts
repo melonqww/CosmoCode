@@ -43,7 +43,7 @@ export async function runSubagentTask(params: {
     throw new Error("Both 'name' and 'task' are required for spawn_subagent.");
   }
 
-  const reserveRAMGB = host.settings.reserveRAMGB ?? 4;
+  const reserveRAMGB = host.settings.reserveRAMGB ?? 7;
   const availableModels = listSubagentModels({
     parentModel: host.parentModel,
     localModels: host.localModels,
@@ -499,7 +499,7 @@ export async function runSubagentTask(params: {
       model: targetModel,
       messages,
       contextLimit,
-      outputLimit: outputBudget(contextLimit),
+      outputLimit: outputBudget(contextLimit, targetModel),
       effort,
       thinkingPreference,
       roots,

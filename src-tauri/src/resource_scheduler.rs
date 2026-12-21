@@ -530,12 +530,13 @@ pub async fn acquire_speech(
 async fn metadata(app: &AppHandle, model: &str, maximum: u32) -> Result<Metadata, String> {
     let file = crate::model_library::gguf(app, model).await?;
     let runtime = crate::llama_engine::runtime(app).await?;
-    let (weights, per_token, long_q8) = crate::llama_engine::estimates(&file, &runtime, maximum);
+    let (_full_weights, per_token, long_q8) = crate::llama_engine::estimates(&file, &runtime, maximum);
+    let weights = crate::llama_engine::scheduler_weights_gb(&file, &runtime);
     Ok(Metadata {
         weights,
         per_token,
         long_q8,
-        overhead: 1.5,
+        overhead: 0.5,
         max_context: file
             .meta
             .field("context_length")
@@ -608,7 +609,7 @@ pub async fn acquire(
         value = metadata(app, model, maximum) => value?
     };
     let steps = [
-        8192, 16384, 32000, 64000, 96000, 128000, 192000, 256000, 312000,
+        16000, 32000, 64000, 96000, 128000, 192000, 256000, 312000,
     ];
     let mut relieved_when_idle = false;
     loop {
@@ -758,7 +759,8 @@ pub async fn acquire(
             let admitted = reason.is_empty();
             let no_active_tasks = active_all.is_empty();
             let idle_unfit = !admitted && reason == "memory" && no_active_tasks && relieved_when_idle;
-            let should_relieve = !admitted && reason == "memory" && active_llm.is_empty();
+            let should_relieve =
+                !admitted && reason == "memory" && active_llm.is_empty() && !relieved_when_idle;
             let unfit_msg = if idle_unfit {
                 Some(unfitness_error(
                     model,

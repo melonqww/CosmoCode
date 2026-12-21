@@ -6,6 +6,7 @@ export type RunCheckpoint = {
   guard: ReturnType<ToolLoopGuard["snapshot"]>;
   enabledTools: string[];
   inFlight?: { name: string; args: Record<string, unknown> };
+  paidRequestPending?: { model: string; sentAt: number };
   savedAt: number;
 };
 const mutations = new Set([

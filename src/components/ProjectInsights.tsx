@@ -5,6 +5,7 @@ import type { ContextBreakdown } from "../lib/contextBreakdown";
 import {
   summarizeTokens,
   summarizeCost,
+  summarizeCostBreakdown,
   summarizeCompactionCost,
   formatCost,
   averageTokenSpeed,
@@ -35,8 +36,30 @@ export function buildContextBreakdown(chat: UsageChat | null, limit: number) {
   const free = Math.max(0, safeLimit - totalUsed);
   return { limit: safeLimit, totalUsed, system, memory, messages: messages + output, free, estimated: true };
 }
-export function ProjectTokensPanel({ chat, limit, isApiModel = false }: { chat: UsageChat | null; limit: number; isApiModel?: boolean }) {
+export function ProjectTokensPanel({
+  chat,
+  subagentChats = [],
+  limit,
+  isApiModel = false,
+  budgetLimitUSD,
+  onBudgetLimitChange,
+}: {
+  chat: UsageChat | null;
+  subagentChats?: UsageChat[];
+  limit: number;
+  isApiModel?: boolean;
+  budgetLimitUSD?: number | null;
+  onBudgetLimitChange?: (limit: number | null) => void;
+}) {
+  const [budgetDraft, setBudgetDraft] = useState(() =>
+    typeof budgetLimitUSD === "number" && budgetLimitUSD > 0 ? String(budgetLimitUSD) : "",
+  );
+  useEffect(() => {
+    setBudgetDraft(typeof budgetLimitUSD === "number" && budgetLimitUSD > 0 ? String(budgetLimitUSD) : "");
+  }, [budgetLimitUSD]);
   const records = chat?.tokenUsage ?? [],
+    subagentRecords = subagentChats.flatMap((c) => c.tokenUsage ?? []),
+    allRecords = [...records, ...subagentRecords],
     latestReply = chat?.messages
       .slice()
       .reverse()
@@ -44,11 +67,14 @@ export function ProjectTokensPanel({ chat, limit, isApiModel = false }: { chat: 
     generation = lastGenerationRecords(records, latestReply?.id),
     known = records.filter((r) => r.inputTokens !== null || r.outputTokens !== null),
     sum = summarizeTokens(generation),
+    combinedTokens = summarizeTokens(allRecords),
     number = (n: number) => n.toLocaleString(locale()),
     generationSpeed = averageTokenSpeed(generation),
     lastCost = summarizeCost(generation),
-    totalCost = summarizeCost(records),
-    compactionCost = summarizeCompactionCost(records),
+    totalCost = summarizeCost(allRecords),
+    subagentsCost = summarizeCost(subagentRecords),
+    costBreakdown = summarizeCostBreakdown(allRecords),
+    compactionCost = summarizeCompactionCost(allRecords),
     hasApiUsage = isApiModel || totalCost.value !== null || compactionCost !== null,
     rate = (n: number) => n.toLocaleString(locale(), { maximumFractionDigits: 1 }) + " " + t("ток/с");
   const ctx = buildContextBreakdown(chat, limit);
@@ -123,16 +149,54 @@ export function ProjectTokensPanel({ chat, limit, isApiModel = false }: { chat: 
               <strong>{generationSpeed === null ? "—" : rate(generationSpeed)}</strong>
             </div>}
           </div>
-          {hasApiUsage && <div className="token-total token-cost-total">
-            <div><span>{t("Стоимость последнего запроса")}</span><strong>{formatCost(lastCost,locale())}</strong></div>
-            <div><span>{t("За всё время в чате")}</span><strong>{formatCost(totalCost,locale())}</strong></div>
-            {compactionCost && (
+          {subagentRecords.length > 0 && (
+            <div className="token-total">
               <div>
-                <span>{t("Стоимость сжатия контекста")}</span>
-                <strong>{formatCost(compactionCost, locale())}</strong>
+                <span>{t("Всего с субагентами (вход)")}</span>
+                <strong>{combinedTokens.inputKnown ? number(combinedTokens.input) : "—"}</strong>
               </div>
-            )}
-          </div>}
+              <div>
+                <span>{t("Всего с субагентами (выход)")}</span>
+                <strong>{combinedTokens.outputKnown ? number(combinedTokens.output) : "—"}</strong>
+              </div>
+            </div>
+          )}
+          {hasApiUsage && (
+            <div className="token-total token-cost-total">
+              <div>
+                <span>{t("Стоимость последнего запроса")}</span>
+                <strong>{formatCost(lastCost, locale())}</strong>
+              </div>
+              <div>
+                <span>{subagentRecords.length > 0 ? t("Всего в чате (с субагентами)") : t("За всё время в чате")}</span>
+                <strong>{formatCost(totalCost, locale())}</strong>
+              </div>
+              {subagentRecords.length > 0 && subagentsCost.value !== null && (
+                <div>
+                  <span>{t("Расход субагентов")}</span>
+                  <strong>{formatCost(subagentsCost, locale())}</strong>
+                </div>
+              )}
+              {compactionCost && (
+                <div>
+                  <span>{t("Стоимость сжатия контекста")}</span>
+                  <strong>{formatCost(compactionCost, locale())}</strong>
+                </div>
+              )}
+              {costBreakdown.confirmed !== null && (
+                <div>
+                  <span>{t("Подтверждено провайдером")}</span>
+                  <strong>{formatCost({ value: costBreakdown.confirmed, allConfirmed: true }, locale())}</strong>
+                </div>
+              )}
+              {costBreakdown.estimated !== null && costBreakdown.confirmed !== null && (
+                <div>
+                  <span>{t("Расчётная часть")}</span>
+                  <strong>{formatCost({ value: costBreakdown.estimated, allConfirmed: false }, locale())}</strong>
+                </div>
+              )}
+            </div>
+          )}
           <h3>{t("История")}</h3>
           <ol>
             {known
@@ -179,16 +243,50 @@ export function ProjectTokensPanel({ chat, limit, isApiModel = false }: { chat: 
                       <small>{rate(averageTokenSpeed([record])!)}</small>
                     )}
                     {(record.source === "api" || record.model.startsWith("api:")) &&
-                      typeof record.estimatedCostUSD === "number" &&
-                      Number.isFinite(record.estimatedCostUSD) &&
-                      record.estimatedCostUSD >= 0 && (
-                        <small>{formatCost({ value: record.estimatedCostUSD, incomplete: false }, locale())}</small>
-                      )}
+                      (typeof record.confirmedCostUSD === "number" && Number.isFinite(record.confirmedCostUSD) && record.confirmedCostUSD >= 0 ? (
+                        <small>
+                          {formatCost({ value: record.confirmedCostUSD, allConfirmed: true }, locale())} ·{" "}
+                          {t("подтверждено")}
+                        </small>
+                      ) : typeof record.estimatedCostUSD === "number" &&
+                        Number.isFinite(record.estimatedCostUSD) &&
+                        record.estimatedCostUSD >= 0 ? (
+                        <small>{formatCost({ value: record.estimatedCostUSD, allConfirmed: false }, locale())}</small>
+                      ) : null)}
                   </div>
                 </li>
               ))}
           </ol>
         </>
+      )}
+      {hasApiUsage && onBudgetLimitChange && (
+        <div className="token-budget-row">
+          <label>
+            <span>{t("Лимит расходов API на чат (USD)")}</span>
+            <input
+              type="number"
+              min={0}
+              step={0.1}
+              placeholder={t("Без лимита")}
+              value={budgetDraft}
+              onChange={(e) => {
+                setBudgetDraft(e.target.value);
+                const raw = e.target.value.trim();
+                if (!raw) {
+                  onBudgetLimitChange(null);
+                  return;
+                }
+                const parsed = Number(raw);
+                if (Number.isFinite(parsed) && parsed > 0) {
+                  onBudgetLimitChange(Math.round(parsed * 1000) / 1000);
+                }
+              }}
+            />
+          </label>
+          <small>
+            {t("При достижении лимита приложение остановится и спросит, продолжать ли платные запросы.")}
+          </small>
+        </div>
       )}
       {records.some((r) => r.status === "running") && (
         <p role="status" className="insight-help">

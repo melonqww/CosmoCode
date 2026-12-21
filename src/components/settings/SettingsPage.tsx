@@ -71,7 +71,7 @@ export function SettingsPage({
     settings.modelContexts?.[settings.localModel ?? "qwen3.5:4b"] ?? settings.defaultContext ?? 32000;
   const initialMemoryContext = automaticContextWindow(
     0,
-    outputBudget(activeLocalContext),
+    outputBudget(activeLocalContext, settings.localModel ?? "qwen3.5:4b"),
     activeLocalContext,
     assessment.modelContextLimit,
   );

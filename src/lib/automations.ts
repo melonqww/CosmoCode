@@ -19,6 +19,14 @@ export type AutomationRunRecord = {
 
 export type AutomationChatMode = "new_each_run" | "reuse_new" | "existing";
 
+export type AutomationMissedRun = {
+  id: string;
+  scheduledAt: string;
+  detectedAt: string;
+};
+
+export const MISSED_AUTOMATION_GRACE_MS = 15 * 60_000;
+
 export type Automation = {
   id: string;
   name: string;
@@ -36,6 +44,7 @@ export type Automation = {
   lastRunAt: string | null;
   nextRunAt: string | null;
   lastError?: string | null;
+  missedRuns?: AutomationMissedRun[];
   history: AutomationRunRecord[];
 };
 
@@ -266,6 +275,7 @@ export function markAutomationTriggered(id: string, chatId: string, now = new Da
       lastRunAt: now.toISOString(),
       nextRunAt: stillEnabled ? computeNextRunAt(item.schedule, now) : null,
       lastError: null,
+      missedRuns: [],
       updatedAt: now.toISOString(),
       history: [runRecord, ...(item.history ?? [])].slice(0, 10),
     };
@@ -301,6 +311,82 @@ export function markAutomationError(id: string, errorMessage: string, now = new 
 
 export function clearAutomationError(id: string): Automation[] {
   return updateAutomation(id, { lastError: null });
+}
+
+/**
+ * Detect automations whose scheduled run was missed beyond the grace window (e.g. while the app
+ * was closed or the PC slept). Advances nextRunAt to the next future slot without auto-running
+ * stale jobs, recording the missed timestamp so the user can decide whether to run or dismiss it.
+ */
+export function collectMissedAutomations(
+  items: Automation[],
+  now = new Date(),
+  graceMs = MISSED_AUTOMATION_GRACE_MS,
+): {
+  updated: Automation[];
+  newlyMissed: { automationId: string; name: string; scheduledAt: string }[];
+} {
+  const nowMs = now.getTime();
+  const newlyMissed: { automationId: string; name: string; scheduledAt: string }[] = [];
+  let changed = false;
+  const updated = items.map((item) => {
+    if (!item.enabled || !item.nextRunAt) return item;
+    const dueMs = new Date(item.nextRunAt).getTime();
+    if (Number.isNaN(dueMs) || nowMs - dueMs <= graceMs) return item;
+    const scheduledAt = item.nextRunAt;
+    const existing = item.missedRuns ?? [];
+    if (existing.some((m) => m.scheduledAt === scheduledAt)) {
+      const nextSlot = item.schedule.kind === "once" ? null : computeNextRunAt(item.schedule, now);
+      if (nextSlot !== item.nextRunAt) {
+        changed = true;
+        return {
+          ...item,
+          enabled: item.schedule.kind === "once" ? false : item.enabled,
+          nextRunAt: nextSlot,
+          updatedAt: now.toISOString(),
+        };
+      }
+      return item;
+    }
+    changed = true;
+    newlyMissed.push({ automationId: item.id, name: item.name, scheduledAt });
+    const missedEntry: AutomationMissedRun = {
+      id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `missed-${nowMs}`,
+      scheduledAt,
+      detectedAt: now.toISOString(),
+    };
+    const isOnce = item.schedule.kind === "once";
+    return {
+      ...item,
+      enabled: isOnce ? false : item.enabled,
+      nextRunAt: isOnce ? null : computeNextRunAt(item.schedule, now),
+      missedRuns: [missedEntry, ...existing].slice(0, 5),
+      updatedAt: now.toISOString(),
+    };
+  });
+  return { updated: changed ? updated : items, newlyMissed };
+}
+
+export function recordMissedAutomations(now = new Date()): {
+  items: Automation[];
+  newlyMissed: { automationId: string; name: string; scheduledAt: string }[];
+} {
+  const current = loadAutomations();
+  const { updated, newlyMissed } = collectMissedAutomations(current, now);
+  if (updated !== current) saveAutomations(updated);
+  return { items: updated, newlyMissed };
+}
+
+export function dismissMissedAutomation(id: string, missedId?: string): Automation[] {
+  const next = loadAutomations().map((item) => {
+    if (item.id !== id) return item;
+    const remaining = missedId
+      ? (item.missedRuns ?? []).filter((m) => m.id !== missedId)
+      : [];
+    return { ...item, missedRuns: remaining, updatedAt: new Date().toISOString() };
+  });
+  saveAutomations(next);
+  return next;
 }
 
 export function buildScheduleFromToolArgs(args: Record<string, unknown>): AutomationSchedule {

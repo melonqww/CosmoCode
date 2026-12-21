@@ -684,7 +684,7 @@ export function ObsidianMiniChat({
           })),
         }));
 
-      const runOutputBudget = outputBudget(selectedContextLimit);
+      const runOutputBudget = outputBudget(selectedContextLimit, selectedModel);
       const toolTokens = (await countLocalText(selectedModel, JSON.stringify(obsidianTools))).tokens;
       const maxPromptTokens = contextInputBudget(selectedContextLimit, runOutputBudget, toolTokens);
 

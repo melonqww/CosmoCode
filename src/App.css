@@ -1189,6 +1189,17 @@
 .resource-wait-btn:hover { background:var(--hover); }
 .resource-wait-btn.danger { color:var(--muted); }
 .resource-wait-btn.danger:hover { color:var(--text); }
+.recovery-actions { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+.token-budget-row { display:flex; flex-direction:column; gap:6px; padding:12px 0; border-top:1px solid var(--line); }
+.token-budget-row label { display:flex; align-items:center; justify-content:space-between; gap:12px; font-size:12px; color:var(--text); }
+.token-budget-row input { width:110px; padding:5px 8px; border:1px solid var(--line); border-radius:7px; background:var(--raised); color:var(--text); font:inherit; }
+.token-budget-row small { font-size:11px; color:var(--muted); }
+.background-tasks-pill { position:fixed; right:18px; bottom:16px; z-index:45; display:inline-flex; align-items:center; gap:8px; padding:7px 12px; border:1px solid var(--line-strong); border-radius:999px; background:var(--raised); color:var(--text); font:inherit; font-size:12px; cursor:pointer; box-shadow:0 6px 20px rgba(0,0,0,.22); }
+.background-tasks-pill:hover { background:var(--hover); }
+.budget-modal-card { width:min(440px, 92vw); padding:20px; border:1px solid var(--line-strong); border-radius:14px; background:var(--panel); color:var(--text); display:flex; flex-direction:column; gap:12px; }
+.budget-modal-card h3 { margin:0; font-size:16px; }
+.budget-modal-card p { margin:0; font-size:13px; line-height:1.55; color:var(--muted); }
+.budget-modal-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:4px; }
 
 /* Storage shares the main workspace, leaving chat drafts and history intact. */
 .sidebar-section-heading { justify-content:space-between; gap:8px; }

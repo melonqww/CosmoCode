@@ -65,6 +65,29 @@ pub fn estimates(m: &LocalGguf, r: &Runtime, ctx: u32) -> (f64, f64, bool) {
         q8,
     )
 }
+/// Resident RAM+VRAM footprint estimate for scheduler admission.
+/// Dense models count 100% of weights; MoE models loaded via mmap + --no-warmup
+/// page cold experts on demand, avoiding false rejections on 32 GB machines while
+/// still rejecting genuinely oversized loads.
+pub fn scheduler_weights_gb(m: &LocalGguf, r: &Runtime) -> f64 {
+    let meta = &m.meta;
+    let active_bytes = meta
+        .bytes
+        .saturating_sub(if r.lazy { meta.lazy } else { 0 });
+    let projector = m
+        .projector
+        .as_ref()
+        .and_then(|p| p.metadata().ok())
+        .map_or(0, |md| md.len());
+    let experts_bytes: u64 = meta.experts.values().copied().sum();
+    let effective_bytes = if experts_bytes > 0 && experts_bytes < active_bytes {
+        let shared = active_bytes - experts_bytes;
+        shared + ((experts_bytes as f64) * 0.55) as u64
+    } else {
+        active_bytes
+    };
+    (effective_bytes as f64 + projector as f64) / GIB
+}
 fn cpu_layers(m: &Metadata, mut remaining: u64) -> u32 {
     for (index, bytes) in m.experts.iter().rev() {
         if *bytes > remaining {
@@ -119,8 +142,10 @@ fn plan(m: &LocalGguf, r: &Runtime, options: &Value, free: f64) -> Plan {
     } else {
         raw_kv_per_tok
     };
-    // Automatic context step-down for dense GPU-resident models when requested context would OOM.
+    // Automatic context step-down for dense GPU-resident models only when the runtime
+    // cannot automatically split layers across VRAM and system RAM (-ngl auto --fit-target).
     if !cpu_only
+        && !(r.ngl_auto && r.fit_target)
         && gpu.is_none()
         && m.meta.experts.is_empty()
         && free > 1.5
@@ -621,6 +646,8 @@ impl Engine {
         };
         if let Some(mut previous) = old {
             let _ = previous.child.kill().await;
+            let _ = tokio::time::timeout(Duration::from_secs(3), previous.child.wait()).await;
+            tokio::time::sleep(Duration::from_millis(100)).await;
         }
         let free = crate::hardware::available_memory()
             .await?
@@ -697,17 +724,28 @@ pub fn expire(app: &tauri::AppHandle) {
     };
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(ttl).await;
+        if !ttl.is_zero() {
+            tokio::time::sleep(ttl).await;
+        }
         let state = app.state::<Engine>();
         let _gate = state.gate.lock().await;
-        let tasks = app.state::<crate::inference::ModelResidencyState>();
-        let active = tasks.0.lock().await;
-        let mut slot = state.slot();
-        if slot
-            .as_ref()
-            .is_some_and(|s| s.last == at && !active.is_active(&s.name))
-        {
-            slot.take();
+        let removed = {
+            let tasks = app.state::<crate::inference::ModelResidencyState>();
+            let active = tasks.0.lock().await;
+            let mut slot = state.slot();
+            if slot
+                .as_ref()
+                .is_some_and(|s| s.last == at && !active.is_active(&s.name))
+            {
+                slot.take()
+            } else {
+                None
+            }
+        };
+        if let Some(mut previous) = removed {
+            let _ = previous.child.kill().await;
+            let _ = tokio::time::timeout(Duration::from_secs(3), previous.child.wait()).await;
+            crate::resource_scheduler::notify_changed(&app);
         }
     });
 }
@@ -898,6 +936,64 @@ mod tests {
         m.experts.extend([(0, 512), (1, 256), (2, 128)]);
         assert_eq!(cpu_layers(&m, 384), 1);
         assert_eq!(cpu_layers(&m, 0), 3)
+    }
+    #[test]
+    fn scheduler_weights_and_auto_fit_context_planning() {
+        let gib = GIB as u64;
+        let runtime = Runtime {
+            exe: PathBuf::from("llama-server.exe"),
+            id: "test".into(),
+            version: "b5000".into(),
+            lazy: true,
+            split: true,
+            kv: true,
+            fit_target: true,
+            cache_ram: true,
+            no_webui: true,
+            ngl_auto: true,
+            device_flag: true,
+            mmproj: true,
+        };
+        // Dense 5 GiB model (like deepseek-r1:8b): 100% weight counted, and auto-fit keeps full requested ctx.
+        let mut dense_meta = Metadata::default();
+        dense_meta.bytes = 5 * gib;
+        dense_meta.info = json!({
+            "general.architecture": "qwen3",
+            "qwen3.block_count": 36,
+            "qwen3.attention.head_count": 32,
+            "qwen3.attention.head_count_kv": 8,
+            "qwen3.attention.key_length": 128,
+            "qwen3.attention.value_length": 128
+        });
+        let dense = LocalGguf {
+            name: "deepseek-r1:8b".into(),
+            files: vec![],
+            projector: None,
+            digest: "d".into(),
+            meta: Arc::new(dense_meta),
+        };
+        assert!((scheduler_weights_gb(&dense, &runtime) - 5.0).abs() < 0.01);
+        let auto_plan = plan(&dense, &runtime, &json!({"num_ctx": 16384, "num_thread": 8}), 6.6);
+        assert_eq!(auto_plan.ctx, 16384);
+        let mut legacy = runtime.clone();
+        legacy.fit_target = false;
+        let legacy_plan = plan(&dense, &legacy, &json!({"num_ctx": 16384, "num_thread": 8}), 6.6);
+        assert!(legacy_plan.ctx < 16384);
+
+        // MoE 33 GiB model with 12 GiB lazy embeddings + 16 GiB experts + 5 GiB shared -> ~13.8 GiB resident estimate.
+        let mut moe_meta = Metadata::default();
+        moe_meta.bytes = 33 * gib;
+        moe_meta.lazy = 12 * gib;
+        moe_meta.experts.insert(0, 16 * gib);
+        let moe = LocalGguf {
+            name: "qwen4:35b-a3b-q4_K_M".into(),
+            files: vec![],
+            projector: None,
+            digest: "m".into(),
+            meta: Arc::new(moe_meta),
+        };
+        let est = scheduler_weights_gb(&moe, &runtime);
+        assert!((est - 13.8).abs() < 0.05, "expected ~13.8 GiB, got {est}");
     }
     #[test]
     fn version_parsing() {

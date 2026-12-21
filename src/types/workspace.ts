@@ -59,6 +59,7 @@ export type Message = {
   attachments?: Attachment[];
   errorDetails?: string;
   error?: string;
+  recoveryOptions?: import("../lib/inferenceRecovery").RecoveryOptions;
   model?: string;
   activity?: AgentEvent[];
 };
@@ -216,6 +217,7 @@ export type Settings = {
   modelContexts?: Record<string, number>;
   completionSound?: CompletionSoundPreference;
   reserveRAMGB?: number;
+  apiBudgetLimitUSD?: number | null;
   linkHelpEnabled?: boolean;
   hardwareWarningsEnabled?: boolean;
   accentColor?: string;

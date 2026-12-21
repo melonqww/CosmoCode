@@ -1,0 +1,42 @@
+{
+  "version": "0.4.1",
+  "platform": "windows-x64",
+  "profile": "release",
+  "configuration": "src-tauri/tauri.release.conf.json",
+  "baseCommit": "014ac90",
+  "dirty": true,
+  "localBuild": true,
+  "builtAtUtc": "2026-12-21T13:45:20Z",
+  "signed": false,
+  "commands": [
+    "npm run tauri -- build --no-bundle --config src-tauri/tauri.release.conf.json -- --offline",
+    "npm run tauri -- bundle --bundles nsis --config src-tauri/tauri.release.conf.json --ci"
+  ],
+  "artifacts": [
+    {
+      "sha256": "8d2a0d2f1da563b6fc459068f1e89268715870bdcfeaa0c09bf69675f3262cba",
+      "bytes": 56575900,
+      "file": "CosmoCode_0.4.1_x64-setup.exe"
+    },
+    {
+      "sha256": "5dabf8885621ec5e5cfa0dc7d7115d998b41dc7c7ec7db1a5d6fa3520961d325",
+      "bytes": 29451776,
+      "file": "CosmoCode.exe"
+    }
+  ],
+  "verification": [
+    "60 offline regression suites passed (including check-lifecycle-budget.mjs, check-token-usage.mjs, check-resource-queue.mjs, check-localization.mjs, check-module-boundaries.mjs, and test:project-git)",
+    "check-subagents.mjs passed",
+    "190 locked offline Rust library tests passed; 12 opt-in tests ignored",
+    "Live native llama_engine tests passed on qwen4:35b-a3b-q4_K_M (JSON schema, thinking, tool call) and deepseek-r1:8b (plain chat + unsupported-tools guard)",
+    "Strict dependency license audit passed (479 npm, 339 Rust, 0 release questions)",
+    "Isolated multi-model --verify-runtime passed across 6 installed local models (0.8B, 2B, 4B, deepseek-r1:8b, 9B, qwen4:35b) at 16K and 32K contexts",
+    "Final packaged 0.4.1 EXE: isolated catalog exposed 26 tools (sourceErrors: 0); real qwen3.5:4b response at 16K completed with stop",
+    "Installer, migration and prerequisite fixtures passed"
+  ],
+  "limitations": [
+    "Unsigned Windows build",
+    "Not installed over the user application; clean-machine installation not verified",
+    "Live paid cloud-provider billing/budget prompts and interactive GUI queue/recovery click-through not verified"
+  ]
+}

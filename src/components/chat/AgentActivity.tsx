@@ -69,7 +69,11 @@ export function AgentActivity({
                 ? t("Готовит ответ · {{value0}}", { value0: elapsed })
                 : t("Работает · {{value0}}", { value0: elapsed })
               : run.status === "interrupted"
-                ? t("Прервано · {{value0}}", { value0: elapsed })
+                ? run.interruptedReason === "restart"
+                  ? t("На паузе после перезапуска · {{value0}}", { value0: elapsed })
+                  : run.interruptedReason === "budget"
+                    ? t("Приостановлено по лимиту бюджета · {{value0}}", { value0: elapsed })
+                    : t("Прервано · {{value0}}", { value0: elapsed })
                 : t("Выполнено за {{value0}}", { value0: elapsed });
   const waitInfo =
     active && resource?.status === "waiting"

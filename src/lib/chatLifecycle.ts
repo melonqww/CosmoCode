@@ -71,6 +71,7 @@ export type AgentRun = {
   updatedAt?: number;
   finishedAt?: number;
   status: "running" | "waiting" | "compacting" | "completed" | "interrupted";
+  interruptedReason?: "restart" | "user" | "memory" | "budget" | "error";
   demo: boolean;
   stage?: "thinking" | "answer";
 };
@@ -125,5 +126,7 @@ export function formatDuration(milliseconds: number) {
     : `${Math.floor(seconds / 60)} ${t("мин")}${seconds % 60 ? ` ${seconds % 60} ${t("с")}` : ""}`;
 }
 export function recoverRun(run: AgentRun, now = Date.now()): AgentRun {
-  return isRunActive(run) ? { ...run, status: "interrupted", finishedAt: run.updatedAt ?? now } : run;
+  return isRunActive(run)
+    ? { ...run, status: "interrupted", interruptedReason: "restart", finishedAt: run.updatedAt ?? now }
+    : run;
 }

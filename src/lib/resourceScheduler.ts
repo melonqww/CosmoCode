@@ -182,7 +182,7 @@ export function automaticContextWindow(
   const cap = Math.max(1, Math.min(maximum, modelMaximum ?? maximum));
   const required = Math.max(0, input) + output + 2048 + Math.floor(Math.max(0, input) / 10);
   return (
-    [8192, 16384, 32000, 64000, 96000, 128000, 192000, 256000].find(
+    [16000, 32000, 64000, 96000, 128000, 192000, 256000].find(
       (value) => value <= cap && value >= required,
     ) ?? cap
   );

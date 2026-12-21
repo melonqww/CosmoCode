@@ -232,6 +232,7 @@ pub fn run() {
             inference::begin_model_task,
             inference::suspend_model_task,
             inference::resume_model_task,
+            inference::unload_idle_model,
             inference::finish_model_task,
             history::load_chat_history,
             history::load_chat_drafts,

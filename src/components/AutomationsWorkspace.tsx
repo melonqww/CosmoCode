@@ -9,6 +9,7 @@ import {
   addAutomation,
   clearAutomationError,
   deleteAutomation,
+  dismissMissedAutomation,
   updateAutomation,
   type Automation,
   type AutomationChatMode,
@@ -66,6 +67,7 @@ export function AutomationsWorkspace({
   projects,
   chats,
   busyRunning,
+  runningAutomationIds = [],
   onCreateWithAi,
   onRunNow,
   onOpenChat,
@@ -75,6 +77,7 @@ export function AutomationsWorkspace({
   projects: Project[];
   chats: Chat[];
   busyRunning: boolean;
+  runningAutomationIds?: string[];
   onCreateWithAi: () => void;
   onRunNow: (automation: Automation) => void;
   onOpenChat: (chatId: string) => void;
@@ -356,6 +359,33 @@ export function AutomationsWorkspace({
                   </div>
                 )}
 
+                {(item.missedRuns?.length ?? 0) > 0 && (
+                  <div className="automation-card-missed" role="status">
+                    <span>
+                      {t("Пропущен запуск по расписанию ({{time}}). Задача ещё актуальна?", {
+                        time: new Date(item.missedRuns![0].scheduledAt).toLocaleString(),
+                      })}
+                    </span>
+                    <div className="automations-header-actions">
+                      <button
+                        type="button"
+                        className="automations-btn primary"
+                        disabled={busyRunning || runningAutomationIds.includes(item.id)}
+                        onClick={() => onRunNow(item)}
+                      >
+                        {t("Запустить сейчас")}
+                      </button>
+                      <button
+                        type="button"
+                        className="automations-btn"
+                        onClick={() => dismissMissedAutomation(item.id)}
+                      >
+                        {t("Пропустить")}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <div className="automation-meta">
                   <span>{formatSchedule(item.schedule)}</span>
                   {item.enabled && item.nextRunAt && (
@@ -390,10 +420,10 @@ export function AutomationsWorkspace({
                     <button
                       type="button"
                       className="automations-btn"
-                      disabled={busyRunning}
+                      disabled={busyRunning || runningAutomationIds.includes(item.id)}
                       onClick={() => onRunNow(item)}
                     >
-                      {t("Запустить сейчас")}
+                      {runningAutomationIds.includes(item.id) ? t("Выполняется…") : t("Запустить сейчас")}
                     </button>
                     <button type="button" className="automations-btn" onClick={() => openEditModal(item)}>
                       {t("Изменить")}

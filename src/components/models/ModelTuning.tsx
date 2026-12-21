@@ -536,6 +536,41 @@ export function ModelTuning({
                       onChange={(value) => onReserveChange(value ?? 7)}
                     />
                   )}
+                  <div className="model-style-row">
+                    <div>
+                      <span>{t("После ответа")}</span>
+                      <p className="tuning-subhelp">
+                        {t(
+                          "Оставлять модель в памяти ради быстрого следующего ответа или освобождать память сразу для других задач.",
+                        )}
+                      </p>
+                    </div>
+                    <div className="model-style-pills" role="group" aria-label={t("Удержание модели в памяти")}>
+                      {(
+                        [
+                          [0, "Освобождать сразу"],
+                          [undefined, "60 с (обычно)"],
+                          [300, "Держать 5 мин"],
+                          [1800, "Держать 30 мин"],
+                        ] as const
+                      ).map(([seconds, label]) => {
+                        const active =
+                          seconds === undefined
+                            ? profile.keep_alive === undefined || profile.keep_alive === 60
+                            : profile.keep_alive === seconds;
+                        return (
+                          <button
+                            key={String(seconds ?? "default")}
+                            type="button"
+                            className={active ? "active" : ""}
+                            onClick={() => change("keep_alive", seconds)}
+                          >
+                            {t(label)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </section>
               </AnimatedDisclosure>
               <CompactionModelSection localModels={setup.models} apiConfig={apiConfig} />

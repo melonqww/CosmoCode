@@ -1,5 +1,6 @@
 export type TokenUsage = {
   estimatedCostUSD?: number | null;
+  confirmedCostUSD?: number | null;
   speedSaveError?: string;
   source?: "api" | "local";
   id: string;
@@ -74,11 +75,46 @@ export function summarizeTokens(records: TokenUsage[]) {
   };
 }
 
-/** Sum physical API calls once, including tool-loop and compaction calls. */
+function validCost(value: unknown): value is number {
+ return typeof value==="number"&&Number.isFinite(value)&&value>=0;
+}
+function recordCost(record: TokenUsage): { value: number; confirmed: boolean } | null {
+ if(validCost(record.confirmedCostUSD))return {value:record.confirmedCostUSD,confirmed:true};
+ if(validCost(record.estimatedCostUSD))return {value:record.estimatedCostUSD,confirmed:false};
+ return null;
+}
+/** Sum physical API calls once, preferring provider-confirmed cost over estimated rates. */
 export function summarizeCost(records: TokenUsage[]) {
  const api=[...new Map(records.filter(record=>record.source==="api"||record.model.startsWith("api:")).map(record=>[record.id,record])).values()];
- const known=api.filter(record=>typeof record.estimatedCostUSD==="number"&&Number.isFinite(record.estimatedCostUSD)&&record.estimatedCostUSD>=0);
- return {value:known.length?known.reduce((sum,record)=>sum+record.estimatedCostUSD!,0):null,incomplete:known.length<api.length};
+ const priced=api.map(recordCost).filter((item): item is { value: number; confirmed: boolean }=>item!==null);
+ return {
+  value:priced.length?priced.reduce((sum,item)=>sum+item.value,0):null,
+  incomplete:priced.length<api.length,
+  allConfirmed:priced.length>0&&priced.length===api.length&&priced.every(item=>item.confirmed),
+ };
+}
+/** Separate provider-confirmed billing from catalog-estimated costs without double-counting any call. */
+export function summarizeCostBreakdown(records: TokenUsage[]) {
+ const api=[...new Map(records.filter(record=>record.source==="api"||record.model.startsWith("api:")).map(record=>[record.id,record])).values()];
+ let confirmedSum=0,confirmedCalls=0,estimatedSum=0,estimatedCalls=0;
+ for(const record of api){
+  const item=recordCost(record);
+  if(!item)continue;
+  if(item.confirmed){confirmedSum+=item.value;confirmedCalls++;}
+  else{estimatedSum+=item.value;estimatedCalls++;}
+ }
+ const pricedCalls=confirmedCalls+estimatedCalls;
+ return {
+  confirmed:confirmedCalls?confirmedSum:null,
+  estimated:estimatedCalls?estimatedSum:null,
+  confirmedCalls,
+  estimatedCalls,
+  total:{
+   value:pricedCalls?confirmedSum+estimatedSum:null,
+   incomplete:pricedCalls<api.length,
+   allConfirmed:confirmedCalls>0&&confirmedCalls===api.length,
+  },
+ };
 }
 /** Sum known cost for cloud API context compaction calls only; returns null if local or unpriced. */
 export function summarizeCompactionCost(records: TokenUsage[]) {
@@ -87,15 +123,17 @@ export function summarizeCompactionCost(records: TokenUsage[]) {
    .filter(record=>record.purpose==="compaction"&&(record.source==="api"||record.model.startsWith("api:")))
    .map(record=>[record.id,record]),
  ).values()];
- const known=apiCompaction.filter(record=>typeof record.estimatedCostUSD==="number"&&Number.isFinite(record.estimatedCostUSD)&&record.estimatedCostUSD>=0);
- if(!known.length)return null;
+ const priced=apiCompaction.map(recordCost).filter((item): item is { value: number; confirmed: boolean }=>item!==null);
+ if(!priced.length)return null;
  return {
-  value:known.reduce((sum,record)=>sum+record.estimatedCostUSD!,0),
-  incomplete:known.length<apiCompaction.length,
+  value:priced.reduce((sum,item)=>sum+item.value,0),
+  incomplete:priced.length<apiCompaction.length,
+  allConfirmed:priced.length===apiCompaction.length&&priced.every(item=>item.confirmed),
   calls:apiCompaction.length,
  };
 }
-export function formatCost(cost: ReturnType<typeof summarizeCost>, language?:string) {
+export function formatCost(cost: { value: number | null; incomplete?: boolean; allConfirmed?: boolean }, language?:string) {
  if(cost.value===null)return "—";
- return "≈ $"+cost.value.toLocaleString(language,{maximumSignificantDigits:6})+(cost.incomplete?"+":"");
+ const prefix=cost.allConfirmed?"$":"≈ $";
+ return prefix+cost.value.toLocaleString(language,{maximumSignificantDigits:6})+(cost.incomplete?"+":"");
 }

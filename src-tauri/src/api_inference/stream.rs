@@ -180,6 +180,7 @@ pub(super) async fn stream_chat(
     let mut input_known = false;
     let mut output_known = false;
     let mut cached_input_tokens: Option<u64> = None;
+    let mut confirmed_cost_usd: Option<f64> = None;
 
     loop {
         let chunk_opt = tokio::select! {
@@ -271,6 +272,12 @@ pub(super) async fn stream_chat(
                     .pointer("/prompt_tokens_details/cached_tokens")
                     .and_then(Value::as_u64)
                     .or(cached_input_tokens);
+                confirmed_cost_usd = usage
+                    .get("cost")
+                    .or_else(|| usage.get("total_cost"))
+                    .and_then(Value::as_f64)
+                    .filter(|v| v.is_finite() && *v >= 0.0)
+                    .or(confirmed_cost_usd);
                 if let Some(p) = usage.get("prompt_tokens").and_then(|v| v.as_u64()) {
                     prompt_tokens = p;
                     input_known = true;
@@ -456,12 +463,13 @@ pub(super) async fn stream_chat(
 
     let total_context = prompt_tokens + output_tokens;
     let elapsed_ns = started.elapsed().as_nanos().min(u64::MAX as u128) as u64;
-    if has_usage {
+    if has_usage || confirmed_cost_usd.is_some() {
         meter.complete(&json!({
             "done": true,
             "prompt_eval_count": if input_known {Some(prompt_tokens)}else{None},
             "eval_count": if output_known {Some(output_tokens)}else{None},
             "cached_input_tokens": cached_input_tokens,
+            "confirmed_cost_usd": confirmed_cost_usd,
             "total_duration": elapsed_ns,
             "eval_duration": elapsed_ns,
         }));

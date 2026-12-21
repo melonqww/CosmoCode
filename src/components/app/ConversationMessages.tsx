@@ -14,7 +14,7 @@ import type { RevisionPager } from "../../lib/revisionView";
 import { skillInvocations } from "../../lib/skillCommands";
 import type { UserQuestion } from "../../lib/userQuestions";
 import { readableVisualAnswer } from "../../lib/visualBlocks";
-import type { Attachment, Chat, Project } from "../../types/workspace";
+import type { Attachment, Chat, Message, Project } from "../../types/workspace";
 import { AgentActivity } from "../chat/AgentActivity";
 import { AssistantText } from "../chat/AssistantText";
 import { ChatSearchBar } from "../chat/ChatSearchBar";
@@ -68,6 +68,10 @@ type ConversationMessagesProps = {
   selectRevision: (pager: RevisionPager, next: number) => Promise<void>;
   latestUserId: string | undefined;
   setMessageEdit: Dispatch<SetStateAction<MessageRevision | null>>;
+  onApplyRecovery?: (
+    message: Message,
+    action: { kind: "context"; context: number } | { kind: "model"; modelId: string; label: string },
+  ) => void;
 };
 
 export function ConversationMessages({
@@ -109,6 +113,7 @@ export function ConversationMessages({
   selectRevision,
   latestUserId,
   setMessageEdit,
+  onApplyRecovery,
 }: ConversationMessagesProps) {
   return (
     <section className={`conversation${railTurns.length >= 2 ? " has-message-rail" : ""}`}>
@@ -254,6 +259,62 @@ export function ConversationMessages({
                   {message.error && (
                     <div className="inference-error" role="status">
                       {message.error}
+                      {message.id === latestReplyId &&
+                        !isCurrentChatRunning &&
+                        message.recoveryOptions &&
+                        onApplyRecovery && (
+                          <div className="recovery-actions">
+                            {message.recoveryOptions.smallerContext && (
+                              <button
+                                type="button"
+                                className="resource-wait-btn"
+                                onClick={() =>
+                                  onApplyRecovery(message, {
+                                    kind: "context",
+                                    context: message.recoveryOptions!.smallerContext!,
+                                  })
+                                }
+                              >
+                                {t("Снизить контекст до {{ctx}}K и продолжить", {
+                                  ctx: Math.round(message.recoveryOptions.smallerContext / 1000),
+                                })}
+                              </button>
+                            )}
+                            {message.recoveryOptions.largerContext && (
+                              <button
+                                type="button"
+                                className="resource-wait-btn"
+                                onClick={() =>
+                                  onApplyRecovery(message, {
+                                    kind: "context",
+                                    context: message.recoveryOptions!.largerContext!,
+                                  })
+                                }
+                              >
+                                {t("Увеличить контекст до {{ctx}}K и продолжить", {
+                                  ctx: Math.round(message.recoveryOptions.largerContext / 1000),
+                                })}
+                              </button>
+                            )}
+                            {message.recoveryOptions.lighterModel && (
+                              <button
+                                type="button"
+                                className="resource-wait-btn"
+                                onClick={() =>
+                                  onApplyRecovery(message, {
+                                    kind: "model",
+                                    modelId: message.recoveryOptions!.lighterModel!.id,
+                                    label: message.recoveryOptions!.lighterModel!.label,
+                                  })
+                                }
+                              >
+                                {t("Продолжить на {{model}}", {
+                                  model: message.recoveryOptions.lighterModel.label,
+                                })}
+                              </button>
+                            )}
+                          </div>
+                        )}
                       {message.errorDetails && (
                         <details>
                           <summary>{t("Технические сведения")}</summary>

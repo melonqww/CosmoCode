@@ -2,6 +2,13 @@
 
 Changes are recorded here before publication. A section under Unreleased does not mean that its installer has been published or independently tested on every supported machine.
 
+## 0.4.1 (beta)
+
+- Added model memory retention presets in Model settings (`Unload immediately (0s)`, `60s`, `5 min`, `30 min`), immediate process unload when `keep_alive = 0`, and staged local model handoff (`unload_idle_model`) when switching models mid-chat or returning from a local subagent.
+- Excluded memory/OOM and context-size failures from automatic retry loops and added inline recovery actions on interrupted messages to adjust context size or resume on a lighter model without losing progress.
+- Added a floating background-tasks indicator pill, explicit restart and budget pause statuses, crash-recovery checks for interrupted tools and pending paid API requests (`paidRequestPending`), missed-automation review banners (15-minute grace window) with duplicate-run prevention, combined main + subagent token/cost totals, provider-confirmed (`confirmedCostUSD`) vs estimated billing separation, and per-chat API spend limits (`apiBudgetLimitUSD`) with interactive confirmation prompts.
+- Improved local inference runtime stability: added MoE resident memory estimation (`scheduler_weights_gb`), removed the legacy `8192` context step in favor of `16K`/`32K` floors, fixed always-thinking model finalization and context planning (`deepseek-r1:8b`), awaited previous `llama-server` exit before re-probing VRAM on model switch, fixed a scheduler busy-spin while waiting behind local Whisper, aligned subagent `reserveRAMGB` defaults, and switched local output limits to parameter-based tiers (`12K` for `< 12B`, `30K` for `>= 12B`).
+
 ## 0.4.0 (beta)
 
 - Unified local resource scheduling across main chat, Obsidian, subagents, automations, and local Whisper speech transcription with separate RAM and VRAM accounting, image-buffer overhead, same-model reuse detection, and pre-launch memory unfitness checks.

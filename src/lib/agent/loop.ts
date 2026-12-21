@@ -179,7 +179,7 @@ async function runWithToolsInternal(options: AgentRunOptions) {
         localModels: options.subagentHost!.localModels,
         apiConfig: options.subagentHost!.settings.apiProvider,
         hardware: options.subagentHost!.hardware,
-        reserveRAMGB: options.subagentHost!.settings.reserveRAMGB ?? 4,
+        reserveRAMGB: options.subagentHost!.settings.reserveRAMGB ?? 7,
         modelContexts: options.subagentHost!.settings.modelContexts,
       })
     : [];
@@ -1180,6 +1180,8 @@ async function runWithToolsInternal(options: AgentRunOptions) {
           if (stopPoll) clearInterval(stopPoll);
 
           if (parentSuspendedForSubagent) {
+            // Free the subagent's idle local model immediately before reloading the parent model.
+            await invoke("unload_idle_model", { model: null }).catch(() => {});
             await invoke("resume_model_task", {
               requestId: options.requestId,
               model: options.model,

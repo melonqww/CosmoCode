@@ -6,7 +6,7 @@ const external=['catalog:updates'];
 suites.push('transfers','transfer-contract','obsidian-lifecycle','obsidian-sessions','model-display-names','thinking-badge','model-speeds','transfer-speed','library-preparation','chat-review','message-rail','pdf-read','extension-transfers','free-search');
 suites.push('localization');
 suites.push('model-compatibility');
-suites.push('agent-modules','chat-modules','adapter-modules','module-boundaries','platform-modules','chat-hosts','review-fixes','chat-recovery','resource-queue');
+suites.push('agent-modules','chat-modules','adapter-modules','module-boundaries','platform-modules','chat-hosts','review-fixes','chat-recovery','resource-queue','lifecycle-budget');
 suites.push('hybrid-routing');
 suites.push('image-transport');
 suites.push('docx');

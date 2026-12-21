@@ -10,7 +10,7 @@ export type ChatContextInput = Omit<ConversationContext, "fragments" | "outputTo
 export function prepareChatContext(options: ChatContextInput) {
   return fitConversationContext({
     ...options,
-    outputTokens: options.outputTokens ?? outputBudget(options.limit),
+    outputTokens: options.outputTokens ?? outputBudget(options.limit, options.model),
     query: options.query ?? "",
     fragments: options.fragments ?? [],
   });

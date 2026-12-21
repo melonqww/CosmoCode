@@ -1,7 +1,7 @@
 {
   "name": "cosmocode",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.4.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -87,7 +87,8 @@
     "test:chat-hosts": "node tools/checks/check-chat-hosts.mjs",
     "test:review-fixes": "node tools/checks/check-review-fixes.mjs",
     "test:chat-recovery": "node tools/checks/check-chat-recovery.mjs",
-    "test:resource-queue": "node tools/checks/check-resource-queue.mjs"
+    "test:resource-queue": "node tools/checks/check-resource-queue.mjs",
+    "test:lifecycle-budget": "node tools/checks/check-lifecycle-budget.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.31.0",

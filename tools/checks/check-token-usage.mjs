@@ -41,3 +41,23 @@ assert.ok(Math.abs(summarizeCost([
   record('api-c1','compaction',400,50,{requestId:'m1:compact:1',source:'api',model:'gemini-2.5-flash',estimatedCostUSD:0.0015}),
 ]).value-0.0515)<1e-9);
 console.log('PASS API compaction cost is reported only when API compaction has known pricing');
+
+const {summarizeCostBreakdown,formatCost}=await import('../../'+directory+'/usage.mjs');
+const mixedCosts=[
+  record('c-confirmed','chat',100,20,{source:'api',model:'openrouter/gpt',confirmedCostUSD:0.012,estimatedCostUSD:0.015}),
+  record('c-estimated','chat',200,40,{source:'api',model:'openrouter/gpt',estimatedCostUSD:0.008}),
+  record('c-local','chat',50,10,{source:'local',model:'qwen3.5:4b'}),
+];
+const mixedSum=summarizeCost(mixedCosts);
+assert.ok(Math.abs(mixedSum.value-0.02)<1e-9,'confirmed cost must take precedence over estimated cost without double counting');
+assert.equal(mixedSum.allConfirmed,false);
+const bd=summarizeCostBreakdown(mixedCosts);
+assert.ok(Math.abs(bd.confirmed-0.012)<1e-9);
+assert.ok(Math.abs(bd.estimated-0.008)<1e-9);
+assert.equal(bd.confirmedCalls,1);
+assert.equal(bd.estimatedCalls,1);
+const allConfirmedSum=summarizeCost([mixedCosts[0]]);
+assert.equal(allConfirmedSum.allConfirmed,true);
+assert.equal(formatCost(allConfirmedSum,'en-US').startsWith('$'),true);
+assert.equal(formatCost(mixedSum,'en-US').startsWith('≈ $'),true);
+console.log('PASS Provider-confirmed billing stays separate from catalog estimates without double counting');

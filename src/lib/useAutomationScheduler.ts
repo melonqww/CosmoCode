@@ -6,6 +6,7 @@ import {
   loadAutomations,
   markAutomationError,
   markAutomationTriggered,
+  recordMissedAutomations,
   type Automation,
 } from "./automations";
 import { notifyChatFinished } from "./notifications";
@@ -33,6 +34,7 @@ type AutomationSendOverrides = {
   automationName: string;
   automationTitle?: string;
   onAutomationError: (reason: string) => void;
+  onAutomationFinished?: () => void;
 };
 
 type UseAutomationSchedulerOptions = {
@@ -67,6 +69,8 @@ export function useAutomationScheduler({
   send,
 }: UseAutomationSchedulerOptions) {
   const [automations, setAutomations] = useState<Automation[]>(() => loadAutomations());
+  const [runningIds, setRunningIds] = useState<string[]>([]);
+  const inFlightRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     const sync = () => setAutomations(loadAutomations());
     window.addEventListener(AUTOMATIONS_CHANGED_EVENT, sync);
@@ -74,6 +78,10 @@ export function useAutomationScheduler({
   }, []);
 
   function triggerAutomation(item: Automation) {
+    if (inFlightRef.current.has(item.id)) {
+      setNotice(t("Автоматизация «{{name}}» уже выполняется.", { name: item.name }));
+      return;
+    }
     const failAutomation = (reason: string) => {
       markAutomationError(item.id, reason);
       if (item.notifyOnStart !== false) {
@@ -109,6 +117,13 @@ export function useAutomationScheduler({
       : null;
     const cleanSnippet = rawPrompt.replace(/\s+/g, " ").trim();
     const autoChatTitle = `${t("Автоматизация")} — ${cleanSnippet}`.slice(0, 64);
+    inFlightRef.current.add(item.id);
+    setRunningIds([...inFlightRef.current]);
+    const releaseInFlight = () => {
+      if (inFlightRef.current.delete(item.id)) {
+        setRunningIds([...inFlightRef.current]);
+      }
+    };
     markAutomationTriggered(item.id, targetChatId);
     if (item.notifyOnStart !== false) {
       setNotice(t("Запущена автоматизация «{{name}}»", { name: item.name }));
@@ -118,29 +133,32 @@ export function useAutomationScheduler({
         );
       }
     }
-    void send(undefined, true, undefined, undefined, {
-      draft: fullPrompt,
-      setDraft: () => {},
-      files: [],
-      setFiles: () => {},
-      pendingLinks: [],
-      setPendingLinks: () => {},
-      selectedChat: existingChat ?? null,
-      selectedChatId: targetChatId,
-      selectedProject: targetProject,
-      pendingChat: existingChat ? null : { id: targetChatId, projectId: targetProjectId, folderId: null },
-      isCurrentChatRunning: false,
-      composerMode: "send",
-      setSelectedChatId: () => {},
-      setDiffTarget: () => {},
-      setProjectTab: () => {},
-      planningEnabled: false,
-      visualEnabled: false,
-      documentEnabled: false,
-      automationName: item.name,
-      automationTitle: existingChat ? undefined : autoChatTitle,
-      onAutomationError: (reason) => markAutomationError(item.id, reason),
-    });
+    void Promise.resolve(
+      send(undefined, true, undefined, undefined, {
+        draft: fullPrompt,
+        setDraft: () => {},
+        files: [],
+        setFiles: () => {},
+        pendingLinks: [],
+        setPendingLinks: () => {},
+        selectedChat: existingChat ?? null,
+        selectedChatId: targetChatId,
+        selectedProject: targetProject,
+        pendingChat: existingChat ? null : { id: targetChatId, projectId: targetProjectId, folderId: null },
+        isCurrentChatRunning: false,
+        composerMode: "send",
+        setSelectedChatId: () => {},
+        setDiffTarget: () => {},
+        setProjectTab: () => {},
+        planningEnabled: false,
+        visualEnabled: false,
+        documentEnabled: false,
+        automationName: item.name,
+        automationTitle: existingChat ? undefined : autoChatTitle,
+        onAutomationError: (reason) => markAutomationError(item.id, reason),
+        onAutomationFinished: releaseInFlight,
+      }),
+    ).finally(releaseInFlight);
   }
 
   const stateRef = useRef({
@@ -176,8 +194,27 @@ export function useAutomationScheduler({
       const now = Date.now();
       if (!force && now - lastCheckAtRef.current < 4_000) return;
       lastCheckAtRef.current = now;
-      const due = loadAutomations()
-        .filter((item) => item.enabled && item.nextRunAt && new Date(item.nextRunAt).getTime() <= now)
+      // Record runs missed beyond the grace window so stale jobs wait for user confirmation.
+      const { items: freshItems, newlyMissed } = recordMissedAutomations(new Date(now));
+      if (newlyMissed.length > 0) {
+        setNotice(
+          newlyMissed.length === 1
+            ? t("Пропущена автоматизация «{{name}}». Откройте «Автоматизации», чтобы запустить или пропустить.", {
+                name: newlyMissed[0].name,
+              })
+            : t("Пропущено автоматизаций: {{count}}. Откройте «Автоматизации», чтобы выбрать актуальные.", {
+                count: newlyMissed.length,
+              }),
+        );
+      }
+      const due = freshItems
+        .filter(
+          (item) =>
+            item.enabled &&
+            item.nextRunAt &&
+            !inFlightRef.current.has(item.id) &&
+            new Date(item.nextRunAt).getTime() <= now,
+        )
         .sort((a, b) => new Date(a.nextRunAt!).getTime() - new Date(b.nextRunAt!).getTime())[0];
       if (due) state.triggerAutomation(due);
     };
@@ -216,5 +253,5 @@ export function useAutomationScheduler({
     };
   }, []);
 
-  return { automations, triggerAutomation };
+  return { automations, triggerAutomation, runningAutomationIds: runningIds };
 }

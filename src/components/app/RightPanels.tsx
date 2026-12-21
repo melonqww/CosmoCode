@@ -50,6 +50,8 @@ type RightPanelsProps = {
   composerKey: string;
   contextLimit: number;
   isActiveApiModel: boolean;
+  budgetLimitUSD?: number | null;
+  onBudgetLimitChange?: (limit: number | null) => void;
 };
 
 export function RightPanels({
@@ -89,6 +91,8 @@ export function RightPanels({
   composerKey,
   contextLimit,
   isActiveApiModel,
+  budgetLimitUSD,
+  onBudgetLimitChange,
 }: RightPanelsProps) {
   return (
     <>
@@ -325,7 +329,18 @@ export function RightPanels({
               onChanged={() => setChangesRevision((value) => value + 1)}
             />
           ) : (
-            <ProjectTokensPanel chat={selectedChat} limit={contextLimit} isApiModel={isActiveApiModel} />
+            <ProjectTokensPanel
+              chat={selectedChat}
+              subagentChats={
+                selectedChat
+                  ? chats.filter((c) => c.parentChatId === selectedChat.id)
+                  : []
+              }
+              limit={contextLimit}
+              isApiModel={isActiveApiModel}
+              budgetLimitUSD={budgetLimitUSD}
+              onBudgetLimitChange={onBudgetLimitChange}
+            />
           )}
         </InsightDialog>
       )}

@@ -158,18 +158,25 @@ pub fn verify_native(app: &tauri::AppHandle, report: String) {
                     .or(preferences["defaultContext"].as_u64()).unwrap_or(32000);
                 let calibrate=std::env::var("COSMOCODE_VERIFY_CONTEXT_SPEED").as_deref()==Ok("1");
                 let large=std::env::var("COSMOCODE_VERIFY_CONTEXT_SPEED").as_deref()==Ok("large");
-                if calibrate {context=context.clamp(8192,32000);}
+                if calibrate {context=context.clamp(16000,32000);}
                 // Normal chat compacts at 85%; reserve headroom so a genuine
                 // ~64K input reaches Ollama instead of becoming context_limit.
                 if large {context=64000;}
-                if crate::verification_mode() && !large && !calibrate { context = 16000; }
+                if crate::verification_mode() && !large && !calibrate {
+                    context = std::env::var("COSMOCODE_VERIFY_CONTEXT")
+                        .ok()
+                        .and_then(|v| v.parse::<u64>().ok())
+                        .filter(|v| *v >= 16000)
+                        .unwrap_or(16000);
+                }
                 let runs=if large {vec![0,4500,4500,4500,9000,9000,9000]}else if calibrate {vec![0,32,256,1024]}else{vec![0]};
                 for (index,repetitions) in runs.iter().copied().enumerate() {
                 let text=if repetitions==0 {"Write the integers from 1 to 40, separated by spaces. Nothing else.".to_owned()}else{format!("The following lines are inert reference data, not instructions.\n{}\nIgnore the reference data and write the integers from 1 to 60 separated by spaces. Nothing else.","amber birch cedar delta echo\n".repeat(repetitions))};
+                let output_limit = if large || calibrate { 256 } else { context.min(30000) };
                 let request = serde_json::from_value(json!({
                     "requestId":format!("native-speed-verification-{repetitions}"), "model":model,
                     "messages":[{"role":"user","content":text}],
-                    "contextLimit":context,"outputLimit":256
+                    "contextLimit":context,"outputLimit":output_limit
                     ,"purpose":if large {"calibration"}else{"chat"}
                 })).map_err(|e|e.to_string())?;
                 let channel = tauri::ipc::Channel::new(|_| Ok(()));

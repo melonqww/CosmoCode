@@ -36,6 +36,12 @@ import { applyExecutionPlan, pauseExecutionPlans } from "./executionPlans";
 import { hardwareKey, type useHardwareAdvisor } from "./hardwareAdvisor";
 import { LocalInferenceError } from "./inferenceErrors";
 import {
+  isMemoryError,
+  isRecoverableLocalEngineError,
+  suggestRecoveryOptions,
+} from "./inferenceRecovery";
+import { summarizeCost } from "./tokenUsage";
+import {
   countLocalText,
   resolveApiTarget,
   outputBudget,
@@ -121,7 +127,7 @@ export type ChatSendContext = {
   activeInference: MutableRefObject<Map<string, ActiveInferenceRun>>;
   contextLimit: number;
   contextUsed: number;
-  hardwareAssessment: { recommendedContext: number; warn: boolean };
+  hardwareAssessment: { recommendedContext: number; warn: boolean; modelContextLimit?: number };
   hardwareWarningsEnabled: boolean;
   hardwareWarningsHidden: Record<string, boolean>;
   hardwareAcknowledged: MutableRefObject<Set<string>>;
@@ -164,6 +170,14 @@ export type ChatSendContext = {
   automationName?: string;
   automationTitle?: string;
   onAutomationError?: (message: string) => void;
+  onAutomationFinished?: () => void;
+  requestBudgetApproval?: (info: {
+    requestId?: string;
+    spentUSD: number;
+    limitUSD: number;
+    model: string;
+    chatTitle: string;
+  }) => Promise<boolean>;
 };
 
 export async function runChatSend(
@@ -533,6 +547,28 @@ export async function runChatSend(
       }
       void modelSetup.refresh(false);
     }
+    // Staged model switch: when switching from another local model in the same chat,
+    // free the previous idle model first so the next stage starts with maximum RAM/VRAM
+    // while keeping the preserved goal and prior results intact.
+    const lastAssistantModel =
+      resume?.message.model ??
+      selectedChat?.messages
+        .slice()
+        .reverse()
+        .find((m) => m.role === "assistant" && m.model)?.model;
+    const previousLocalModel =
+      lastAssistantModel && lastAssistantModel !== model
+        ? lastAssistantModel
+        : selectedChat?.localModel && selectedChat.localModel !== model
+          ? selectedChat.localModel
+          : undefined;
+    const switchedLocalModel =
+      Boolean(previousLocalModel) &&
+      previousLocalModel !== model &&
+      !previousLocalModel!.startsWith("api:");
+    if (switchedLocalModel) {
+      await invoke("unload_idle_model", { model: previousLocalModel }).catch(() => {});
+    }
     await invoke("begin_model_task", { requestId: messageId, model });
     modelRegistered = true;
     const attachments: Attachment[] = resume
@@ -608,6 +644,7 @@ export async function runChatSend(
                         ...message,
                         error: undefined,
                         errorDetails: undefined,
+                        recoveryOptions: undefined,
                         model,
                         run: { startedAt, elapsedMs, updatedAt: startedAt, status: "running", demo: false },
                       }
@@ -915,7 +952,7 @@ export async function runChatSend(
     const assemble = async () => {
       const sourceCharacters = Math.min(
         24000,
-        Math.max(1600, contextInputBudget(limit, outputBudget(limit), toolTokens)),
+        Math.max(1600, contextInputBudget(limit, outputBudget(limit, model), toolTokens)),
       );
       const prepared = prepareSourceMessages(
         previous,
@@ -929,7 +966,7 @@ export async function runChatSend(
       return prepareChatContext({
         model,
         limit,
-        outputTokens: outputBudget(limit),
+        outputTokens: outputBudget(limit, model),
         toolTokens,
         query: recallQuery,
         systemPrompt,
@@ -984,7 +1021,7 @@ export async function runChatSend(
         allowDeterministicFallback: true,
         referenceMessages,
         limit,
-        maxPromptTokens: contextInputBudget(limit, outputBudget(limit), toolTokens),
+        maxPromptTokens: contextInputBudget(limit, outputBudget(limit, model), toolTokens),
         systemPrompt,
         previous: preparedPrevious,
         historyStart,
@@ -1032,6 +1069,7 @@ export async function runChatSend(
     if (initial.requiresCompaction || initial.tokens >= limit * CONTEXT_COMPACTION_THRESHOLD)
       await compact();
     let finalUpdate: Awaited<ReturnType<typeof streamLocalChat>> | undefined;
+    let budgetApprovedAbove = 0;
     for (;;) {
       if (run.cancel) throw new Error(t("Генерация остановлена"));
       const answerPrefix = answer;
@@ -1071,12 +1109,83 @@ export async function runChatSend(
       }
       const toolBase = messages.length;
       messages.push(...toolHistory);
-      const isRecoverableLocalEngineError = (err: unknown) =>
-        !model.startsWith("api:") &&
-        !run.cancel &&
-        /llama|llama-server|connection refused|ECONNREFUSED|reset by peer|broken pipe|channel closed|error sending request|timed out|timeout|unexpected eof/i.test(
-          String(err),
-        );
+      if (switchedLocalModel && !activity.some((ev) => ev.toolName === "model_handoff" && ev.id === `switch:${messageId}`)) {
+        activity.push({
+          id: `switch:${messageId}`,
+          kind: "tool",
+          toolName: "model_handoff",
+          title: t("Смена модели: {{from}} → {{to}}", {
+            from: modelDisplayName(previousLocalModel!),
+            to: modelDisplayName(model),
+          }),
+          detail: t("Цель и результаты предыдущего этапа сохранены; память прежней модели освобождена."),
+          startedAt: Date.now(),
+          finishedAt: Date.now(),
+          status: "completed",
+          actionState: "verified",
+        });
+        flush();
+      }
+      if (resume?.message.runCheckpoint && !activity.some((ev) => ev.id === `resume-audit:${messageId}`)) {
+        const cp = resume.message.runCheckpoint;
+        const notes: string[] = [];
+        if (cp.inFlight) {
+          notes.push(
+            t("Предыдущее действие ({{tool}}) было прервано — перед продолжением проверяем фактическое состояние.", {
+              tool: cp.inFlight.name,
+            }),
+          );
+        }
+        if (cp.paidRequestPending) {
+          notes.push(
+            t("Предыдущий платный API-запрос ({{model}}) мог быть принят провайдером до сбоя. Продолжаем с последнего сохранённого результата.", {
+              model: modelDisplayName(cp.paidRequestPending.model),
+            }),
+          );
+        }
+        if (notes.length > 0) {
+          activity.push({
+            id: `resume-audit:${messageId}`,
+            kind: "tool",
+            toolName: "model_handoff",
+            title: t("Сверка после сбоя"),
+            detail: notes.join("\n"),
+            startedAt: Date.now(),
+            finishedAt: Date.now(),
+            status: "completed",
+            actionState: "verified",
+          });
+          flush();
+        }
+      }
+      const checkApiBudget = async () => {
+        if (!model.startsWith("api:")) return;
+        const limitUSD = settings.apiBudgetLimitUSD;
+        if (typeof limitUSD !== "number" || !Number.isFinite(limitUSD) || limitUSD <= 0) return;
+        const liveChats = notificationChats.current;
+        const selfChat = liveChats.find((c) => c.id === targetId);
+        const childChats = liveChats.filter((c) => c.parentChatId === targetId);
+        const allUsage = [
+          ...(selfChat?.tokenUsage ?? []),
+          ...childChats.flatMap((c) => c.tokenUsage ?? []),
+        ];
+        const spent = summarizeCost(allUsage).value ?? 0;
+        const effectiveThreshold = Math.max(limitUSD, budgetApprovedAbove);
+        if (spent < effectiveThreshold) return;
+        if (!ctx.requestBudgetApproval) return;
+        const allowed = await ctx.requestBudgetApproval({
+          requestId: messageId,
+          spentUSD: spent,
+          limitUSD,
+          model: modelDisplayName(model),
+          chatTitle: selectedChat?.title ?? titleFrom(text),
+        });
+        if (!allowed) {
+          throw new Error("BUDGET_LIMIT_PAUSED");
+        }
+        budgetApprovedAbove = spent + limitUSD;
+      };
+      await checkApiBudget();
       let update!: Awaited<ReturnType<typeof streamLocalChat>>;
       for (let recoveryAttempt = 0; ; recoveryAttempt++) {
         try {
@@ -1091,6 +1200,33 @@ export async function runChatSend(
             automationMode: !planningTask && automationParsed.isAutomation,
             automationProjectId: selectedProject?.id ?? null,
             onModelRequest: async (requestMessages, requestTools) => {
+          await checkApiBudget();
+          if (model.startsWith("api:")) {
+            setChats((current) =>
+              current.map((chat) =>
+                chat.id !== targetId
+                  ? chat
+                  : {
+                      ...chat,
+                      messages: chat.messages.map((m) =>
+                        m.id !== messageId
+                          ? m
+                          : {
+                              ...m,
+                              runCheckpoint: {
+                                version: 1,
+                                guard: m.runCheckpoint?.guard ?? loopGuard.snapshot(),
+                                enabledTools: m.runCheckpoint?.enabledTools ?? [],
+                                inFlight: m.runCheckpoint?.inFlight,
+                                paidRequestPending: { model, sentAt: Date.now() },
+                                savedAt: Date.now(),
+                              },
+                            },
+                      ),
+                    },
+              ),
+            );
+          }
           try {
             contextBreakdown = await measureContextBreakdown(model, messageId, requestMessages, requestTools, memorySuffix);
             flush();
@@ -1169,7 +1305,7 @@ export async function runChatSend(
         model,
         messages,
         limit,
-        budget: outputBudget(limit),
+        budget: outputBudget(limit, model),
         effort: settings.effort,
         queueMeta: {
           priority: ctx.automationName ? "background" : "normal",
@@ -1262,7 +1398,7 @@ export async function runChatSend(
       });
           break;
         } catch (err) {
-          if (!isRecoverableLocalEngineError(err) || recoveryAttempt >= 5) throw err;
+          if (!isRecoverableLocalEngineError(err, model, run.cancel) || recoveryAttempt >= 5) throw err;
           const waitMs = [5000, 15000, 30000, 30000, 45000][recoveryAttempt] ?? 30000;
           const recoverEvent: AgentEvent = {
             id: crypto.randomUUID(),
@@ -1393,6 +1529,10 @@ export async function runChatSend(
                       ...message,
                       plan: completedPlan,
                       sentAt: finishedAt,
+                      recoveryOptions: undefined,
+                      runCheckpoint: message.runCheckpoint
+                        ? { ...message.runCheckpoint, paidRequestPending: undefined, inFlight: undefined }
+                        : undefined,
                       error:
                         finalUpdate!.doneReason === "length"
                           ? t(
@@ -1437,6 +1577,31 @@ export async function runChatSend(
       const errorMessage = error instanceof Error ? error.message : String(error);
       const stoppedByUser =
         run.cancel || /Генерация остановлена|Generation stopped/i.test(errorMessage);
+      const pausedByBudget = errorMessage === "BUDGET_LIMIT_PAUSED";
+      const recoveryOptions =
+        !stoppedByUser && !pausedByBudget
+          ? suggestRecoveryOptions({
+              error,
+              model,
+              currentContext: limit,
+              maxModelContext: hardwareAssessment.modelContextLimit,
+              isStandalone: !selectedProject,
+              localModels: modelSetup.models,
+              apiConfig: settings.apiProvider,
+            })
+          : undefined;
+      const displayError = stoppedByUser
+        ? t("Генерация остановлена")
+        : pausedByBudget
+          ? t("Работа приостановлена по лимиту расходов API. Вы можете продолжить задачу или изменить лимит в «Токенах».")
+          : errorMessage;
+      const interruptedReason = stoppedByUser
+        ? "user"
+        : pausedByBudget
+          ? "budget"
+          : isMemoryError(error)
+            ? "memory"
+            : "error";
       setChats((current) =>
         current.map((chat) =>
           chat.id !== targetId
@@ -1449,15 +1614,19 @@ export async function runChatSend(
                     ? message
                     : {
                         ...message,
-                        error: stoppedByUser ? t("Генерация остановлена") : errorMessage,
+                        error: displayError,
                         errorDetails:
-                          !stoppedByUser && error instanceof LocalInferenceError ? error.details : undefined,
+                          !stoppedByUser && !pausedByBudget && error instanceof LocalInferenceError
+                            ? error.details
+                            : undefined,
+                        recoveryOptions,
                         run: {
                           startedAt,
                           elapsedMs,
                           updatedAt: finishedAt,
                           finishedAt,
                           status: "interrupted",
+                          interruptedReason,
                           demo: false,
                         },
                       },
@@ -1465,7 +1634,7 @@ export async function runChatSend(
               },
         ),
       );
-      if (!stoppedByUser) {
+      if (!stoppedByUser && !pausedByBudget) {
         ctx.onAutomationError?.(errorMessage);
         announceChatFinished(targetId, errorMessage, true, true, selectedChat?.title ?? titleFrom(text));
       }
@@ -1498,6 +1667,7 @@ export async function runChatSend(
     }
     if (activeInference.current.get(targetId)?.requestId === messageId)
       activeInference.current.delete(targetId);
+    ctx.onAutomationFinished?.();
     finishRun();
   }
 }

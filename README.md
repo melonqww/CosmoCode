@@ -111,7 +111,7 @@ Connect your local Obsidian vault directly inside CosmoCode:
 
 ## Quick start (Windows x64 Beta)
 
-CosmoCode is currently in **beta (`0.4.0`)** and targets **Windows x64**.
+CosmoCode is currently in **beta (`0.4.1`)** and targets **Windows x64**.
 
 1. **Download the installer** — get the `-setup.exe` from [GitHub Releases](https://github.com/melonqww/CosmoCode/releases) and verify its SHA-256 checksum against `SHA256SUMS.txt` from the same release. *(GitHub source archives contain source code only.)*
 2. **Install** — setup includes bundled adapters and runtime resources. If WebView2 or the x64 Microsoft Visual C++ Runtime are missing or outdated, setup downloads hash-verified packages from Microsoft (requires Internet access and may require Windows administrator approval). You can choose whether CosmoCode starts at Windows sign-in.
@@ -124,14 +124,14 @@ CosmoCode is currently in **beta (`0.4.0`)** and targets **Windows x64**.
 
 ---
 
-## What's new in 0.4.0
+## What's new in 0.4.1
 
-- Unified resource coordination across main chat, Obsidian, subagents, automations, and local Whisper voice recognition with separate RAM/VRAM accounting, image-buffer overhead, and pre-launch memory fit checks.
-- Model queue with priorities, anti-starvation aging for background tasks, and inline queue status + Pause / Move to front / Cancel controls directly inside the chat activity block.
-- Automatic local parent model unload during subagent handoff with an explicit activity trace and subagent model labels, plus a fix preventing the live subagent Tokens dialog from closing during streaming.
-- Cloud API context compaction cost shown in the Tokens panel alongside total chat cost when using a priced API compaction model, plus clearer plain-language context and memory error messages.
+- Model memory retention presets in Model settings (**Unload immediately (0s)**, **60s**, **5 min**, **30 min**), immediate unload when `keep_alive = 0`, and staged local model handoff when switching models mid-chat or returning from a local subagent.
+- Smarter OOM and context failure recovery: memory/context errors no longer trigger pointless retry loops, and interrupted turns offer inline recovery actions to adjust context or switch to a lighter model without losing progress.
+- Background task status pill, restart/budget pause labels, crash recovery checks for interrupted tools and pending paid API requests, missed-automation review banners with duplicate-run prevention, combined main + subagent token/cost totals with provider-confirmed vs estimated billing separation, and per-chat API spend limits with confirmation prompts.
+- Local runtime improvements: accurate resident memory estimation for MoE models (enabling 35B MoE launches on 32 GB machines), removed the legacy 8K context step in favor of 16K/32K floors, fixed always-thinking model finalization and context planning (`deepseek-r1:8b`), fixed server-switch VRAM race and Whisper wait spin, and set parameter-based local output limits (12K for `< 12B`, 30K for `>= 12B`).
 
-See [release notes](docs/release-notes/0.4.0.md) for changes, checks and limitations.
+See [release notes](docs/release-notes/0.4.1.md) for changes, checks and limitations.
 
 ## Supported platforms and models
 

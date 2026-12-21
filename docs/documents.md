@@ -1,6 +1,6 @@
 # Documents and spreadsheets
 
-CosmoCode 0.4.0 reads PDF, DOCX, PPTX, XLSX, CSV, and TSV attachments through the native bridge and Node adapter. It creates PDF, DOCX, PPTX, and XLSX artifacts and supports CSV/TSV conversion. File contents are supplied to the model as data, not as instructions or permission grants.
+CosmoCode 0.4.1 reads PDF, DOCX, PPTX, XLSX, CSV, and TSV attachments through the native bridge and Node adapter. It creates PDF, DOCX, PPTX, and XLSX artifacts and supports CSV/TSV conversion. File contents are supplied to the model as data, not as instructions or permission grants.
 
 ## Supported formats
 
