@@ -2,6 +2,14 @@
 
 Changes are recorded here before publication. A section under Unreleased does not mean that its installer has been published or independently tested on every supported machine.
 
+## 0.4.0 (beta)
+
+- Unified local resource scheduling across main chat, Obsidian, subagents, automations, and local Whisper speech transcription with separate RAM and VRAM accounting, image-buffer overhead, same-model reuse detection, and pre-launch memory unfitness checks.
+- Added model queue management with priorities, anti-starvation aging for background tasks, inline wait diagnostics (`model_busy`, RAM/VRAM, context resize, paused), and Pause / Move to front / Cancel actions inside the chat activity block across main chat, Obsidian, and subagents.
+- Added automatic local parent model unload and reload during subagent handoff (`suspend_model_task` / `resume_model_task`), explicit handoff entries and subagent model names in the activity log, and direct-execution guidance when a subagent cannot fit in memory.
+- Fixed `:compact:` token usage tracking so cloud compaction calls are recorded in chat usage history, and added a dedicated Context Compaction Cost item in the Tokens panel when compaction uses a priced API model.
+- Fixed the subagent Tokens dialog closing during live streaming updates and improved plain-language error messages for context overflow and out-of-memory failures.
+
 ## 0.3.0 (beta)
 
 - Transitioned the Rust backend (`src-tauri/src/*`), TypeScript runtime (`src/lib/*`), and bundled Node adapters (`tools/adapter/*`) to a modular architecture with stable facades and preserved IPC contracts.

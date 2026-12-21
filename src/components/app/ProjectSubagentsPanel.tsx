@@ -6,6 +6,7 @@ import { modelDisplayName } from "../../lib/modelCatalog";
 import { renameSubagentChat, stopSubagentById } from "../../lib/subagentRuntime";
 import type { Chat, Message, Project } from "../../types/workspace";
 import { AgentActivity } from "../chat/AgentActivity";
+import { useResourceScheduleTasks } from "../../lib/resourceScheduler";
 import { AssistantText } from "../chat/AssistantText";
 import { DocumentArtifacts } from "../chat/DocumentArtifacts";
 import { SourceList } from "../chat/SourceList";
@@ -96,6 +97,7 @@ export function ProjectSubagentsPanel({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [tokensOpen, setTokensOpen] = useState(false);
+  const { tasks: resourceTasks } = useResourceScheduleTasks();
   const renameInputRef = useRef<HTMLInputElement>(null);
 
   const chatScoped = chats
@@ -109,20 +111,26 @@ export function ProjectSubagentsPanel({
     ? chats.find((c) => c.id === activeSubagentId && c.subagent) ?? null
     : null;
 
-  // Hydrate unloaded messages from SQLite whenever a completed/persisted subagent is opened.
+  const loadSubagentMessagesRef = useRef(loadSubagentMessages);
+  loadSubagentMessagesRef.current = loadSubagentMessages;
+  const activeChatId = activeChat?.id ?? null;
+  const hasUnloadedMessages = Boolean(activeChat?.messages.some((m) => m.unloaded));
+
+  // Close the Tokens dialog only when switching to a different subagent, never on live streaming updates.
   useEffect(() => {
     setTokensOpen(false);
-    if (!activeChat || !loadSubagentMessages) {
-      setLoadingMessages(false);
-      return;
-    }
-    if (!activeChat.messages.some((m) => m.unloaded)) {
+  }, [activeChatId]);
+
+  // Hydrate unloaded messages from SQLite whenever a completed/persisted subagent is opened.
+  useEffect(() => {
+    const loader = loadSubagentMessagesRef.current;
+    if (!activeChat || !loader || !hasUnloadedMessages) {
       setLoadingMessages(false);
       return;
     }
     let alive = true;
     setLoadingMessages(true);
-    void loadSubagentMessages(activeChat)
+    void loader(activeChat)
       .catch(() => {})
       .finally(() => {
         if (alive) setLoadingMessages(false);
@@ -130,7 +138,7 @@ export function ProjectSubagentsPanel({
     return () => {
       alive = false;
     };
-  }, [activeChat?.id, activeChat?.messages.length, loadSubagentMessages]);
+  }, [activeChatId, hasUnloadedMessages]);
 
   useEffect(() => {
     if (renamingId) {
@@ -286,6 +294,11 @@ export function ProjectSubagentsPanel({
                       events={message.activity ?? []}
                       run={message.run}
                       sources={message.sources ?? []}
+                      resource={resourceTasks.find(
+                        (task) =>
+                          task.requestId === message.id ||
+                          (message.id && task.requestId.startsWith(`${message.id}:`)),
+                      )}
                     />
                   ) : null}
                   {!message.run && message.sources?.length ? (

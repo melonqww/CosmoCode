@@ -85,6 +85,7 @@ export type AgentRunOptions = {
   isSubagent?: boolean;
   onMessageParent?: (message: string, status?: SubagentParentMessage["status"]) => void;
   onModelRequest?: (messages: InferenceMessage[], tools: unknown[]) => Promise<void>;
+  queueMeta?: { priority?: "urgent" | "normal" | "background"; source?: "chat" | "obsidian" | "subagent" | "automation" };
 };
 
 // Shared lifecycle notifications keep failures and attempted effects in the owning loop.

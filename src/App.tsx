@@ -489,7 +489,7 @@ function App() {
       if (payload.speedSaveError) setNotice(t("Не удалось сохранить замер скорости."));
       setChats((current) =>
         current.map((chat) => {
-          if (!chat.messages.some((message) => message.id === payload.requestId)) return chat;
+          if (!chat.messages.some((message) => message.id === payload.requestId || (Boolean(message.id) && payload.requestId.startsWith(`${message.id}:`)))) return chat;
           const previous = chat.tokenUsage?.find((record) => record.id === payload.id);
           const taskId =
             previous?.taskId ??

@@ -104,10 +104,10 @@ export function checkLocalSubagentFit(params: {
   }
   // Same local model reuses already-resident weights in memory; queued sequentially behind parent/siblings.
   if (targetModel === parentModel) {
-    return { fits: true, kind: "local" };
+    return { fits: true, kind: "local", requiresParentUnload: false };
   }
   if (!hardware) {
-    return { fits: true, kind: "local" };
+    return { fits: true, kind: "local", requiresParentUnload: !parentModel.startsWith("api:") };
   }
   const targetNeedGB = estimateLocalModelMemoryGB(found, targetContext);
   const dedicatedGpuFreeGB = hardware.gpus
@@ -125,12 +125,19 @@ export function checkLocalSubagentFit(params: {
   const parentNeedGB = parentLocal ? estimateLocalModelMemoryGB(parentLocal, 32000) : 0;
   const totalBudgetGB = dedicatedGpuTotalGB + Math.max(0, hardware.ramGB - reserveRAMGB);
 
-  // When a local parent model is active, the second distinct local model must fit into
-  // remaining free memory AND combined total capacity without starving OS RAM reserve.
-  const fitsFree = freeBudgetGB >= targetNeedGB;
-  const fitsCombined = !parentLocal || totalBudgetGB >= parentNeedGB + targetNeedGB;
-  if (fitsFree && fitsCombined) {
-    return { fits: true, kind: "local" };
+  // The local engine runs one server slot at a time: when a local parent delegates to a different
+  // local model, CosmoCode temporarily unloads the parent model before starting the subagent and
+  // reloads it afterward. Check whether the target model fits alone after unloading the parent.
+  const budgetAfterParentUnload = parentLocal
+    ? Math.min(totalBudgetGB, freeBudgetGB + parentNeedGB)
+    : freeBudgetGB;
+  const fitsAlone = totalBudgetGB >= targetNeedGB && budgetAfterParentUnload >= targetNeedGB;
+  if (fitsAlone) {
+    return {
+      fits: true,
+      kind: "local",
+      requiresParentUnload: Boolean(parentLocal),
+    };
   }
 
   const alternatives = (availableOptions ?? [])
@@ -140,7 +147,8 @@ export function checkLocalSubagentFit(params: {
   return {
     fits: false,
     kind: "local",
-    reason: `Insufficient free memory to load local model '${targetModel}' (~${targetNeedGB.toFixed(1)} GB needed; ~${freeBudgetGB.toFixed(1)} GB free after ${reserveRAMGB} GB reserve) alongside active model '${parentModel}'. Choose the same local model, a smaller fitting local model, or an enabled API model.`,
+    requiresParentUnload: false,
+    reason: `Insufficient memory to load local model '${targetModel}' (~${targetNeedGB.toFixed(1)} GB needed; ~${budgetAfterParentUnload.toFixed(1)} GB available after ${reserveRAMGB} GB reserve${parentLocal ? ` even after unloading '${parentModel}'` : ""}). Complete this task directly without delegating to this subagent, or choose a smaller fitting local model or an enabled API model.`,
     alternatives,
   };
 }
@@ -173,7 +181,14 @@ export function listSubagentModels(params: {
       sizeGB: m.size !== undefined && m.size > 0 ? Math.round((m.size / GiB) * 10) / 10 : undefined,
       maxContext,
       fitsNow: fit.fits,
-      fitNote: m.name === parentModel ? "resident (same as parent)" : fit.fits ? "fits" : "insufficient memory",
+      fitNote:
+        m.name === parentModel
+          ? "resident (same as parent)"
+          : fit.fits
+            ? fit.requiresParentUnload
+              ? "fits (temporarily unloads parent)"
+              : "fits"
+            : "insufficient memory",
     });
   }
 

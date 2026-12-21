@@ -509,7 +509,7 @@ impl Engine {
             if s.child.try_wait().ok().flatten().is_some() {
                 slot.take();
             } else if s.name == name {
-                return json!({"models":[{"name":name,"context_length":s.endpoint.context,"size":s.bytes}]});
+                return json!({"models":[{"name":name,"context_length":s.endpoint.context,"size":s.bytes,"slots":s.plan.slots}]});
             }
         }
         json!({"models":[]})
@@ -520,20 +520,51 @@ impl Engine {
             .filter(|s| s.name == name)
             .map(|s| s.endpoint.clone())
     }
-    pub fn relieve(&self, app: &tauri::AppHandle) -> bool {
+    pub async fn relieve_async(&self, app: &tauri::AppHandle) -> bool {
         let Ok(_permit) = self.gate.try_lock() else {
             return false;
         };
-        let tasks = app.state::<crate::inference::ModelResidencyState>();
-        let Ok(active) = tasks.0.try_lock() else {
-            return false;
+        let removed = {
+            let tasks = app.state::<crate::inference::ModelResidencyState>();
+            let Ok(active) = tasks.0.try_lock() else {
+                return false;
+            };
+            let mut slot = self.slot();
+            if slot
+                .as_ref()
+                .is_some_and(|s| !active.is_active(&s.name))
+            {
+                slot.take()
+            } else {
+                None
+            }
         };
-        let mut slot = self.slot();
-        if slot
-            .as_ref()
-            .is_some_and(|s| !active.values().any(|v| v == &s.name))
-        {
-            slot.take();
+        if let Some(mut previous) = removed {
+            let _ = previous.child.kill().await;
+            let _ = tokio::time::timeout(Duration::from_secs(3), previous.child.wait()).await;
+            true
+        } else {
+            false
+        }
+    }
+    pub async fn unload_if_unused(&self, app: &tauri::AppHandle, model: &str) -> bool {
+        let _permit = self.gate.lock().await;
+        let removed = {
+            let tasks = app.state::<crate::inference::ModelResidencyState>();
+            let active = tasks.0.lock().await;
+            let mut slot = self.slot();
+            if slot
+                .as_ref()
+                .is_some_and(|s| s.name == model && !active.is_active(&s.name))
+            {
+                slot.take()
+            } else {
+                None
+            }
+        };
+        if let Some(mut previous) = removed {
+            let _ = previous.child.kill().await;
+            let _ = tokio::time::timeout(Duration::from_secs(3), previous.child.wait()).await;
             true
         } else {
             false
@@ -674,7 +705,7 @@ pub fn expire(app: &tauri::AppHandle) {
         let mut slot = state.slot();
         if slot
             .as_ref()
-            .is_some_and(|s| s.last == at && !active.values().any(|v| v == &s.name))
+            .is_some_and(|s| s.last == at && !active.is_active(&s.name))
         {
             slot.take();
         }

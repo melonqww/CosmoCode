@@ -166,7 +166,11 @@ export function ConversationMessages({
                       questions={(selectedChat?.userQuestions ?? []).filter(
                         (q) => q.requestId === message.id,
                       )}
-                      resource={resourceScheduler.tasks.find((task) => task.requestId === message.id)}
+                      resource={resourceScheduler.tasks.find(
+                        (task) =>
+                          task.requestId === message.id ||
+                          (message.id && task.requestId.startsWith(`${message.id}:`)),
+                      )}
                       events={message.activity ?? []}
                       run={
                         message.run &&

@@ -39,13 +39,19 @@ export function averageTokenSpeed(records: TokenUsage[]): number | null {
     measured.reduce((sum, r) => sum + r.generationMs!, 0)
   );
 }
+function baseRequestId(requestId: string): string {
+  const compactIndex = requestId.indexOf(":compact:");
+  return compactIndex >= 0 ? requestId.slice(0, compactIndex) : requestId;
+}
 export function lastGenerationRecords(records: TokenUsage[], requestId?: string): TokenUsage[] {
   const latest = records.reduce<TokenUsage | undefined>(
     (last, record) => (!last || record.startedAt >= last.startedAt ? record : last),
     undefined,
   );
-  const id = requestId ?? latest?.requestId;
-  return id ? records.filter((record) => record.requestId === id) : [];
+  const id = requestId ?? (latest?.requestId ? baseRequestId(latest.requestId) : undefined);
+  return id
+    ? records.filter((record) => record.requestId === id || record.requestId.startsWith(`${id}:`))
+    : [];
 }
 export function mergeTokenUsage(records: TokenUsage[], record: TokenUsage) {
   const index = records.findIndex((item) => item.id === record.id);
@@ -73,6 +79,21 @@ export function summarizeCost(records: TokenUsage[]) {
  const api=[...new Map(records.filter(record=>record.source==="api"||record.model.startsWith("api:")).map(record=>[record.id,record])).values()];
  const known=api.filter(record=>typeof record.estimatedCostUSD==="number"&&Number.isFinite(record.estimatedCostUSD)&&record.estimatedCostUSD>=0);
  return {value:known.length?known.reduce((sum,record)=>sum+record.estimatedCostUSD!,0):null,incomplete:known.length<api.length};
+}
+/** Sum known cost for cloud API context compaction calls only; returns null if local or unpriced. */
+export function summarizeCompactionCost(records: TokenUsage[]) {
+ const apiCompaction=[...new Map(
+  records
+   .filter(record=>record.purpose==="compaction"&&(record.source==="api"||record.model.startsWith("api:")))
+   .map(record=>[record.id,record]),
+ ).values()];
+ const known=apiCompaction.filter(record=>typeof record.estimatedCostUSD==="number"&&Number.isFinite(record.estimatedCostUSD)&&record.estimatedCostUSD>=0);
+ if(!known.length)return null;
+ return {
+  value:known.reduce((sum,record)=>sum+record.estimatedCostUSD!,0),
+  incomplete:known.length<apiCompaction.length,
+  calls:apiCompaction.length,
+ };
 }
 export function formatCost(cost: ReturnType<typeof summarizeCost>, language?:string) {
  if(cost.value===null)return "—";

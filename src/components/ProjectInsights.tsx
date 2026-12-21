@@ -5,6 +5,7 @@ import type { ContextBreakdown } from "../lib/contextBreakdown";
 import {
   summarizeTokens,
   summarizeCost,
+  summarizeCompactionCost,
   formatCost,
   averageTokenSpeed,
   lastGenerationRecords,
@@ -47,6 +48,8 @@ export function ProjectTokensPanel({ chat, limit, isApiModel = false }: { chat: 
     generationSpeed = averageTokenSpeed(generation),
     lastCost = summarizeCost(generation),
     totalCost = summarizeCost(records),
+    compactionCost = summarizeCompactionCost(records),
+    hasApiUsage = isApiModel || totalCost.value !== null || compactionCost !== null,
     rate = (n: number) => n.toLocaleString(locale(), { maximumFractionDigits: 1 }) + " " + t("ток/с");
   const ctx = buildContextBreakdown(chat, limit);
   const pct = (n: number) => Math.min(100, Math.round((n / (ctx?.limit ?? 1)) * 100));
@@ -120,9 +123,15 @@ export function ProjectTokensPanel({ chat, limit, isApiModel = false }: { chat: 
               <strong>{generationSpeed === null ? "—" : rate(generationSpeed)}</strong>
             </div>}
           </div>
-          {(isApiModel || records.some(record=>record.source==="api")) && <div className="token-total token-cost-total">
+          {hasApiUsage && <div className="token-total token-cost-total">
             <div><span>{t("Стоимость последнего запроса")}</span><strong>{formatCost(lastCost,locale())}</strong></div>
             <div><span>{t("За всё время в чате")}</span><strong>{formatCost(totalCost,locale())}</strong></div>
+            {compactionCost && (
+              <div>
+                <span>{t("Стоимость сжатия контекста")}</span>
+                <strong>{formatCost(compactionCost, locale())}</strong>
+              </div>
+            )}
           </div>}
           <h3>{t("История")}</h3>
           <ol>
@@ -169,6 +178,12 @@ export function ProjectTokensPanel({ chat, limit, isApiModel = false }: { chat: 
                     {!isApiModel && averageTokenSpeed([record]) !== null && (
                       <small>{rate(averageTokenSpeed([record])!)}</small>
                     )}
+                    {(record.source === "api" || record.model.startsWith("api:")) &&
+                      typeof record.estimatedCostUSD === "number" &&
+                      Number.isFinite(record.estimatedCostUSD) &&
+                      record.estimatedCostUSD >= 0 && (
+                        <small>{formatCost({ value: record.estimatedCostUSD, incomplete: false }, locale())}</small>
+                      )}
                   </div>
                 </li>
               ))}

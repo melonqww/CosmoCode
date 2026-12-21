@@ -1171,6 +1171,10 @@ export async function runChatSend(
         limit,
         budget: outputBudget(limit),
         effort: settings.effort,
+        queueMeta: {
+          priority: ctx.automationName ? "background" : "normal",
+          source: ctx.automationName ? "automation" : "chat",
+        },
         catalog,
         visualRequested: userMessage.visual,
         documentRequested: userMessage.document,
@@ -1295,6 +1299,18 @@ export async function runChatSend(
         finalUpdate = update;
         break;
       }
+      if (effectiveContext && effectiveContext < limit && previous.length === 0 && !summary) {
+        throw new Error(
+          t(
+            "Модели {{model}} не хватило памяти для контекста {{requested}} — окно пришлось уменьшить до {{effective}}, и запрос туда не поместился. Выберите модель полегче, уменьшите контекст или освободите память.",
+            {
+              model: modelDisplayName(model),
+              requested: limit.toLocaleString(locale()),
+              effective: effectiveContext.toLocaleString(locale()),
+            },
+          ),
+        );
+      }
       if (!contextRecovery.canRecover(activity)) {
         throw new Error(t("Не удалось освободить достаточно места в контексте. Переписка сохранена. Увеличьте контекст или сократите запрос."));
       }
@@ -1418,6 +1434,9 @@ export async function runChatSend(
       });
       flush();
       const finishedAt = Date.now();
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      const stoppedByUser =
+        run.cancel || /Генерация остановлена|Generation stopped/i.test(errorMessage);
       setChats((current) =>
         current.map((chat) =>
           chat.id !== targetId
@@ -1430,8 +1449,9 @@ export async function runChatSend(
                     ? message
                     : {
                         ...message,
-                        error: run.cancel ? t("Генерация остановлена") : String(error),
-                        errorDetails: error instanceof LocalInferenceError ? error.details : undefined,
+                        error: stoppedByUser ? t("Генерация остановлена") : errorMessage,
+                        errorDetails:
+                          !stoppedByUser && error instanceof LocalInferenceError ? error.details : undefined,
                         run: {
                           startedAt,
                           elapsedMs,
@@ -1445,9 +1465,9 @@ export async function runChatSend(
               },
         ),
       );
-      if (!run.cancel) {
-        ctx.onAutomationError?.(error instanceof Error ? error.message : String(error));
-        announceChatFinished(targetId, String(error), true, true, selectedChat?.title ?? titleFrom(text));
+      if (!stoppedByUser) {
+        ctx.onAutomationError?.(errorMessage);
+        announceChatFinished(targetId, errorMessage, true, true, selectedChat?.title ?? titleFrom(text));
       }
     } else {
       ctx.onAutomationError?.(error instanceof Error ? error.message : String(error));

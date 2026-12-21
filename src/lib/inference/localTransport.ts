@@ -17,6 +17,8 @@ export const localTransport: InferenceTransport = {
         purpose: request.purpose,
         tools: request.tools,
         ...(request.thinking ? { thinking: request.thinking.enabled ? request.thinking.level ?? true : false } : {}),
+        ...(request.priority ? { priority: request.priority } : {}),
+        ...(request.source ? { source: request.source } : {}),
         effort: inferenceEffort(request.effort),
       },
     }, onUpdate);

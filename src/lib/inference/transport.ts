@@ -11,6 +11,8 @@ export type InferenceRequest = {
   purpose: "chat" | "compaction" | "validation" | "plan_progress";
   tools: unknown[];
   thinking?: ThinkingPreference;
+  priority?: "urgent" | "normal" | "background";
+  source?: "chat" | "obsidian" | "subagent" | "automation";
 };
 
 export interface InferenceTransport {

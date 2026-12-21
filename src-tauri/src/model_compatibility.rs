@@ -303,7 +303,6 @@ pub(crate) fn observe_response(
             let cancel = tokio::sync::Notify::new();
             let total = crate::compute_budget::threads();
             let threads = (runtime["num_thread"].as_u64().unwrap_or(1) as u32).clamp(1, total);
-            let _cpu = crate::compute_budget::acquire(threads).await?;
             let id = format!(
                 "thinking-check-{}",
                 std::time::SystemTime::now()
@@ -313,16 +312,23 @@ pub(crate) fn observe_response(
             );
             let lease = crate::resource_scheduler::acquire(
                 &app,
-                &id,
-                &model,
-                context.min(ep.context.max(4096)),
-                32,
-                64,
+                crate::resource_scheduler::AcquireRequest {
+                    id: &id,
+                    model: &model,
+                    maximum: context.min(ep.context.max(4096)),
+                    input: 32,
+                    output: 64,
+                    cpu_only: runtime["num_gpu"].as_f64() == Some(0.0),
+                    has_images: false,
+                    image_count: 0,
+                    priority: "background",
+                    source: "probe",
+                },
                 &cancel,
-                runtime["num_gpu"].as_f64() == Some(0.0),
             )
             .await?;
-            // Match chat admission order: CPU -> resource lease -> engine gate.
+            let _cpu = crate::compute_budget::acquire(threads).await?;
+            // Match chat admission order: resource lease -> CPU -> engine gate.
             let Ok(_permit) = engine_state.gate.try_lock() else {
                 return Err("engine_busy".to_owned());
             };

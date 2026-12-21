@@ -46,6 +46,7 @@ import { useFileDrop } from "../../lib/fileDrop";
 import { listen } from "@tauri-apps/api/event";
 import { GenerationSpeed } from "../models/GenerationSpeed";
 import { AgentActivity } from "../chat/AgentActivity";
+import { useResourceScheduleTasks } from "../../lib/resourceScheduler";
 import { HardwareBadge } from "../models/HardwareAdvice";
 import { assessHardware, useHardwareAdvisor } from "../../lib/hardwareAdvisor";
 import { mergeTokenUsage, type TokenUsage } from "../../lib/tokenUsage";
@@ -319,11 +320,15 @@ export function ObsidianMiniChat({
     };
   }, []);
   useEffect(()=>()=>{window.clearTimeout(hoverTimer.current);gestureCleanup.current?.();cancelRef.current=true;if(activeReqIdRef.current)void stopLocalChat(activeReqIdRef.current).catch(()=>{});},[]);
+  const { tasks: resourceTasks } = useResourceScheduleTasks();
   useEffect(() => {
     let disposed = false;
     let unlisten: (() => void) | undefined;
     const subscription = listen<TokenUsage>("cosmocode-token-usage", ({payload}) => {
-      if (!knownRequests.current.has(payload.requestId)) return;
+      const matched =
+        knownRequests.current.has(payload.requestId) ||
+        [...knownRequests.current].some((id) => payload.requestId.startsWith(`${id}:`));
+      if (!matched) return;
       setStored(current => ({...current, tokenUsage: mergeTokenUsage(current.tokenUsage ?? [], payload)}));
     });
     void subscription.then(stop => { if (disposed) stop(); else unlisten = stop; }).catch(() => {});
@@ -852,7 +857,8 @@ export function ObsidianMiniChat({
     } catch (err) {
       const friendly = readableInferenceError(err, selectedModel, []);
       const msg = friendly instanceof Error ? friendly.message : String(friendly);
-      if(!cancelRef.current)void enableChatNotifications().then(allowed=>{if(allowed)return notifyChatFinished(`Obsidian · ${vaultName}`,msg,true,"obsidian:"+vaultPath);}).catch(error=>console.warn("Obsidian notification:",error));
+      const stoppedByUser = cancelRef.current || /Генерация остановлена|Generation stopped/i.test(msg);
+      if(!stoppedByUser)void enableChatNotifications().then(allowed=>{if(allowed)return notifyChatFinished(`Obsidian · ${vaultName}`,msg,true,"obsidian:"+vaultPath);}).catch(error=>console.warn("Obsidian notification:",error));
       {
         setStored((prev) =>
           pruneStoredState({
@@ -866,8 +872,8 @@ export function ObsidianMiniChat({
                 id: crypto.randomUUID(),
                 role: "assistant",
                 text: streamRef.current,
-                error: cancelRef.current ? t("Работа остановлена.") : msg,
-                errorDetails: friendly instanceof LocalInferenceError ? friendly.details : undefined,
+                error: stoppedByUser ? t("Работа остановлена.") : msg,
+                errorDetails: !stoppedByUser && friendly instanceof LocalInferenceError ? friendly.details : undefined,
                 activity: events.map(event=>({...event,status:event.status==="running"?"interrupted":event.status,finishedAt:event.finishedAt??Date.now()})),
                 run: {...run,status:"interrupted",finishedAt:Date.now()},
                 continuation: trace,
@@ -880,7 +886,7 @@ export function ObsidianMiniChat({
     } finally {
       if (modelRegistered) await invoke("finish_model_task", { requestId: reqId }).catch(() => {});
       setStored(current=>({...current,tokenUsage:(current.tokenUsage ?? []).map(record=>
-        record.requestId===reqId && record.status==="running" ? {...record,status:"incomplete" as const} : record,
+        (record.requestId===reqId || record.requestId.startsWith(`${reqId}:`)) && record.status==="running" ? {...record,status:"incomplete" as const} : record,
       )}));
       setRunning(false);
       setRunningContext(undefined);
@@ -1031,7 +1037,15 @@ export function ObsidianMiniChat({
           ))}
           {running && (
             <div className="obsidian-chat-turn is-assistant is-live message assistant">
-              <AgentActivity events={liveEvents} run={liveRun} />
+              <AgentActivity
+                events={liveEvents}
+                run={liveRun}
+                resource={resourceTasks.find(
+                  (task) =>
+                    task.requestId === activeReqIdRef.current ||
+                    (activeReqIdRef.current && task.requestId.startsWith(`${activeReqIdRef.current}:`)),
+                )}
+              />
               <div className="obsidian-chat-assistant-body message-text">
                 {streamingText && <AssistantText text={streamingText} blockScope={activeReqIdRef.current} streaming />}
               </div>

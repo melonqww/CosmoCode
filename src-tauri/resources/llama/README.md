@@ -1,4 +1,4 @@
-# llama.cpp runtime for CosmoCode 0.3.0
+# llama.cpp runtime for CosmoCode 0.4.0
 
 Local text and image-input inference uses a compatible Windows x64 llama-server executable and its matching backend DLLs. A running Ollama service is not required. Model weights are downloaded separately.
 

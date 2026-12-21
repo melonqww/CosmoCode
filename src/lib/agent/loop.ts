@@ -12,9 +12,11 @@ import {
   buildSubagentCoordinatorInstruction,
   listSubagentModels,
   messageParentTool,
+  resolveSubagentModelOption,
   runSubagentTask,
   spawnSubagentTool,
   } from "../subagentRuntime";
+import { modelDisplayName } from "../modelCatalog";
 import { attachmentPdfTool, collectPdfAttachments, readAttachedPdf } from '../pdfAttachments';
 import type { SubagentParentMessage } from "../../types/workspace";
 import { attachmentDocxTool, collectDocxAttachments, readAttachedDocx } from '../docxAttachments';
@@ -458,6 +460,7 @@ async function runWithToolsInternal(options: AgentRunOptions) {
       "chat",
       tools,
       options.thinkingPreference,
+      options.queueMeta ?? (options.isSubagent ? { source: "subagent" } : options.obsidianPrimary ? { source: "obsidian" } : undefined),
     );
     thinking += (thinking ? "\n\n" : "") + response.thinking;
     if (response.doneReason === "context_limit") return { ...response, thinking };
@@ -972,6 +975,73 @@ async function runWithToolsInternal(options: AgentRunOptions) {
         if (subagentCalls.length > 0) {
           await checkpoint({ name: "spawn_subagent", args: subagentCalls[0].args });
           const subDef = byName.get("spawn_subagent")!;
+          // When a local parent delegates to a different local model, explicitly unload the parent
+          // model first so it does not hold RAM/VRAM while waiting for the subagent, and record
+          // the handoff step directly in the parent's activity trace.
+          let parentSuspendedForSubagent = false;
+          let handoffEvent: AgentEvent | undefined;
+          const parentDisplay = modelDisplayName(options.model);
+          if (!options.model.startsWith("api:") && options.subagentHost) {
+            const availableForHandoff = listSubagentModels({
+              parentModel: options.subagentHost.parentModel,
+              localModels: options.subagentHost.localModels,
+              apiConfig: options.subagentHost.settings.apiProvider,
+              hardware: options.subagentHost.hardware,
+              reserveRAMGB: options.subagentHost.settings.reserveRAMGB ?? 7,
+              modelContexts: options.subagentHost.settings.modelContexts,
+            });
+            const needsParentUnload = subagentCalls.some(({ args: subArgs }) => {
+              const reqModel = typeof subArgs.model === "string" && subArgs.model.trim() ? subArgs.model.trim() : undefined;
+              const resolved = resolveSubagentModelOption(reqModel, availableForHandoff);
+              const target = resolved?.id ?? reqModel ?? options.model;
+              return target !== options.model;
+            });
+            if (needsParentUnload) {
+              handoffEvent = {
+                id: crypto.randomUUID(),
+                kind: "tool",
+                toolName: "model_handoff",
+                title: t("Модель {{model}} выгружена на время работы субагента", { model: parentDisplay }),
+                startedAt: Date.now(),
+                status: "running",
+                actionState: "executing",
+                detail: t("Освобождаем память от {{model}} на время работы субагента.", { model: parentDisplay }),
+              };
+              options.onActivity({ ...handoffEvent });
+              try {
+                const res = await invoke<{ unloaded?: boolean; keptByOtherTask?: boolean }>("suspend_model_task", {
+                  requestId: options.requestId,
+                  unload: true,
+                });
+                parentSuspendedForSubagent = true;
+                handoffEvent.detail = res?.keptByOtherTask
+                  ? t("Задача передала слот субагенту; модель {{model}} осталась в памяти для другого активного чата.", {
+                      model: parentDisplay,
+                    })
+                  : t("Модель {{model}} выгружена из памяти на время работы субагента. После завершения она загрузится снова для обработки результата.", {
+                      model: parentDisplay,
+                    });
+                options.onActivity({ ...handoffEvent });
+              } catch {
+                parentSuspendedForSubagent = false;
+              }
+            } else {
+              handoffEvent = {
+                id: crypto.randomUUID(),
+                kind: "tool",
+                toolName: "model_handoff",
+                title: t("Модель {{model}} передала задачу субагенту (остаётся в памяти)", { model: parentDisplay }),
+                startedAt: Date.now(),
+                finishedAt: Date.now(),
+                status: "completed",
+                actionState: "verified",
+                detail: t("Субагент использует ту же модель {{model}}, поэтому она остаётся загруженной в памяти.", {
+                  model: parentDisplay,
+                }),
+              };
+              options.onActivity({ ...handoffEvent });
+            }
+          }
           const subEvents = subagentCalls.map(({ args: subArgs }) => {
             goalIdleTurns = 0;
             const ev: AgentEvent = {
@@ -1108,6 +1178,28 @@ async function runWithToolsInternal(options: AgentRunOptions) {
             }),
           ]);
           if (stopPoll) clearInterval(stopPoll);
+
+          if (parentSuspendedForSubagent) {
+            await invoke("resume_model_task", {
+              requestId: options.requestId,
+              model: options.model,
+            }).catch(() => {});
+            if (handoffEvent) {
+              handoffEvent.status = parentDetached || options.canceled() ? "interrupted" : "completed";
+              handoffEvent.actionState = parentDetached || options.canceled() ? "interrupted" : "verified";
+              handoffEvent.finishedAt = Date.now();
+              if (!parentDetached && !options.canceled()) {
+                handoffEvent.detail =
+                  (handoffEvent.detail ? `${handoffEvent.detail}\n` : "") +
+                  t("Субагент завершил работу. Возвращаем модель {{model}} для обработки результата.", {
+                    model: parentDisplay,
+                  });
+              }
+              if (!options.canceled()) {
+                options.onActivity({ ...handoffEvent });
+              }
+            }
+          }
 
           if (parentDetached || !settledSubagents) {
             // Keep subagents alive in background; only stop the parent turn cleanly.

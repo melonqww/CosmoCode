@@ -486,17 +486,11 @@ pub async fn transcribe_speech(
         return Err("speech_model".into());
     }
     fs::create_dir_all(&dir).map_err(|_| "speech_storage")?;
-    let memory = crate::hardware::computer_resources()?;
-    let reserve = crate::storage::preference(&app, "photon-workspace-settings-v1")?["reserveRAMGB"]
-        .as_f64()
-        .unwrap_or(7.0);
-    if memory["availableRAMGB"].as_f64().unwrap_or(0.0) - reserve
-        < selected.bytes as f64 / 1073741824.0 * 2.0 + 0.25
-    {
-        return Err(
-            "Недостаточно свободной RAM для распознавания с сохранением резерва системы".into(),
-        );
-    }
+    let speech_ram_gb = selected.bytes as f64 / 1073741824.0 * 2.0 + 0.25;
+    let _speech_lease = tokio::select! {
+        _ = &mut cancel => return Err("speech_cancelled".into()),
+        lease = crate::resource_scheduler::acquire_speech(&app, &id, &selected.id, speech_ram_gb) => lease?,
+    };
     let output = dir.join(format!("voice-{id}"));
     let files = AudioFiles {
         audio: output.with_extension("wav"),

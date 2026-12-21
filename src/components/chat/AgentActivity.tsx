@@ -1,4 +1,11 @@
-import type { ResourceTask } from "../../lib/resourceScheduler";
+import {
+  cancelResourceTask,
+  describeResourceWait,
+  pauseResourceTask,
+  promoteResourceTask,
+  type ResourceTask,
+} from "../../lib/resourceScheduler";
+import { modelDisplayName } from "../../lib/modelCatalog";
 import { t } from "../../i18n";
 import { SourceList } from "./SourceList";
 import { SubagentList, type SubagentRef } from "./SubagentList";
@@ -50,7 +57,9 @@ export function AgentActivity({
     run?.status === "waiting"
       ? t("Ждёт ответа")
       : resource?.status === "waiting" && active
-        ? t("Ожидает ресурсов · {{value0}}", { value0: elapsed })
+        ? resource.paused || resource.reason === "paused"
+          ? t("На паузе · {{value0}}", { value0: elapsed })
+          : t("Ожидает ресурсов · {{value0}}", { value0: elapsed })
         : !run
           ? t("Ход работы")
           : run.status === "compacting"
@@ -62,6 +71,10 @@ export function AgentActivity({
               : run.status === "interrupted"
                 ? t("Прервано · {{value0}}", { value0: elapsed })
                 : t("Выполнено за {{value0}}", { value0: elapsed });
+  const waitInfo =
+    active && resource?.status === "waiting"
+      ? describeResourceWait(resource, modelDisplayName)
+      : null;
   const subagents: SubagentRef[] = [];
   for (const ev of events) {
     if (ev.subagent?.id) {
@@ -90,26 +103,54 @@ export function AgentActivity({
           {run?.demo && <span className="activity-demo">{t("Демо")}</span>}
         </button>
       </div>
-      {active && resource?.status === "waiting" && (
+      {active && resource?.status === "waiting" && waitInfo && (
         <div className="resource-wait-status" role="status">
-          <span>
-            {t(
-              resource.reason === "context"
-                ? "Ждём завершения текущей генерации, чтобы изменить размер контекста."
-                : resource.reason === "checking"
-                  ? "Проверяем доступную память…"
-                  : "Задача начнётся, когда освободится память.",
-            )}
-          </span>
-          {resource.reason === "memory" && (
-            <small>
-              {t("Свободно {{free}} ГБ RAM · оставить {{reserve}} ГБ · нужно дополнительно ≈ {{needed}} ГБ", {
-                free: resource.freeRamGb.toFixed(1),
-                reserve: resource.reserveRamGb.toFixed(1),
-                needed: resource.extraRamGb.toFixed(1),
-              })}
-            </small>
-          )}
+          <div className="resource-wait-head">
+            <span>{waitInfo.headline}</span>
+            <span className="resource-wait-meta">
+              {resource.paused || resource.reason === "paused" ? (
+                <span className="resource-wait-badge paused">{t("Пауза")}</span>
+              ) : (resource.queuePosition ?? 0) > 0 ? (
+                <span className="resource-wait-badge">
+                  {t("Очередь #{{pos}}", { pos: resource.queuePosition })}
+                </span>
+              ) : null}
+              {resource.priority === "urgent" && (
+                <span className="resource-wait-badge urgent">{t("Срочно")}</span>
+              )}
+              {resource.priority === "background" && (
+                <span className="resource-wait-badge">{t("Фоновая")}</span>
+              )}
+            </span>
+          </div>
+          {waitInfo.detail && <small>{waitInfo.detail}</small>}
+          <div className="resource-wait-actions">
+            <button
+              type="button"
+              className="resource-wait-btn"
+              onClick={() => void pauseResourceTask(resource.requestId, !resource.paused).catch(() => {})}
+            >
+              {resource.paused ? t("Продолжить") : t("Пауза")}
+            </button>
+            {!resource.paused &&
+              resource.priority !== "urgent" &&
+              (resource.queuePosition ?? 0) > 1 && (
+                <button
+                  type="button"
+                  className="resource-wait-btn"
+                  onClick={() => void promoteResourceTask(resource.requestId).catch(() => {})}
+                >
+                  {t("Пропустить вперёд")}
+                </button>
+              )}
+            <button
+              type="button"
+              className="resource-wait-btn danger"
+              onClick={() => void cancelResourceTask(resource.requestId).catch(() => {})}
+            >
+              {t("Отменить")}
+            </button>
+          </div>
         </div>
       )}
       {open && run?.status !== "compacting" && (
@@ -138,14 +179,26 @@ export function AgentActivity({
                     : event.toolName === "spawn_subagent"
                       ? event.subagent?.name
                         ? working
-                          ? t("Субагент работает: {{name}}", { name: event.subagent.name })
-                          : t("Субагент создан: {{name}}", { name: event.subagent.name })
+                          ? event.subagent.modelDisplayName
+                            ? t("Субагент работает: {{name}} · {{model}}", {
+                                name: event.subagent.name,
+                                model: event.subagent.modelDisplayName,
+                              })
+                            : t("Субагент работает: {{name}}", { name: event.subagent.name })
+                          : event.subagent.modelDisplayName
+                            ? t("Субагент создан: {{name}} · {{model}}", {
+                                name: event.subagent.name,
+                                model: event.subagent.modelDisplayName,
+                              })
+                            : t("Субагент создан: {{name}}", { name: event.subagent.name })
                         : t("Создание субагента")
                       : event.toolName === "message_parent"
                         ? working
                           ? t("Отправка сообщения родителю")
                           : t("Отправил сообщение родителю")
-                        : t(event.title);
+                        : event.toolName === "model_handoff"
+                          ? event.title
+                          : t(event.title);
             if (event.toolName === "update_plan" || event.toolName === "save_plan_artifact")
               return (
                 <div key={event.id ?? index} className={"agent-event tool " + (event.status ?? "")}>

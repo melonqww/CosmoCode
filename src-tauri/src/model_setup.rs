@@ -236,7 +236,7 @@ async fn pull(app: &tauri::AppHandle, model: &str, cancel: Arc<Notify>) -> Resul
 pub async fn busy_models(
     state: State<'_, crate::inference::ModelResidencyState>,
 ) -> Result<Vec<String>, String> {
-    Ok(state.0.lock().await.values().cloned().collect())
+    Ok(state.0.lock().await.all_models())
 }
 #[tauri::command]
 pub async fn delete_local_model(
@@ -259,10 +259,7 @@ pub async fn delete_local_model(
     }
     // Keep registration serialized with deletion, including gaps between tool calls.
     let tasks_guard = tasks.0.lock().await;
-    if tasks_guard
-        .values()
-        .any(|running| running.eq_ignore_ascii_case(&model))
-    {
+    if tasks_guard.contains_model_ignore_case(&model) {
         return Err("model_busy".into());
     }
     {

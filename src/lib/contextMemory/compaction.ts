@@ -118,19 +118,35 @@ export async function compactMemory(options: {
     retained = memoryMessages(options.systemPrompt, "", previous, cut, current, options.taskMemory, options.referenceMessages);
     recentTokens = (await countLocalPrompt(model, retained)).tokens;
   }
+  const hasAttachments = current.some(
+    (m) => (m.images?.length ?? 0) > 0 || (m.content?.includes("[Attached") ?? false),
+  );
+  const currentChars = current.reduce((sum, m) => sum + (m.content?.length ?? 0), 0);
   if (
     cut === options.historyStart &&
     !options.summary &&
     !options.interrupted?.reasoning &&
     !options.interrupted?.answer
   ) {
+    if (!hasAttachments && currentChars < 1200) {
+      throw new Error(
+        `Для этого чата не хватает размера контекста (${limit.toLocaleString()}): системные инструкции, память и инструменты занимают почти всё окно, и для ответа не остаётся места. Увеличьте контекст этой модели или выберите модель с большим окном.`,
+      );
+    }
+    if (hasAttachments) {
+      throw new Error(
+        `Запрос с вложением не помещается в выбранный контекст (${limit.toLocaleString()}), а старой истории для сжатия ещё нет. Увеличьте контекст или сократите вложение.`,
+      );
+    }
     throw new Error(
-      "Свежие сообщения занимают слишком много места, а старой истории для сжатия ещё нет. Увеличьте контекст или сократите вложение.",
+      `Запрос не помещается в выбранный контекст (${limit.toLocaleString()}), а старой истории для сжатия ещё нет. Увеличьте контекст или сократите текст запроса.`,
     );
   }
   if (recentTokens + 512 >= maximum) {
     throw new Error(
-      "Сообщения и сохранённые требования занимают большую часть контекста. Они сохранены; увеличьте контекст или сократите вложение.",
+      hasAttachments
+        ? "Текущий запрос с вложением и правила проекта занимают почти весь контекст. История сохранена — увеличьте контекст или сократите вложение."
+        : "Последние сообщения и инструкции проекта занимают почти весь контекст. История сохранена — увеличьте контекст или сократите запрос.",
     );
   }
   // Keep summary budget focused so local models don't spend minutes generating bloated JSON.
@@ -140,7 +156,9 @@ export async function compactMemory(options: {
   const budget = Math.min(maxSummaryBudget, Math.max(minSummaryBudget, target - recentTokens - 256), availableSummary);
   if (budget < 512)
     throw new Error(
-      "Текущий запрос и обязательные условия не оставляют места для памяти. Исходная переписка сохранена; сократите вложение или увеличьте контекст.",
+      hasAttachments
+        ? "После загрузки инструкций и вложения в контексте не остаётся места для сжатия истории. Увеличьте контекст или сократите вложение."
+        : "После загрузки инструкций и текущего запроса в контексте не остаётся места для сжатия истории. Увеличьте контекст или сократите запрос.",
     );
   const old = previous.slice(options.historyStart, cut);
   type SourceRecord = {

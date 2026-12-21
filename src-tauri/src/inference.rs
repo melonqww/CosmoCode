@@ -140,6 +140,10 @@ pub struct ChatRequest {
     purpose: RequestPurpose,
     #[serde(default)]
     tools: Vec<Value>,
+    #[serde(default)]
+    priority: Option<String>,
+    #[serde(default)]
+    source: Option<String>,
 }
 
 #[derive(Clone, Copy, Default, Deserialize)]
@@ -644,7 +648,6 @@ async fn stream_chat(
                 .saturating_sub(speech.min(total.saturating_sub(1)))
                 .max(1),
         );
-    let _cpu = tokio::select! {_ = cancel.notified()=>return Err("Генерация остановлена".into()),permit=crate::compute_budget::acquire(thread_count)=>permit?};
     let input_messages = request
         .messages
         .iter()
@@ -666,18 +669,27 @@ async fn stream_chat(
         )?
         .tokens;
     }
+    let image_count: usize = request.messages.iter().map(|m| m.images.len()).sum();
+    let has_images = image_count > 0;
     let backend = LocalBackend::for_model(&request.model);
     let lease = crate::resource_scheduler::acquire(
         app,
-        &request.request_id,
-        &request.model,
-        request.context_limit,
-        input_count.tokens,
-        request.output_limit,
+        crate::resource_scheduler::AcquireRequest {
+            id: &request.request_id,
+            model: &request.model,
+            maximum: request.context_limit,
+            input: input_count.tokens,
+            output: request.output_limit,
+            cpu_only: request.runtime["num_gpu"].as_f64() == Some(0.0),
+            has_images,
+            image_count,
+            priority: request.priority.as_deref().unwrap_or("normal"),
+            source: request.source.as_deref().unwrap_or("chat"),
+        },
         cancel.as_ref(),
-        request.runtime["num_gpu"].as_f64() == Some(0.0),
     )
     .await?;
+    let _cpu = tokio::select! {_ = cancel.notified()=>return Err("Генерация остановлена".into()),permit=crate::compute_budget::acquire(thread_count)=>permit?};
     let monitor = matches!(request.purpose, RequestPurpose::Chat);
     let mut body = json!({
         "model": request.model,
@@ -935,7 +947,30 @@ pub async fn model_hardware_info(app: tauri::AppHandle, model: String) -> Result
 }
 // A task includes reasoning, tools, compaction and the final answer, not just one API call.
 #[derive(Default)]
-pub struct ModelResidencyState(pub(crate) tokio::sync::Mutex<HashMap<String, String>>);
+pub(crate) struct ResidencyMap {
+    pub active: HashMap<String, String>,
+    pub suspended: HashMap<String, String>,
+}
+impl ResidencyMap {
+    pub fn is_active(&self, model: &str) -> bool {
+        self.active.values().any(|running| running == model)
+    }
+    pub fn contains_model_ignore_case(&self, model: &str) -> bool {
+        self.active
+            .values()
+            .chain(self.suspended.values())
+            .any(|running| running.eq_ignore_ascii_case(model))
+    }
+    pub fn all_models(&self) -> Vec<String> {
+        self.active
+            .values()
+            .chain(self.suspended.values())
+            .cloned()
+            .collect()
+    }
+}
+#[derive(Default)]
+pub struct ModelResidencyState(pub(crate) tokio::sync::Mutex<ResidencyMap>);
 #[tauri::command]
 pub async fn begin_model_task(
     request_id: String,
@@ -950,10 +985,70 @@ pub async fn begin_model_task(
     if shutdown.0.load(std::sync::atomic::Ordering::SeqCst) {
         return Err("Приложение завершает работу".into());
     }
-    if tasks.contains_key(&request_id) {
+    if tasks.active.contains_key(&request_id) || tasks.suspended.contains_key(&request_id) {
         return Err("Задача уже зарегистрирована".into());
     }
-    tasks.insert(request_id, model);
+    tasks.active.insert(request_id, model);
+    Ok(())
+}
+#[tauri::command]
+pub async fn suspend_model_task(
+    app: tauri::AppHandle,
+    request_id: String,
+    unload: Option<bool>,
+    state: State<'_, ModelResidencyState>,
+) -> Result<Value, String> {
+    if request_id.is_empty() {
+        return Ok(json!({"unloaded": false, "model": "", "keptByOtherTask": false}));
+    }
+    let (model, kept_by_other) = {
+        let mut tasks = state.0.lock().await;
+        let model = tasks
+            .active
+            .remove(&request_id)
+            .or_else(|| tasks.suspended.get(&request_id).cloned());
+        let Some(model) = model else {
+            return Ok(json!({"unloaded": false, "model": "", "keptByOtherTask": false}));
+        };
+        tasks.suspended.insert(request_id, model.clone());
+        let other = tasks.is_active(&model);
+        (model, other)
+    };
+    let mut unloaded = false;
+    if unload.unwrap_or(true) && !model.starts_with("api:") && !kept_by_other {
+        unloaded = app
+            .state::<Engine>()
+            .unload_if_unused(&app, &model)
+            .await;
+    }
+    crate::resource_scheduler::notify_changed(&app);
+    Ok(json!({
+        "unloaded": unloaded,
+        "model": model,
+        "keptByOtherTask": kept_by_other,
+    }))
+}
+#[tauri::command]
+pub async fn resume_model_task(
+    app: tauri::AppHandle,
+    request_id: String,
+    model: Option<String>,
+    state: State<'_, ModelResidencyState>,
+) -> Result<(), String> {
+    if request_id.is_empty() {
+        return Ok(());
+    }
+    {
+        let mut tasks = state.0.lock().await;
+        if let Some(prev) = tasks.suspended.remove(&request_id) {
+            tasks
+                .active
+                .insert(request_id, model.filter(|m| !m.trim().is_empty()).unwrap_or(prev));
+        } else if let Some(m) = model.filter(|m| !m.trim().is_empty()) {
+            tasks.active.entry(request_id).or_insert(m);
+        }
+    }
+    crate::resource_scheduler::notify_changed(&app);
     Ok(())
 }
 #[tauri::command]
@@ -964,15 +1059,44 @@ pub async fn finish_model_task(
 ) -> Result<(), String> {
     // Serialize release and new registrations: a new task cannot start during unloading.
     let mut tasks = state.0.lock().await;
-    let Some(model) = tasks.remove(&request_id) else {
+    let Some(model) = tasks
+        .active
+        .remove(&request_id)
+        .or_else(|| tasks.suspended.remove(&request_id))
+    else {
         return Ok(());
     };
     if model.starts_with("api:") {
         return Ok(());
     }
-    if tasks.values().any(|running| running == &model) {
+    if tasks.is_active(&model) {
         return Ok(());
     }
     crate::llama_engine::expire(&app);
     Ok(())
+}
+
+#[cfg(test)]
+mod residency_tests {
+    use super::*;
+
+    #[test]
+    fn suspended_parent_allows_unload_while_staying_protected_from_deletion() {
+        let mut map = ResidencyMap::default();
+        map.active.insert("parent-1".into(), "qwen4:35b".into());
+        assert!(map.is_active("qwen4:35b"));
+        assert!(map.contains_model_ignore_case("QWEN4:35B"));
+
+        // Suspend parent-1 for subagent handoff
+        let model = map.active.remove("parent-1").unwrap();
+        map.suspended.insert("parent-1".into(), model);
+        assert!(!map.is_active("qwen4:35b"), "suspended parent must not block unload");
+        assert!(map.contains_model_ignore_case("qwen4:35b"), "suspended parent must remain protected from model deletion");
+
+        // Another active chat on the same model still prevents unload
+        map.active.insert("other-chat".into(), "qwen4:35b".into());
+        assert!(map.is_active("qwen4:35b"));
+        map.active.remove("other-chat");
+        assert!(!map.is_active("qwen4:35b"));
+    }
 }

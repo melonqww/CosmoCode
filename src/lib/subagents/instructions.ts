@@ -18,7 +18,7 @@ export function buildSubagentCoordinatorInstruction(options: SubagentModelOption
     "- You may choose any available model, contextLimit (strictly one of: 16000, 32000, 64000, 96000, 128000, 192000, 256000), and files (project paths or filenames of attachments from earlier messages in this chat) for each subagent.",
     "- Thinking controls: for toggle-only thinking models (e.g. Qwen3.5 4B/9B), pass thinking: true or false (do not pass effort). For models with discrete effort levels (e.g. Qwen 4 35B or level-capable API models), pass effort ('minimal'|'low'|'medium'|'high'|'xhigh').",
     "- spawn_subagent waits until the subagent finishes and returns its final status and file changes. Never claim a finished subagent is still running.",
-    "- API subagents can run in parallel; local subagents run sequentially in a memory-safe queue. When delegating parallel file edits, assign non-overlapping files/modules to each subagent.",
+    "- API subagents can run in parallel; local subagents run sequentially in a memory-safe queue. Delegating to a different local model temporarily unloads the parent model while the subagent runs and reloads it afterward. If delegation fails due to insufficient memory, complete the task directly without delegating.",
     localFitting.length ? `- Fitting local models: ${localFitting.join(", ")}` : "",
     apiModels.length ? `- Enabled API models: ${apiModels.join(", ")}` : "",
   ]

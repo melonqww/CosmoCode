@@ -15,9 +15,29 @@ assert.equal(averageTokenSpeed([record('missing','chat',10,20)]),null);
 assert.equal(averageTokenSpeed([record('zero','chat',10,0,{generationMs:500})]),0);
 assert.equal(averageTokenSpeed([record('partial','chat',null,20,{status:'incomplete',generationMs:1000})]),null);
 console.log('PASS Weighted generation speed, missing timings, real zero and incomplete requests');
-const {lastGenerationRecords}=await import('../../'+directory+'/usage.mjs');
-const generations=[record('old','chat',900,90,{requestId:'old',taskId:'same',startedAt:1}),record('new','chat',20,3,{requestId:'new',taskId:'same',startedAt:2}),record('new-tool','chat',30,4,{requestId:'new',taskId:'same',startedAt:3})];
-assert.equal(summarizeTokens(lastGenerationRecords(generations)).input,50);
+const {lastGenerationRecords,summarizeCost,summarizeCompactionCost}=await import('../../'+directory+'/usage.mjs');
+const generations=[record('old','chat',900,90,{requestId:'old',taskId:'same',startedAt:1}),record('new','chat',20,3,{requestId:'new',taskId:'same',startedAt:2}),record('new-tool','chat',30,4,{requestId:'new',taskId:'same',startedAt:3}),record('new-compact','compaction',40,5,{requestId:'new:compact:1',taskId:'same',startedAt:4,source:'api',model:'gemini-2.5-flash',estimatedCostUSD:0.0012})];
+assert.equal(summarizeTokens(lastGenerationRecords(generations)).input,90);
 assert.equal(summarizeTokens(lastGenerationRecords(generations,'old')).input,900);
 assert.deepEqual(lastGenerationRecords(generations,'not-started'),[]);
-console.log('PASS Latest generation groups physical calls by request, not whole chat or task');
+console.log('PASS Latest generation groups physical calls and :compact: sub-requests by base request');
+
+// Cloud compaction cost appears ONLY for API compaction records with known pricing.
+assert.equal(summarizeCompactionCost([record('local-c','compaction',100,20,{source:'local',model:'qwen3.5:4b',estimatedCostUSD:0.01})]),null);
+assert.equal(summarizeCompactionCost([record('api-unpriced','compaction',100,20,{source:'api',model:'custom-model',estimatedCostUSD:null})]),null);
+assert.equal(summarizeCompactionCost([record('api-chat','chat',100,20,{source:'api',model:'gemini-2.5-flash',estimatedCostUSD:0.05})]),null);
+const pricedCompaction=summarizeCompactionCost([
+  record('api-chat','chat',100,20,{source:'api',model:'gemini-2.5-flash',estimatedCostUSD:0.05}),
+  record('api-c1','compaction',400,50,{requestId:'m1:compact:1',source:'api',model:'gemini-2.5-flash',estimatedCostUSD:0.0015}),
+  record('api-c2','compaction',300,40,{requestId:'m2:compact:1',source:'api',model:'gemini-2.5-flash',estimatedCostUSD:0.0025}),
+  record('api-c3','compaction',200,30,{requestId:'m3:compact:1',source:'api',model:'unpriced-api',estimatedCostUSD:null}),
+]);
+assert.ok(pricedCompaction);
+assert.ok(Math.abs(pricedCompaction.value-0.004)<1e-9);
+assert.equal(pricedCompaction.incomplete,true);
+assert.equal(pricedCompaction.calls,3);
+assert.ok(Math.abs(summarizeCost([
+  record('api-chat','chat',100,20,{source:'api',model:'gemini-2.5-flash',estimatedCostUSD:0.05}),
+  record('api-c1','compaction',400,50,{requestId:'m1:compact:1',source:'api',model:'gemini-2.5-flash',estimatedCostUSD:0.0015}),
+]).value-0.0515)<1e-9);
+console.log('PASS API compaction cost is reported only when API compaction has known pricing');

@@ -41,6 +41,7 @@ export async function streamLocalChat(
   purpose: "chat" | "compaction" | "validation" | "plan_progress" = "chat",
   tools: unknown[] = [],
   thinkingPreference?: ThinkingPreference,
+  queueMeta?: { priority?: "urgent" | "normal" | "background"; source?: "chat" | "obsidian" | "subagent" | "automation" },
 ) {
   const apiTarget = model.startsWith('api:') ? snapshotApiTarget(model) : null;
   // Capture per-request controls before metadata lookup or preference flushing can yield.
@@ -74,6 +75,8 @@ export async function streamLocalChat(
     return await transport.stream({
       requestId, model, messages, contextLimit, outputLimit, effort, purpose, tools,
       thinking: apiTarget || thinkingPreference ? requestThinking : undefined,
+      priority: queueMeta?.priority,
+      source: queueMeta?.source,
     }, update);
   } catch (reason) {
     if(reason instanceof ImageFormatError)throw new Error(t('Не удалось распознать формат изображения. Используйте PNG, JPEG или WebP.'));

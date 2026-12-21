@@ -6,4 +6,6 @@ const mapped=readableInferenceError(raw,'deepseek-r1:8b',[{function:{name:'read_
 assert.ok(mapped instanceof LocalInferenceError);assert.ok(!String(mapped).includes('map['));assert.ok(String(mapped).includes('Запрос остановлен'));
 assert.deepEqual(JSON.parse(mapped.details),{model:'deepseek-r1:8b',tools:['read_text_file'],error:raw});
 const canceled=new Error('Генерация остановлена');assert.equal(readableInferenceError(canceled,'model',[]),canceled);
-console.log('PASS Friendly format errors preserve technical details; unrelated errors remain intact');
+const oom=readableInferenceError('llama-server exited: CUDA failed to allocate memory','qwen4:35b',[]);
+assert.ok(oom instanceof LocalInferenceError);assert.match(String(oom),/Не хватило оперативной памяти или видеопамяти/);
+console.log('PASS Friendly format and OOM errors preserve technical details; unrelated errors remain intact');

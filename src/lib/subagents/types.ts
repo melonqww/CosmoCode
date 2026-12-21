@@ -20,6 +20,7 @@ export type SubagentModelOption = {
 export type SubagentFitResult = {
   fits: boolean;
   kind: "local" | "api";
+  requiresParentUnload?: boolean;
   reason?: string;
   alternatives?: string[];
 };

@@ -103,9 +103,33 @@ const rejected = checkLocalSubagentFit({
   availableOptions: options,
 });
 assert.equal(rejected.fits, false);
+assert.match(rejected.reason, /Complete this task directly without delegating/i, "Rejected delegation must recommend direct execution");
 assert.ok(rejected.alternatives.includes("qwen4:35b"));
 assert.ok(rejected.alternatives.includes("api:google:gemini-4-neon"));
-console.log("PASS local memory guard allows same/fitting local & API models and rejects oversized distinct local models");
+
+// A distinct local model that cannot sit alongside 35B in free RAM still fits when parent unloads first.
+const midModels = [...localModels, { name: "qwen3.5:14b", size: 10 * GiB }];
+const handoffFit = checkLocalSubagentFit({
+  targetModel: "qwen3.5:14b",
+  parentModel: "qwen4:35b",
+  targetContext: 32000,
+  localModels: midModels,
+  hardware,
+  reserveRAMGB: 4,
+});
+assert.equal(handoffFit.fits, true, "Mid-size local subagent should fit once parent model unloads");
+assert.equal(handoffFit.requiresParentUnload, true, "Distinct local subagent must signal parent unload");
+const sameModelFit = checkLocalSubagentFit({
+  targetModel: "qwen4:35b",
+  parentModel: "qwen4:35b",
+  targetContext: 32000,
+  localModels: midModels,
+  hardware,
+  reserveRAMGB: 4,
+});
+assert.equal(sameModelFit.fits, true);
+assert.equal(sameModelFit.requiresParentUnload, false, "Same local model must not request parent unload");
+console.log("PASS local memory guard allows same/fitting local & API models, signals parent unload when needed, and rejects oversized models with direct-execution guidance");
 
 // 2. Context window snapping (strict discrete supported choices) & effort mapping
 assert.equal(resolveSubagentContextLimit(15000, "qwen3.5:4b", 128000, 32000), 16000);
