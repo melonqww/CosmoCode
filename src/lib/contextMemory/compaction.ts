@@ -1,3 +1,4 @@
+import { t } from "../../i18n";
 import { memoryMessages } from "./messages";
 import { activeMemoryEntries, type TaskMemory } from "../taskMemory";
 import {
@@ -62,9 +63,9 @@ export async function compactMemory(options: {
     options.historyStart < 0 ||
     options.historyStart > previous.length
   )
-    throw new Error("Некорректная граница рабочей истории. Исходная переписка сохранена.");
+    throw new Error(t("Некорректная граница рабочей истории. Исходная переписка сохранена."));
   if (options.previousVersion && options.previousVersion.historyStart !== options.historyStart)
-    throw new Error("Версия памяти не соответствует истории. Исходная переписка сохранена.");
+    throw new Error(t("Версия памяти не соответствует истории. Исходная переписка сохранена."));
   const sourceId = (message: MemorySource, index: number) => message.id ?? "message-" + index;
   const activeEntries = activeMemoryEntries(options.taskMemory);
   const protectedEntries = activeEntries.filter((entry) =>
@@ -81,9 +82,9 @@ export async function compactMemory(options: {
       (entry) => !entry.supersededBy && !knownSources.has(entry.sourceMessageId),
     )
   )
-    throw new Error("Не удалось сохранить происхождение важных условий. Исходная память сохранена.");
+    throw new Error(t("Не удалось сохранить происхождение важных условий. Исходная память сохранена."));
   if (options.previousVersion && options.previousVersion.summary !== options.summary)
-    throw new Error("Сводка не соответствует версии памяти. Исходная переписка сохранена.");
+    throw new Error(t("Сводка не соответствует версии памяти. Исходная переписка сохранена."));
   const replaced = new Set(
     options.taskMemory?.entries.filter((entry) => entry.supersededBy).map((entry) => entry.sourceMessageId) ??
       [],
@@ -130,23 +131,32 @@ export async function compactMemory(options: {
   ) {
     if (!hasAttachments && currentChars < 1200) {
       throw new Error(
-        `Для этого чата не хватает размера контекста (${limit.toLocaleString()}): системные инструкции, память и инструменты занимают почти всё окно, и для ответа не остаётся места. Увеличьте контекст этой модели или выберите модель с большим окном.`,
+        t(
+          "Для этого чата не хватает размера контекста ({{limit}}): системные инструкции, память и инструменты занимают почти всё окно, и для ответа не остаётся места. Увеличьте контекст этой модели или выберите модель с большим окном.",
+          { limit: limit.toLocaleString() },
+        ),
       );
     }
     if (hasAttachments) {
       throw new Error(
-        `Запрос с вложением не помещается в выбранный контекст (${limit.toLocaleString()}), а старой истории для сжатия ещё нет. Увеличьте контекст или сократите вложение.`,
+        t(
+          "Запрос с вложением не помещается в выбранный контекст ({{limit}}), а старой истории для сжатия ещё нет. Увеличьте контекст или сократите вложение.",
+          { limit: limit.toLocaleString() },
+        ),
       );
     }
     throw new Error(
-      `Запрос не помещается в выбранный контекст (${limit.toLocaleString()}), а старой истории для сжатия ещё нет. Увеличьте контекст или сократите текст запроса.`,
+      t(
+        "Запрос не помещается в выбранный контекст ({{limit}}), а старой истории для сжатия ещё нет. Увеличьте контекст или сократите текст запроса.",
+        { limit: limit.toLocaleString() },
+      ),
     );
   }
   if (recentTokens + 512 >= maximum) {
     throw new Error(
       hasAttachments
-        ? "Текущий запрос с вложением и правила проекта занимают почти весь контекст. История сохранена — увеличьте контекст или сократите вложение."
-        : "Последние сообщения и инструкции проекта занимают почти весь контекст. История сохранена — увеличьте контекст или сократите запрос.",
+        ? t("Текущий запрос с вложением и правила проекта занимают почти весь контекст. История сохранена — увеличьте контекст или сократите вложение.")
+        : t("Последние сообщения и инструкции проекта занимают почти весь контекст. История сохранена — увеличьте контекст или сократите запрос."),
     );
   }
   // Keep summary budget focused so local models don't spend minutes generating bloated JSON.
@@ -157,8 +167,8 @@ export async function compactMemory(options: {
   if (budget < 512)
     throw new Error(
       hasAttachments
-        ? "После загрузки инструкций и вложения в контексте не остаётся места для сжатия истории. Увеличьте контекст или сократите вложение."
-        : "После загрузки инструкций и текущего запроса в контексте не остаётся места для сжатия истории. Увеличьте контекст или сократите запрос.",
+        ? t("После загрузки инструкций и вложения в контексте не остаётся места для сжатия истории. Увеличьте контекст или сократите вложение.")
+        : t("После загрузки инструкций и текущего запроса в контексте не остаётся места для сжатия истории. Увеличьте контекст или сократите запрос."),
     );
   const old = previous.slice(options.historyStart, cut);
   type SourceRecord = {
@@ -222,11 +232,11 @@ export async function compactMemory(options: {
       return;
     }
     if (record.text.length < 2)
-      throw new Error("Вложение слишком велико для сводки в выбранном окне. Исходные данные сохранены.");
+      throw new Error(t("Вложение слишком велико для сводки в выбранном окне. Исходные данные сохранены."));
     let middle = Math.floor(record.text.length / 2);
     const previousChar = record.text.charCodeAt(middle - 1);
     if (previousChar >= 0xd800 && previousChar <= 0xdbff) middle += 1;
-    if (middle >= record.text.length) throw new Error("Не удалось разделить источник для сжатия.");
+    if (middle >= record.text.length) throw new Error(t("Не удалось разделить источник для сжатия."));
     await splitRecord({
       ...record,
       text: record.text.slice(0, middle),
@@ -275,7 +285,16 @@ export async function compactMemory(options: {
     for (let attempt = 0; attempt < 2; attempt++) {
       if (options.canceled()) throw new Error("Генерация остановлена");
       options.onProgress?.(
-        `Сводка ${label}${attempt ? `: исправление ${attempt}/1` : ": сохранение ключевых сведений"}…${lastReason ? " " + lastReason : ""}`,
+        attempt
+          ? t("Сводка {{label}}: исправление {{attempt}}/1…{{reason}}", {
+              label,
+              attempt,
+              reason: lastReason ? " " + lastReason : "",
+            })
+          : t("Сводка {{label}}: сохранение ключевых сведений…{{reason}}", {
+              label,
+              reason: lastReason ? " " + lastReason : "",
+            }),
       );
       const sourceMessages: InferenceMessage[] = [
         {
@@ -298,14 +317,14 @@ export async function compactMemory(options: {
       ];
       if ((await countLocalPrompt(summaryModel, sourceMessages, false)).tokens + budget + 512 >= summaryLimit)
         throw new Error(
-          "Источник сводки не помещается без обрезания. Исходная память сохранена; увеличьте окно.",
+          t("Источник сводки не помещается без обрезания. Исходная память сохранена; увеличьте окно."),
         );
       if (options.canceled()) throw new Error("Генерация остановлена");
       const rootLabel = label.split(".")[0];
       const groupCalls = (callsPerGroup.get(rootLabel) ?? 0) + 1;
       if (groupCalls > 6 || generationCalls >= maximumCalls)
         throw new Error(
-          "Не удалось подготовить завершённую сводку этой части истории. Исходная переписка и память сохранены.",
+          t("Не удалось подготовить завершённую сводку этой части истории. Исходная переписка и память сохранены."),
         );
       callsPerGroup.set(rootLabel, groupCalls);
       generationCalls++;
@@ -329,17 +348,17 @@ export async function compactMemory(options: {
             timer = setTimeout(() => {
               timedOut = true;
               void stopLocalChat(callRequestId).catch(() => {});
-              reject(new Error("Превышено время ожидания сжатия контекста."));
+              reject(new Error(t("Превышено время ожидания сжатия контекста.")));
             }, callTimeoutMs);
           }),
         ]);
       } catch (err) {
         if (options.canceled()) throw new Error("Генерация остановлена");
         lastReason = timedOut
-          ? "Модель не успела завершить сводку за отведённое время."
+          ? t("Модель не успела завершить сводку за отведённое время.")
           : err instanceof Error
             ? err.message
-            : "Ошибка вызова модели сжатия.";
+            : t("Ошибка вызова модели сжатия.");
         if (timedOut) break;
         continue;
       } finally {
@@ -347,7 +366,7 @@ export async function compactMemory(options: {
       }
       if (options.canceled()) throw new Error("Генерация остановлена");
       if (!result.done) {
-        lastReason = "Сводка достигла лимита генерации.";
+        lastReason = t("Сводка достигла лимита генерации.");
         correction =
           "Сократи формулировки и повторы. Обязательно заверши все восемь разделов JSON в бюджете.";
         continue;
@@ -358,15 +377,15 @@ export async function compactMemory(options: {
       } catch {
         lastReason =
           result.doneReason === "length"
-            ? "Сводка достигла лимита генерации."
-            : "Модель вернула незавершённую или неверно оформленную сводку.";
+            ? t("Сводка достигла лимита генерации.")
+            : t("Модель вернула незавершённую или неверно оформленную сводку.");
         correction =
           "Сократи формулировки и верни только завершённый JSON со всеми восемью разделами в пределах бюджета.";
         continue;
       }
 
       if ((await countLocalText(summaryModel, summary)).tokens > budget) {
-        lastReason = "Сводка превышает бюджет памяти.";
+        lastReason = t("Сводка превышает бюджет памяти.");
         correction = "Сократи повторы и длинные формулировки, сохрани обязательные требования.";
         continue;
       }
@@ -387,7 +406,7 @@ export async function compactMemory(options: {
         if (record.text.length < 2048) {
           if (allowFallback) {
             usedFallback = true;
-            options.onProgress?.(`Сводка ${label}: применяю быстрое локальное сокращение…`);
+            options.onProgress?.(t("Сводка {{label}}: применяю быстрое локальное сокращение…", { label }));
             candidate = safeSummary(
               buildDeterministicSummary({
                 previousSummary: candidate,
@@ -399,7 +418,10 @@ export async function compactMemory(options: {
             return;
           }
           throw new Error(
-            `Не удалось сформировать сводку ${label}: ${lastReason} Исходный контекст и переписка сохранены.`,
+            t("Не удалось сформировать сводку {{label}}: {{reason}} Исходный контекст и переписка сохранены.", {
+              label,
+              reason: lastReason,
+            }),
           );
         }
         if (record.text.charCodeAt(middle - 1) >= 0xd800 && record.text.charCodeAt(middle - 1) <= 0xdbff)
@@ -421,7 +443,7 @@ export async function compactMemory(options: {
         ];
       }
       options.onProgress?.(
-        `Сводка ${label}: разделяю источник на меньшие части для сохранения важных сведений…`,
+        t("Сводка {{label}}: разделяю источник на меньшие части для сохранения важных сведений…", { label }),
       );
       await summarizeGroup(left, label + ".1", depth + 1);
       await summarizeGroup(right, label + ".2", depth + 1);
@@ -429,7 +451,7 @@ export async function compactMemory(options: {
     }
     if (allowFallback) {
       usedFallback = true;
-      options.onProgress?.(`Сводка ${label}: применяю быстрое локальное сокращение…`);
+      options.onProgress?.(t("Сводка {{label}}: применяю быстрое локальное сокращение…", { label }));
       candidate = safeSummary(
         buildDeterministicSummary({
           previousSummary: candidate,
@@ -441,7 +463,10 @@ export async function compactMemory(options: {
       return;
     }
     throw new Error(
-      `Не удалось сформировать сводку ${label}: ${lastReason} Исходный контекст и переписка сохранены.`,
+      t("Не удалось сформировать сводку {{label}}: {{reason}} Исходный контекст и переписка сохранены.", {
+        label,
+        reason: lastReason,
+      }),
     );
   }
   for (let index = 0; index < groups.length; index++)
@@ -456,7 +481,7 @@ export async function compactMemory(options: {
   ).tokens;
   if (retainedTokens >= maximum)
     throw new Error(
-      "Сводка со свежими сообщениями не оставляет достаточно места. Исходная память сохранена.",
+      t("Сводка со свежими сообщениями не оставляет достаточно места. Исходная память сохранена."),
     );
   const deltaMessageIds = old.map((message, index) => sourceId(message, options.historyStart + index));
   const sourceMessageIds = [

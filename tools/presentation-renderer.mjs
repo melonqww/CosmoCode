@@ -75,7 +75,7 @@ export async function renderPresentation(title, slides, design) {
             const asset = item.imageAsset;
             if (!asset?.data)
                 throw Error('Presentation image snapshot is missing.');
-            const scale = Math.min(SLIDE.widthInside / asset.width, item.imageHeight / asset.height), w = asset.width * scale, h = asset.height * scale;
+            const scale = Math.min(SLIDE.widthInside / asset.width, item.imageHeight / asset.height, item.image.width?item.image.width/96/asset.width:Infinity), w = asset.width * scale, h = asset.height * scale;
             slide.addImage({ data: 'image/' + asset.type + ';base64,' + asset.data.toString('base64'), x: SLIDE.x + (SLIDE.widthInside - w) / 2, y: item.y + (item.imageHeight - h) / 2, w, h, altText: item.image.alt });
             if (item.caption.height)
                 paint(slide, item.caption.paragraphs, SLIDE.x, item.y + item.imageHeight + .18, SLIDE.widthInside, p.ink);

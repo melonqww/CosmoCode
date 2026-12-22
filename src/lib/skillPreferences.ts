@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { skillCatalog as catalog } from "./skills";
 import { readPreference, writePreference } from "./workspaceStorage";
 
@@ -33,7 +34,7 @@ export function skillCommand(skill: { id: string }, commands = skillCommandOverr
   return commands[skill.id] ?? skill.id;
 }
 export function saveSkillCommand(id: string, command: string) {
-  if (!catalog.some((skill) => skill.id === id)) throw new Error("Скилл отсутствует в каталоге");
+  if (!catalog.some((skill) => skill.id === id)) throw new Error(t("Скилл отсутствует в каталоге"));
   const commands = skillCommandOverrides();
   const error = commandValidation(id, command, commands);
   if (error) throw new Error(error);

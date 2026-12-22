@@ -39,7 +39,7 @@ export function ModelFolderButton({
         onClick={() => {
           void invoke("open_model_folder", { kind, id })
             .then(() => setError(""))
-            .catch((reason) => setError(String(reason)));
+            .catch((reason) => setError(t(String(reason))));
         }}
       >
         <svg viewBox="0 0 24 24" aria-hidden="true">

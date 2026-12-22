@@ -1,3 +1,4 @@
+import {imageBudgetState} from "./imageGeneration/budget";
 import type { Dispatch, FormEvent, MutableRefObject, SetStateAction } from "react";
 import { ContextRecoveryGuard } from "./chat/contextRecovery";
 import type { PdfAttachment } from './pdfAttachments';
@@ -49,6 +50,13 @@ import {
   toInferenceMessages,
   type InferenceMessage,
 } from "./localInference";
+import {
+  generateImages,
+  prepareImageHistory,
+  loadImageModelCapabilities,
+  readImageGenerationSettings,
+  type ImageGenerationState,
+} from "./imageGeneration";
 import { detachMessageLinks, readMessageLinks, type LinkedPage } from "./messageLinks";
 import { completedRevisionActions, type MessageRevision } from "./messageRevision";
 import type { useModelSetup } from "./modelSetup";
@@ -175,6 +183,7 @@ export type ChatSendContext = {
     requestId?: string;
     spentUSD: number;
     limitUSD: number;
+    costIncomplete?: boolean;
     model: string;
     chatTitle: string;
   }) => Promise<boolean>;
@@ -696,6 +705,107 @@ export async function runChatSend(
       (selectedChat
         ? await loadHistoryRange(selectedChat, selectedChat.historyStart ?? 0, selectedChat.messages.length)
         : []);
+    const imageCaps = await loadImageModelCapabilities(model, settings.apiProvider);
+    if (imageCaps.isImageGenerator) {
+      const imageSettings = readImageGenerationSettings(model, imageCaps);
+      const count = imageSettings.count ?? 1;
+      let imageState: ImageGenerationState = {
+        active: true,
+        model,
+        prompt: text,
+        aspectRatio: imageSettings.aspectRatio,
+        size: imageSettings.size,
+        count,
+        startedAt,
+        slots: Array.from({ length: count }, (_, i) => ({
+          index: i,
+          status: "generating",
+          percent: null,
+        })),
+      };
+      const syncImageState = (nextState: ImageGenerationState | undefined, doneImages?: import("./imageGeneration").GeneratedImageRecord[], finalText?: string, finishedAt?: number) => {
+        setChats((current) =>
+          current.map((chat) =>
+            chat.id !== targetId
+              ? chat
+              : {
+                  ...chat,
+                  hasUnreadCompletion: Boolean(finishedAt && visibleChatRef.current !== targetId),
+                  messages: chat.messages.map((message) =>
+                    message.id !== messageId
+                      ? message
+                      : {
+                          ...message,
+                          text: finalText ?? message.text,
+                          imageGeneration: nextState,
+                          ...(doneImages ? { generatedImages: doneImages } : {}),
+                          run: {
+                            startedAt,
+                            elapsedMs,
+                            updatedAt: finishedAt ?? Date.now(),
+                            ...(finishedAt ? { finishedAt } : {}),
+                            status: finishedAt ? "completed" : "running",
+                            stage: "answer",
+                            demo: false,
+                          },
+                        },
+                  ),
+                },
+          ),
+        );
+      };
+      syncImageState(imageState);
+      const referenceImages = imageCaps.supportsImageInput
+        ? attachments
+            .filter((att) => att.type.startsWith("image/") && att.dataUrl)
+            .map((att) => att.dataUrl)
+        : undefined;
+      const imageHistory = imageCaps.supportsContext
+        ? [...await prepareImageHistory(previous), { role: "user", content: text, ...(referenceImages?.length ? { images: referenceImages } : {}) }]
+        : undefined;
+      await usageListener.current;
+      if (model.startsWith("api:") && (settings.apiBudgetLimitUSD ?? 0) > 0) {
+        const chats = notificationChats.current;
+        const {spent,unknownImageCost} = imageBudgetState(chats,targetId);
+        if (spent >= settings.apiBudgetLimitUSD! || unknownImageCost) {
+          const allowed = await ctx.requestBudgetApproval?.({ requestId: messageId, spentUSD: spent, limitUSD: settings.apiBudgetLimitUSD!, costIncomplete: unknownImageCost, model: modelDisplayName(model), chatTitle: selectedChat?.title ?? titleFrom(text) });
+          if (!allowed) throw new Error("BUDGET_LIMIT_PAUSED");
+        }
+      }
+      if (run.cancel) throw new Error(t("Генерация остановлена"));
+      const result = await generateImages({
+        requestId: messageId,
+        chatId: targetId,
+        model,
+        prompt: text,
+        capabilities: imageCaps,
+        settings: imageSettings,
+        referenceImages,
+        history: imageHistory,
+        onProgress: (slotEvent) => {
+          if (run.cancel) return;
+          const nextSlots = [...imageState.slots];
+          while (nextSlots.length <= slotEvent.index) {
+            nextSlots.push({ index: nextSlots.length, status: "queued", percent: null });
+          }
+          nextSlots[slotEvent.index] = slotEvent;
+          imageState = { ...imageState, slots: nextSlots };
+          syncImageState(imageState, imageState.slots.flatMap(slot => slot.image ? [slot.image] : []));
+        },
+      });
+      if (run.cancel) throw new Error(t("Генерация остановлена"));
+      const finishedAt = Date.now();
+      syncImageState(undefined, result.images, result.text, finishedAt);
+      announceChatFinished(
+        targetId,
+        result.text || t("Создано изображений: {{count}}", { count: result.images.length }),
+        false,
+        true,
+        selectedChat?.title ?? titleFrom(text || t("Новый чат")),
+      );
+      ctx.onAutomationFinished?.();
+      return;
+    }
     const storedSources = selectedChat
       ? await loadTaskMemorySources(
           selectedChat.id,
@@ -1594,7 +1704,7 @@ export async function runChatSend(
         ? t("Генерация остановлена")
         : pausedByBudget
           ? t("Работа приостановлена по лимиту расходов API. Вы можете продолжить задачу или изменить лимит в «Токенах».")
-          : errorMessage;
+          : t(errorMessage);
       const interruptedReason = stoppedByUser
         ? "user"
         : pausedByBudget
@@ -1615,6 +1725,7 @@ export async function runChatSend(
                     : {
                         ...message,
                         error: displayError,
+                        imageGeneration: undefined,
                         errorDetails:
                           !stoppedByUser && !pausedByBudget && error instanceof LocalInferenceError
                             ? error.details

@@ -587,9 +587,10 @@ dependencies = [
 
 [[package]]
 name = "cosmocode"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "base64 0.23.1",
+ "crc32fast",
  "flate2",
  "reqwest",
  "rusqlite",

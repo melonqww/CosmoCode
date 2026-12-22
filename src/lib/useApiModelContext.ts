@@ -1,3 +1,4 @@
+import {flushPreferences} from "./workspaceStorage";
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -6,11 +7,11 @@ import { getApiModelContextWindow, parseApiModelRef } from "./apiPresets";
 
 export type ApiContextDiscovery = { ok: boolean; models: string[]; modelContexts?: Record<string, number>; thinkingModels?: string[] };
 const requests = new Map<string, Promise<ApiContextDiscovery>>();
-function discover(baseUrl: string, apiKey: string) {
-  const key = JSON.stringify([baseUrl, apiKey]);
+function discover(baseUrl: string, providerId: string) {
+  const key = JSON.stringify([baseUrl, providerId]);
   let request = requests.get(key);
   if (!request) {
-    request = invoke<ApiContextDiscovery>("api_test_connection", {baseUrl, apiKey}).finally(()=>requests.delete(key));
+    request = flushPreferences().then(()=>invoke<ApiContextDiscovery>("api_test_connection", {baseUrl, providerId})).finally(()=>requests.delete(key));
     requests.set(key, request);
   }
   return request;
@@ -26,10 +27,11 @@ export function useApiModelContext(model: string, config?: ApiProviderConfig, on
   const preset = parsed?.preset ?? config?.preset;
   const entry = preset ? config?.providers?.[preset] : undefined;
   const baseUrl = entry?.baseUrl?.trim() || (preset===config?.preset?config?.baseUrl?.trim():"") || "";
-  const apiKey = entry?.apiKey ?? config?.apiKey ?? "";
+  const providerId = preset ?? "";
+  const credentialRevision = entry?.credentialRevision ?? config?.credentialRevision ?? "";
   const modelId = parsed?.modelId ?? "";
   const providerApiContext = getApiModelContextWindow(config, model);
-  const key = JSON.stringify([model, baseUrl, apiKey]);
+  const key = JSON.stringify([model, baseUrl, providerId, credentialRevision]);
   useEffect(()=>{
     let disposed = false; let stop: (()=>void) | undefined;
     void listen("cosmocode-thinking-registry-updated",()=>setRevision(value=>value+1)).then(fn=>{if(disposed)fn();else stop=fn;}).catch(()=>{});
@@ -39,7 +41,7 @@ export function useApiModelContext(model: string, config?: ApiProviderConfig, on
     if (!modelId || !baseUrl) return;
     let alive = true;
     const catalog = invoke<number|null>("models_dev_context", {baseUrl, model:modelId});
-    const provider = providerApiContext === undefined ? discover(baseUrl, apiKey) : Promise.resolve(null);
+    const provider = providerApiContext === undefined ? discover(baseUrl, providerId) : Promise.resolve(null);
     void catalog.then(value=>{
       if (alive && typeof value === "number" && value > 0) setResolved(current=>({...((current?.key===key?current:null) ?? {key}),catalog:value}));
     }).catch(()=>{});
@@ -50,6 +52,6 @@ export function useApiModelContext(model: string, config?: ApiProviderConfig, on
       if (preset) callback.current?.(preset, metadata);
     }).catch(()=>{});
     return ()=>{alive=false;};
-  },[key, modelId, baseUrl, apiKey, preset, providerApiContext, revision]);
+  },[key, modelId, baseUrl, providerId, preset, providerApiContext, revision]);
   return {providerApiContext, dynamicApiContext:providerApiContext ?? (resolved?.key===key ? resolved.provider ?? resolved.catalog : undefined)};
 }

@@ -15,7 +15,7 @@
 .notes-layout{display:flex;gap:28px;flex:1;min-height:0;min-width:0}
 .notes-feed{flex:1;min-width:0;min-height:0;overflow-y:auto;overflow-x:hidden;padding:6px 48px 45px 4px;scrollbar-width:thin;scrollbar-color:var(--scroll,#414141) transparent;scroll-behavior:smooth;overflow-anchor:auto}
 .notes-feed-inner{width:100%;max-width:none;margin:0;min-width:0}
-.note-feed-item{padding:10px 0 27px;margin-bottom:26px;border-bottom:1px solid rgba(255,255,255,.7);min-width:0}
+.note-feed-item{padding:10px 0 27px;margin-bottom:26px;border-bottom:1px solid var(--line);min-width:0}
 .note-feed-item:last-child{border-bottom:0}
 .note-feed-placeholder{min-height:180px;color:var(--muted);display:flex;flex-direction:column;gap:10px;padding:14px 0;font-size:12px}.note-feed-placeholder strong{color:var(--text);font-size:18px}
 .notes-loading,.notes-more{font-size:12px;color:var(--muted);padding:15px 0}.notes-more{text-align:center}.notes-more button{padding:9px 16px}

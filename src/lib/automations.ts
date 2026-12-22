@@ -109,7 +109,7 @@ export const createAutomationTool = {
         },
         goalMode: {
           type: "boolean",
-          description: "Set true to run as an autonomous `/goal` marathon with Windows keep-awake and Ollama auto-recovery.",
+          description: "Set true to run as an autonomous `/goal` marathon with Windows keep-awake and llama-server auto-recovery.",
         },
         enabled: {
           type: "boolean",

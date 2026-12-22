@@ -1,3 +1,5 @@
+import {flushPreferences} from "../../lib/workspaceStorage";
+import {nativeErrorMessage} from "../../lib/nativeError";
 import { ApiModelPrice } from "../models/ApiModelPrice";
 import { ModelCapabilityIcons } from "../models/ModelCapabilityIcons";
 import { useState } from "react";
@@ -27,7 +29,10 @@ export function ApiProviderSettings({
   onChange: (next: ApiProviderConfig) => void;
 }) {
   const [showKey, setShowKey] = useState(false);
+  const [keyDrafts, setKeyDrafts] = useState<Record<string,string>>({});
   const [testing, setTesting] = useState(false);
+  const [savingKey, setSavingKey] = useState(false);
+  const busy = testing || savingKey;
   const [modelSearch, setModelSearch] = useState("");
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -84,7 +89,8 @@ export function ApiProviderSettings({
       ...value,
       preset: nextPreset,
       baseUrl: updated.baseUrl,
-      apiKey: updated.apiKey,
+      hasCredential: updated.hasCredential,
+      credentialRevision: updated.credentialRevision,
       model: updated.model,
       speechModel: updated.speechModel,
       models: updated.models,
@@ -104,7 +110,8 @@ export function ApiProviderSettings({
       ...value,
       preset: nextPreset,
       baseUrl: target.baseUrl,
-      apiKey: target.apiKey,
+      hasCredential: target.hasCredential,
+      credentialRevision: target.credentialRevision,
       model: target.model,
       speechModel: target.speechModel,
       models: target.models,
@@ -112,11 +119,30 @@ export function ApiProviderSettings({
     });
   }
 
+  async function saveCredential(key: string) {
+    setSavingKey(true);
+    try {
+    // Materialize the provider before the native write; metadata autosaves cannot erase keys.
+    const nextEntry = {...entry};
+    await import("../../lib/workspaceStorage").then(({writePreference, readPreference}) => {
+      const settings = readPreference<Record<string,unknown>>("photon-workspace-settings-v1", {});
+      return writePreference("photon-workspace-settings-v1", {...settings,apiProvider:{...value,providers:{...value.providers,[preset]:nextEntry}}});
+    });
+    await flushPreferences();
+    const metadata = await invoke<{hasCredential:boolean;credentialRevision:string}>("api_set_credential", {providerId:preset,baseUrl:entry.baseUrl,key});
+    setKeyDrafts(current=>{const next={...current};delete next[preset];return next;});
+    updateEntry(metadata);
+    return metadata;
+    } finally {setSavingKey(false);}
+  }
+
   async function testAndLoadModels() {
     if (testing) return;
     setTesting(true);
     setStatus(null);
     try {
+      await flushPreferences();
+      const credential = keyDrafts[preset] ? await saveCredential(keyDrafts[preset]) : {};
       const result = await invoke<{
         ok: boolean;
         models: string[];
@@ -126,9 +152,10 @@ export function ApiProviderSettings({
         message: string;
       }>("api_test_connection", {
         baseUrl: entry.baseUrl,
-        apiKey: entry.apiKey,
+        providerId: preset,
       });
       updateEntry({
+        ...credential,
         models: result.models,
         modelContexts: { ...(entry.modelContexts ?? {}), ...(result.modelContexts ?? {}) },
         modelModalities: { ...(entry.modelModalities ?? {}), ...(result.modelModalities ?? {}) },
@@ -137,7 +164,7 @@ export function ApiProviderSettings({
       });
       setStatus({ ok: true, text: result.message });
     } catch (reason) {
-      setStatus({ ok: false, text: String(reason) });
+      setStatus({ ok: false, text: nativeErrorMessage(reason) });
     } finally {
       setTesting(false);
     }
@@ -175,7 +202,7 @@ export function ApiProviderSettings({
             key={presetKey}
             type="button"
             className={preset === presetKey ? "active" : ""}
-            disabled={testing}
+            disabled={busy}
             onClick={() => switchPreset(presetKey)}
           >
             {apiPresetLabel(value, presetKey)}
@@ -184,15 +211,15 @@ export function ApiProviderSettings({
       </div>
 
       <div className="api-custom-actions">
-        <button type="button" disabled={testing} onClick={()=>{
+        <button type="button" disabled={busy} onClick={()=>{
           const key:ApiPresetKey=`custom-${crypto.randomUUID()}`;
-          updateEntry({label:`Custom URL ${apiPresetKeys(value).filter(key=>key.startsWith("custom")).length+1}`,baseUrl:"",apiKey:"",model:"",models:[],disabledModels:[]},key);
+          updateEntry({label:`Custom URL ${apiPresetKeys(value).filter(key=>key.startsWith("custom")).length+1}`,baseUrl:"",hasCredential:false,model:"",models:[],disabledModels:[]},key);
           setStatus(null);setModelSearch("");
         }}>{t("Добавить Custom URL")}</button>
-        {preset.startsWith("custom-") && <button type="button" disabled={testing} onClick={()=>{
+        {preset.startsWith("custom-") && <button type="button" disabled={busy} onClick={()=>{
           const providers={...value.providers};delete providers[preset];
           const target=getEntry({...value,providers},"custom");
-          onChange({...value,preset:"custom",baseUrl:target.baseUrl,apiKey:target.apiKey,model:target.model,models:target.models,speechModel:target.speechModel,providers});
+          onChange({...value,preset:"custom",baseUrl:target.baseUrl,hasCredential:target.hasCredential,credentialRevision:target.credentialRevision,model:target.model,models:target.models,speechModel:target.speechModel,providers});
           setStatus(null);setModelSearch("");
         }}>{t("Удалить подключение")}</button>}
       </div>
@@ -202,6 +229,7 @@ export function ApiProviderSettings({
           <span>{t("Базовый URL")}</span>
           <input
             type="url"
+            disabled={busy}
             value={entry.baseUrl}
             onChange={(event) => updateEntry({ baseUrl: event.target.value })}
           />
@@ -212,21 +240,25 @@ export function ApiProviderSettings({
           <div className="api-key-input-wrap">
             <input
               type={showKey ? "text" : "password"}
-              value={entry.apiKey}
-              placeholder="sk-..."
+              disabled={busy}
+              value={keyDrafts[preset] ?? ""}
+              placeholder={entry.hasCredential ? t("Ключ сохранён. Введите новый, чтобы заменить.") : "sk-..."}
               autoComplete="off"
-              onChange={(event) => updateEntry({ apiKey: event.target.value })}
+              onChange={(event) => setKeyDrafts(current=>({...current,[preset]:event.target.value}))}
             />
             <button type="button" className="api-key-toggle" onClick={() => setShowKey((v) => !v)}>
               {showKey ? t("Скрыть") : t("Показать")}
             </button>
           </div>
+          <button type="button" disabled={busy || !keyDrafts[preset] || !entry.baseUrl.trim()} onClick={()=>void saveCredential(keyDrafts[preset]).catch(reason=>setStatus({ok:false,text:nativeErrorMessage(reason)}))}>{t("Сохранить ключ")}</button>
+          {entry.hasCredential && <button type="button" disabled={busy} onClick={()=>void saveCredential("").catch(reason=>setStatus({ok:false,text:nativeErrorMessage(reason)}))}>{t("Удалить ключ")}</button>}
         </label>
 
         <label className="api-field">
           <span>{t("ID модели")}</span>
           <input
             type="text"
+            disabled={busy}
             value={entry.model}
             onChange={(event) => updateEntry({ model: event.target.value })}
           />
@@ -237,7 +269,7 @@ export function ApiProviderSettings({
         <button
           type="button"
           className="tuning-auto-button"
-          disabled={testing || !entry.baseUrl.trim()}
+          disabled={busy || !entry.baseUrl.trim()}
           onClick={() => void testAndLoadModels()}
         >
           {testing ? t("Проверяем…") : t("Проверить и загрузить модели")}
@@ -407,10 +439,10 @@ export function ApiProviderSettings({
             <small>{t("Включённые модели отображаются в выборе модели в чате")}</small>
           </div>
           <div className="api-models-bulk-actions" role="group" aria-label={t("Выбор найденных моделей")}>
-            <button type="button" data-tooltip={t("Показать все найденные модели этого провайдера в выборе модели")} disabled={testing || enabledCount === discoveredModels.size} onClick={() => setAllModelsEnabled(true)}>
+            <button type="button" data-tooltip={t("Показать все найденные модели этого провайдера в выборе модели")} disabled={busy || enabledCount === discoveredModels.size} onClick={() => setAllModelsEnabled(true)}>
               {t("Выбрать все")}
             </button>
-            <button type="button" data-tooltip={t("Скрыть все найденные модели этого провайдера из выбора модели")} disabled={testing || enabledCount === 0} onClick={() => setAllModelsEnabled(false)}>
+            <button type="button" data-tooltip={t("Скрыть все найденные модели этого провайдера из выбора модели")} disabled={busy || enabledCount === 0} onClick={() => setAllModelsEnabled(false)}>
               {t("Снять выбор")}
             </button>
           </div>

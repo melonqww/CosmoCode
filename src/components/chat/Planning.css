@@ -1,5 +1,5 @@
 .composer-add-menu{position:relative;display:flex;align-items:center;gap:5px}
-.composer-actions-menu{position:absolute;bottom:calc(100% + 10px);left:0;min-width:225px;padding:5px;border:1px solid var(--line);border-radius:12px;background:var(--panel,#222);box-shadow:0 8px 24px #0005;z-index:20;animation:composer-menu-in .14s ease-out}
+.composer-actions-menu{position:absolute;bottom:calc(100% + 10px);left:0;min-width:225px;padding:5px;border:1px solid var(--line);border-radius:12px;background:var(--menu);box-shadow:0 8px 24px #0005;z-index:20;animation:composer-menu-in .14s ease-out}
 .composer-actions-menu button{width:100%;display:flex;align-items:center;gap:10px;padding:10px;border:0;border-radius:7px;background:transparent;color:var(--text);font:inherit;text-align:left;cursor:pointer}
 .composer-actions-menu button:hover,.composer-actions-menu button:focus-visible{background:var(--select)}
 .composer-actions-menu svg,.planning-badge svg,.plan-card svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}

@@ -33,7 +33,11 @@ impl INotificationActivationCallback_Impl for Activation_Impl {
         if app_id.is_null() || unsafe { app_id.to_string()? } != self.app.config().identifier {
             return Err(Error::from_hresult(HRESULT(0x80070005u32 as i32)));
         }
-        let target = if args.is_null() { String::new() } else { unsafe { args.to_string()? } };
+        let target = if args.is_null() {
+            String::new()
+        } else {
+            unsafe { args.to_string()? }
+        };
         crate::completion::activate_target(&self.app, &target);
         Ok(())
     }

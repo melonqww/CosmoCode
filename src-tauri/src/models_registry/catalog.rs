@@ -1,9 +1,34 @@
-// Validates chat catalog entries before they can replace the active catalog.
+// Validates catalog entries before they can replace the active catalog.
 use super::canonical_base;
+use super::image_params::extract_models_dev_image_caps;
 use super::modalities::extract_detailed_modalities;
 use super::{BUNDLED_PRICING, PROVIDERS};
 use serde_json::{json, Value};
 use std::collections::HashMap;
+
+fn matches_provider_endpoint(provider: &str, base: &str, item: &Value) -> bool {
+    let matches_url = |url: &str| {
+        let clean = canonical_base(url);
+        if clean == base {
+            return true;
+        }
+        // Google's images/generate-content endpoints live at /v1beta while OpenAI-compat chat lives at /v1beta/openai.
+        if provider == "google" && clean == "https://generativelanguage.googleapis.com/v1beta" {
+            return true;
+        }
+        false
+    };
+    for key in ["chat-completions", "images", "generate-content"] {
+        if item
+            .pointer(&format!("/api/{key}/base_url"))
+            .and_then(Value::as_str)
+            .is_some_and(matches_url)
+        {
+            return true;
+        }
+    }
+    false
+}
 
 pub(super) fn parse(raw: &str) -> Result<HashMap<String, HashMap<String, Value>>, String> {
     let root: Value = serde_json::from_str(raw).map_err(|_| "Некорректный каталог Models.dev")?;
@@ -18,16 +43,14 @@ pub(super) fn parse(raw: &str) -> Result<HashMap<String, HashMap<String, Value>>
                 if id.len() > 256
                     || id.is_empty()
                     || item["id"].as_str() != Some(id)
-                    || item["api"]["chat-completions"]["base_url"]
-                        .as_str()
-                        .map(canonical_base)
-                        != Some(base)
+                    || !matches_provider_endpoint(provider, base, item)
                 {
                     continue;
                 }
                 let reasoning = &item["capabilities"]["reasoning"];
                 let image_input = crate::model_vision::metadata_image_input(item);
                 let modalities = extract_detailed_modalities(item).unwrap_or(Value::Null);
+                let image_caps = extract_models_dev_image_caps(item);
                 let context = item["limit"]["context"]
                     .as_u64()
                     .filter(|value| *value > 0 && *value <= 100_000_000);
@@ -84,6 +107,7 @@ pub(super) fn parse(raw: &str) -> Result<HashMap<String, HashMap<String, Value>>
                     && !toggle
                     && image_input.is_none()
                     && modalities.is_null()
+                    && image_caps.is_none()
                 {
                     continue;
                 }
@@ -104,7 +128,7 @@ pub(super) fn parse(raw: &str) -> Result<HashMap<String, HashMap<String, Value>>
                 } else {
                     json!(levels)
                 };
-                found.insert(id.to_owned(),json!({"mode":if toggle {"toggle"}else if levels.is_empty(){"unknown"}else{"levels"},"values":values,"default":default,"reason":reason,"canToggle":reasoning["supported"]==true && reasoning["toggle"]==true,"contextWindow":context,"outputLimit":output_limit,"imageInput":image_input,"modalities":modalities,"pricing":item.get("cost").filter(|v|v.is_object()).cloned().or_else(||BUNDLED_PRICING.get(provider).and_then(|models|models.get(id)).cloned())}));
+                found.insert(id.to_owned(),json!({"mode":if toggle {"toggle"}else if levels.is_empty(){"unknown"}else{"levels"},"values":values,"default":default,"reason":reason,"canToggle":reasoning["supported"]==true && reasoning["toggle"]==true,"contextWindow":context,"outputLimit":output_limit,"imageInput":image_input,"modalities":modalities,"imageCaps":image_caps,"canonicalId":item["canonical_id"],"pricing":item.get("cost").filter(|v|v.is_object()).cloned().or_else(||BUNDLED_PRICING.get(provider).and_then(|models|models.get(id)).cloned())}));
             }
         } else {
             return Err(format!(

@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { isRunActive, recoverRun, type AgentRun } from "./chatLifecycle";
 
 export const MAX_FORKS_PER_CHAT = 5;
@@ -86,8 +87,8 @@ export function createForkedChat<M extends ForkableMessage, C extends ForkableCh
     throw new Error("No visible messages to fork");
   }
 
-  const baseTitle = source.title.trim() || "Чат";
-  const title = options?.title ?? `${baseTitle} (ветка)`;
+  const baseTitle = source.title.trim() || t("Чат");
+  const title = options?.title ?? t("{{title}} (ветка)", { title: baseTitle });
 
   return {
     id: newId,

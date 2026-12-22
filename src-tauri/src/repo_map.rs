@@ -235,7 +235,7 @@ fn extract_symbols(ext: &str, content: &str) -> Vec<String> {
     symbols
 }
 
-fn walk_project(root: &Path, dir: &Path, out: &mut Vec<PathBuf>, limit: usize) {
+fn walk_project(_root: &Path, dir: &Path, out: &mut Vec<PathBuf>, limit: usize) {
     if out.len() >= limit {
         return;
     }
@@ -261,7 +261,7 @@ fn walk_project(root: &Path, dir: &Path, out: &mut Vec<PathBuf>, limit: usize) {
             if should_skip_dir(name) || name.starts_with('.') {
                 continue;
             }
-            walk_project(root, &path, out, limit);
+            walk_project(_root, &path, out, limit);
         } else if meta.is_file() && meta.len() <= 256 * 1024 {
             let ext = path
                 .extension()

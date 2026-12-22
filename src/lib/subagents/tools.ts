@@ -49,6 +49,38 @@ export const spawnSubagentTool = {
           description:
             "Optional list of project file paths or filenames of documents/images attached earlier in the parent chat to attach to this subagent.",
         },
+        aspectRatio: {
+          type: "string",
+          description:
+            "Optional aspect ratio ONLY when delegating to an image-generation model (e.g. '1:1', '16:9', '9:16', '4:3'). Unsupported values for the chosen model are ignored.",
+        },
+        resolution: {
+          type: "string",
+          description:
+            "Optional output resolution tier ONLY when delegating to an image-generation model that supports it (e.g. '1K', '2K', '4K').",
+        },
+        size: {
+          type: "string",
+          description:
+            "Optional explicit pixel size ONLY when delegating to an image-generation model that supports sizes (e.g. '1024x1024', '1536x1024').",
+        },
+        quality: {
+          type: "string",
+          description:
+            "Optional quality level ONLY when delegating to an image-generation model that supports quality (e.g. 'low', 'medium', 'high').",
+        },
+        outputFormat: {
+          type: "string",
+          description:
+            "Optional file format ONLY when delegating to an image-generation model that supports it (e.g. 'PNG', 'JPEG', 'WebP').",
+        },
+        imageCount: {
+          type: "integer",
+          minimum: 1,
+          maximum: 4,
+          description:
+            "Optional number of images to generate (1-4) ONLY when delegating to an image-generation model that supports multiple images.",
+        },
       },
       required: ["name", "task"],
       additionalProperties: false,

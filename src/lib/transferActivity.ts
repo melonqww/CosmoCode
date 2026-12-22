@@ -4,7 +4,7 @@ import { readPreference, writePreference } from "./workspaceStorage";
 export type TransferRecord = {
   id: string;
   resourceId: string;
-  kind: "model" | "library" | "speech" | "mcp" | "skill" | "catalog";
+  kind: "model" | "library" | "speech" | "mcp" | "skill" | "catalog" | "engine";
   name: string;
   operation: "download" | "install" | "update" | "check";
   status: "running" | "paused" | "completed" | "failed" | "cancelled" | "interrupted";

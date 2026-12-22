@@ -69,8 +69,14 @@ pub(crate) async fn finalize(
     .map_err(|_| "Не удалось подготовить HTML документа")?;
     let output = folder.join("rendered.tmp.pdf");
     let output_string = output.to_string_lossy().to_string();
-    let page_width = manifest["pdfPage"]["width"].as_f64().filter(|v| v.is_finite() && *v >= 1.0 && *v <= 24.0).unwrap_or(8.2677);
-    let page_height = manifest["pdfPage"]["height"].as_f64().filter(|v| v.is_finite() && *v >= 1.0 && *v <= 24.0).unwrap_or(11.6929);
+    let page_width = manifest["pdfPage"]["width"]
+        .as_f64()
+        .filter(|v| v.is_finite() && *v >= 1.0 && *v <= 24.0)
+        .unwrap_or(8.2677);
+    let page_height = manifest["pdfPage"]["height"]
+        .as_f64()
+        .filter(|v| v.is_finite() && *v >= 1.0 && *v <= 24.0)
+        .unwrap_or(11.6929);
     let landscape = page_width > page_height || manifest["design"]["orientation"] == "landscape";
     let print_width = page_width.min(page_height);
     let print_height = page_width.max(page_height);
@@ -151,7 +157,9 @@ pub(crate) async fn finalize(
     }
     fs::rename(&output, folder.join("document.pdf")).map_err(|e| e.to_string())?;
     manifest["size"] = Value::from(binary.len());
-    if let Some(object) = manifest.as_object_mut() { object.remove("pendingPdf"); }
+    if let Some(object) = manifest.as_object_mut() {
+        object.remove("pendingPdf");
+    }
     fs::write(
         folder.join("manifest.tmp"),
         serde_json::to_vec(&manifest).map_err(|e| e.to_string())?,

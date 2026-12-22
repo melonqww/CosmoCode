@@ -117,6 +117,8 @@ async fn verify(app: &tauri::AppHandle, report: PathBuf) -> Result<Value, String
         json!({"ok":results.iter().all(|item|item["ok"]==true)&&cleanup.is_empty(),"model":"qwen3.5:4b","context":32000,"scope":"Native llama.cpp tool calls + production native note policy, transaction, SQLite re-read and attachment export. Frontend rendering and TypeScript tool loop are not exercised.","scenarios":results,"cleanupErrors":cleanup}),
     )
 }
+// Preserve the established IPC/runtime argument contract; callers are regression-tested.
+#[allow(clippy::too_many_arguments)]
 async fn scenario(
     app: &tauri::AppHandle,
     client: &reqwest::Client,

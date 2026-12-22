@@ -432,6 +432,7 @@ fn valid_key(key: &str) -> bool {
             | "cosmocode.model-runtime.v1"
             | "cosmocode.speech-settings.v1"
             | "cosmocode.compaction-settings.v1"
+            | "cosmocode.image-settings.v1"
             | "cosmocode.thinking-controls.v1"
             | "cosmocode.api-thinking-caps.v1"
             | "cosmocode.api-thinking-caps.v2"
@@ -487,6 +488,45 @@ fn validate(key: &str, value: &Value) -> Result<(), String> {
                         .is_some_and(|v| v.as_str().is_some_and(|s| s.len() <= 512))
                 })
         }),
+        "cosmocode.image-settings.v1" => value.as_object().is_some_and(|models| {
+            models.len() <= 500
+                && models.iter().all(|(model, entry)| {
+                    !model.is_empty()
+                        && model.len() <= 512
+                        && entry.as_object().is_some_and(|fields| {
+                            fields.len() <= 6
+                                && fields.keys().all(|k| {
+                                    matches!(
+                                        k.as_str(),
+                                        "aspectRatio"
+                                            | "resolution"
+                                            | "size"
+                                            | "quality"
+                                            | "outputFormat"
+                                            | "count"
+                                    )
+                                })
+                                && [
+                                    "aspectRatio",
+                                    "resolution",
+                                    "size",
+                                    "quality",
+                                    "outputFormat",
+                                ]
+                                .iter()
+                                .all(|k| {
+                                    fields.get(*k).is_none_or(|v| {
+                                        v.is_null()
+                                            || v.as_str()
+                                                .is_some_and(|s| !s.is_empty() && s.len() <= 64)
+                                    })
+                                })
+                                && fields.get("count").is_none_or(|v| {
+                                    v.is_null() || v.as_u64().is_some_and(|n| (1..=16).contains(&n))
+                                })
+                        })
+                })
+        }),
         "cosmocode.thinking-controls.v1" => value.as_object().is_some_and(|profiles| {
             profiles.len() <= 1000
                 && profiles.iter().all(|(model, profile)| {
@@ -539,7 +579,15 @@ fn validate(key: &str, value: &Value) -> Result<(), String> {
                         && item["startedAt"].as_u64().is_some()
                         && matches!(
                             item["kind"].as_str(),
-                            Some("model" | "library" | "speech" | "mcp" | "skill" | "catalog")
+                            Some(
+                                "model"
+                                    | "library"
+                                    | "speech"
+                                    | "mcp"
+                                    | "skill"
+                                    | "catalog"
+                                    | "engine"
+                            )
                         )
                         && matches!(
                             item["status"].as_str(),
@@ -587,6 +635,7 @@ fn bootstrap_at(
     {
         return Err("Unsupported legacy origin".into());
     }
+    let legacy_settings = legacy.get(SETTINGS_KEY).cloned();
     let mut db = workspace_db(root)?;
     let tx = db.transaction().map_err(err)?;
     for (key, value) in legacy {
@@ -654,6 +703,7 @@ fn bootstrap_at(
         for (id, raw) in rows {
             let mut value: Value = serde_json::from_str(&raw).map_err(err)?;
             decode_preference(SETTINGS_KEY, &mut value)?;
+            credentials::bind_legacy_keys(&mut value);
             let encoded = encode_preference(SETTINGS_KEY, &value)?;
             tx.execute(
                 &format!("UPDATE {table} SET value=?1 WHERE rowid=?2"),
@@ -675,6 +725,24 @@ fn bootstrap_at(
         let mut value: Value = serde_json::from_str(&text).map_err(err)?;
         decode_preference(&key, &mut value)?;
         validate(&key, &value)?;
+        if key == SETTINGS_KEY {
+            let matches = legacy_settings.as_ref().is_some_and(|legacy| {
+                let primary = &legacy["apiProvider"];
+                let matches_key =
+                    |a: &Value, b: &Value| a.as_str().is_none_or(|s| s.is_empty() || a == b);
+                matches_key(&primary["apiKey"], &value["apiProvider"]["apiKey"])
+                    && primary["providers"].as_object().is_none_or(|entries| {
+                        entries.iter().all(|(id, entry)| {
+                            matches_key(
+                                &entry["apiKey"],
+                                &value["apiProvider"]["providers"][id]["apiKey"],
+                            )
+                        })
+                    })
+            });
+            values.insert("__legacyCredentialsDurable".into(), json!(matches));
+            credentials::public_settings(&mut value);
+        }
         values.insert(key, value);
     }
     Ok(Value::Object(values))
@@ -703,11 +771,32 @@ pub(crate) fn is_portable_profile(app: &tauri::AppHandle) -> Result<bool, String
     Ok(profile["migration"] == "portable-import")
 }
 #[tauri::command]
-pub fn workspace_save(app: tauri::AppHandle, key: String, value: Value) -> Result<(), String> {
+pub fn workspace_save(app: tauri::AppHandle, key: String, mut value: Value) -> Result<(), String> {
     validate(&key, &value)?;
-    let db = workspace_db(&root(&app)?)?;
+    let mut db = workspace_db(&root(&app)?)?;
+    let tx = db
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(err)?;
+    if key == SETTINGS_KEY {
+        let raw: Option<String> = tx
+            .query_row(
+                "SELECT value FROM preferences WHERE key=?1",
+                [SETTINGS_KEY],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(err)?;
+        let mut old = raw
+            .map(|v| serde_json::from_str::<Value>(&v))
+            .transpose()
+            .map_err(err)?
+            .unwrap_or(json!({}));
+        decode_preference(SETTINGS_KEY, &mut old)?;
+        credentials::merge_public_settings(&mut value, &old)?;
+    }
     let encoded = encode_preference(&key, &value)?;
-    db.execute("INSERT INTO preferences(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",params![key,encoded.to_string()]).map_err(err)?;
+    tx.execute("INSERT INTO preferences(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",params![key,encoded.to_string()]).map_err(err)?;
+    tx.commit().map_err(err)?;
     Ok(())
 }
 pub(crate) fn preference(app: &tauri::AppHandle, key: &str) -> Result<Value, String> {
@@ -1006,7 +1095,14 @@ mod tests {
         .unwrap();
         drop(db);
         let loaded = bootstrap_at(&profile.root, "http://tauri.localhost", HashMap::new()).unwrap();
-        assert_eq!(loaded[SETTINGS_KEY], original);
+        assert!(!loaded.to_string().contains("test-secret"));
+        assert!(loaded[SETTINGS_KEY]["apiProvider"]["hasCredential"]
+            .as_bool()
+            .unwrap());
+        assert_eq!(
+            loaded[SETTINGS_KEY]["obsidianVaultPath"],
+            original["obsidianVaultPath"]
+        );
         let db = workspace_db(&profile.root).unwrap();
         for table in ["preferences", "legacy_imports"] {
             let stored: String = db
@@ -1023,7 +1119,14 @@ mod tests {
         }
         drop(db);
         let loaded = bootstrap_at(&profile.root, "http://tauri.localhost", HashMap::new()).unwrap();
-        assert_eq!(loaded[SETTINGS_KEY], original);
+        assert!(!loaded.to_string().contains("test-secret"));
+        assert!(loaded[SETTINGS_KEY]["apiProvider"]["hasCredential"]
+            .as_bool()
+            .unwrap());
+        assert_eq!(
+            loaded[SETTINGS_KEY]["obsidianVaultPath"],
+            original["obsidianVaultPath"]
+        );
     }
     #[test]
     fn migrates_wal_and_files_with_verified_backup_and_retains_source() {
@@ -1292,5 +1395,207 @@ mod mcp_backup_tests {
             3
         );
         fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn image_settings_and_engine_transfer_preferences_validate() {
+        let valid_img = serde_json::json!({
+            "api:openai:gpt-image-2": {
+                "aspectRatio": "16:9",
+                "quality": "high",
+                "outputFormat": "PNG",
+                "count": 2
+            },
+            "local-image:qwen-image-2.1": {
+                "count": 1
+            }
+        });
+        assert!(validate("cosmocode.image-settings.v1", &valid_img).is_ok());
+
+        let bad_count = serde_json::json!({
+            "api:openai:gpt-image-2": { "count": 99 }
+        });
+        assert!(validate("cosmocode.image-settings.v1", &bad_count).is_err());
+
+        let bad_field = serde_json::json!({
+            "api:openai:gpt-image-2": { "unknown": "x" }
+        });
+        assert!(validate("cosmocode.image-settings.v1", &bad_field).is_err());
+
+        let valid_engine_transfer = serde_json::json!([
+            {
+                "id": "engine:sd-1",
+                "resourceId": "sd-engine",
+                "kind": "engine",
+                "name": "stable-diffusion.cpp",
+                "operation": "install",
+                "status": "running",
+                "startedAt": 1700000000000u64,
+                "downloadedBytes": 100,
+                "totalBytes": 1000
+            }
+        ]);
+        assert!(validate("cosmocode.transfer-history.v1", &valid_engine_transfer).is_ok());
+    }
+}
+
+/// Provider identifier and configured endpoint are checked in native code before key use.
+pub(crate) fn provider_credential(
+    app: &tauri::AppHandle,
+    provider_id: &str,
+    base_url: &str,
+) -> Result<String, String> {
+    credentials::credential_from_settings(&preference(app, SETTINGS_KEY)?, provider_id, base_url)
+}
+#[tauri::command]
+pub fn api_set_credential(
+    app: tauri::AppHandle,
+    provider_id: String,
+    base_url: String,
+    key: String,
+) -> Result<Value, String> {
+    set_credential_at(&root(&app)?, provider_id, base_url, key)
+}
+fn set_credential_at(
+    root: &Path,
+    provider_id: String,
+    base_url: String,
+    key: String,
+) -> Result<Value, String> {
+    if provider_id.is_empty()
+        || provider_id.len() > 100
+        || !provider_id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-')
+        || key.len() > 8192
+        || key.chars().any(char::is_control)
+    {
+        return Err("CREDENTIAL_INVALID".into());
+    }
+    let mut db = workspace_db(root)?;
+    let tx = db
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(err)?;
+    let raw: String = tx
+        .query_row(
+            "SELECT value FROM preferences WHERE key=?1",
+            [SETTINGS_KEY],
+            |r| r.get(0),
+        )
+        .map_err(err)?;
+    let mut settings: Value = serde_json::from_str(&raw).map_err(err)?;
+    decode_preference(SETTINGS_KEY, &mut settings)?;
+    let provider = &mut settings["apiProvider"];
+    if !provider["providers"][&provider_id].is_object()
+        || provider["providers"][&provider_id]["baseUrl"] != base_url
+    {
+        return Err("CREDENTIAL_ENDPOINT_CHANGED".into());
+    }
+    let revision = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos()
+        .to_string();
+    let entry = &mut provider["providers"][&provider_id];
+    entry["apiKey"] = json!(key.trim());
+    entry["credentialBaseUrl"] = json!(base_url);
+    entry["credentialRevision"] = json!(revision);
+    if provider["preset"] == provider_id {
+        provider["apiKey"] = json!(key.trim());
+        provider["credentialBaseUrl"] = json!(base_url);
+        provider["credentialRevision"] = json!(revision);
+    }
+    let encoded = encode_preference(SETTINGS_KEY, &settings)?;
+    tx.execute(
+        "UPDATE preferences SET value=?1 WHERE key=?2",
+        params![encoded.to_string(), SETTINGS_KEY],
+    )
+    .map_err(err)?;
+    tx.commit().map_err(err)?;
+    Ok(json!({"hasCredential": !key.trim().is_empty(), "credentialRevision":revision}))
+}
+
+#[cfg(test)]
+mod credential_write_tests {
+    use super::*;
+    #[cfg(windows)]
+    #[test]
+    fn write_only_credential_changes_are_atomic_and_return_metadata_only() {
+        let temp = crate::runtime_install::TempDir::new(
+            &std::env::temp_dir(),
+            "cosmocode-credential-write-",
+        )
+        .unwrap();
+        let root = temp.path();
+        fs::create_dir(root.join("database")).unwrap();
+        Connection::open(root.join("database/workspace.sqlite3")).unwrap();
+        let original = json!({"theme":"light","apiProvider":{"preset":"custom","baseUrl":"http://localhost:9988/v1","providers":{"custom":{"baseUrl":"http://localhost:9988/v1","model":"fixture"},"openai":{"baseUrl":"https://api.openai.com/v1","apiKey":"other-synthetic-secret","credentialBaseUrl":"https://api.openai.com/v1"}}}});
+        let db = workspace_db(root).unwrap();
+        db.execute(
+            "INSERT INTO preferences(key,value) VALUES(?1,?2)",
+            params![
+                SETTINGS_KEY,
+                encode_preference(SETTINGS_KEY, &original)
+                    .unwrap()
+                    .to_string()
+            ],
+        )
+        .unwrap();
+        drop(db);
+        let metadata = set_credential_at(
+            root,
+            "custom".into(),
+            "http://localhost:9988/v1".into(),
+            "synthetic-new-key".into(),
+        )
+        .unwrap();
+        assert_eq!(metadata["hasCredential"], true);
+        assert!(!metadata.to_string().contains("synthetic"));
+        assert!(metadata.get("apiKey").is_none());
+        let read = || {
+            let db = workspace_db(root).unwrap();
+            let raw: String = db
+                .query_row(
+                    "SELECT value FROM preferences WHERE key=?1",
+                    [SETTINGS_KEY],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert!(!raw.contains("synthetic"));
+            let mut v: Value = serde_json::from_str(&raw).unwrap();
+            decode_preference(SETTINGS_KEY, &mut v).unwrap();
+            v
+        };
+        let saved = read();
+        assert_eq!(
+            credentials::credential_from_settings(&saved, "custom", "http://localhost:9988/v1")
+                .unwrap(),
+            "synthetic-new-key"
+        );
+        assert_eq!(saved["theme"], "light");
+        assert_eq!(
+            saved["apiProvider"]["providers"]["openai"]["apiKey"],
+            "other-synthetic-secret"
+        );
+        assert!(set_credential_at(
+            root,
+            "custom".into(),
+            "https://wrong.invalid/v1".into(),
+            "bad".into()
+        )
+        .is_err());
+        assert_eq!(read(), saved);
+        set_credential_at(
+            root,
+            "custom".into(),
+            "http://localhost:9988/v1".into(),
+            String::new(),
+        )
+        .unwrap();
+        assert_eq!(
+            credentials::credential_from_settings(&read(), "custom", "http://localhost:9988/v1")
+                .unwrap(),
+            ""
+        );
     }
 }

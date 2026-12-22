@@ -539,3 +539,332 @@ pub async fn read_note_file_image(
     .await
     .map_err(|e| e.to_string())?
 }
+
+// Saved-image insertion reuses staged file blocks; commit touches no note HTML.
+pub(crate) fn apply_saved_block(
+    db: &mut Connection,
+    note_id: &str,
+    new_id: &str,
+    operation: &str,
+    index: Option<usize>,
+    width: Option<u32>,
+) -> Result<NoteFileBlock, String> {
+    let tx = db.transaction().map_err(|e| e.to_string())?;
+    get(&tx, note_id)?;
+    let mut statement=tx.prepare("SELECT metadata FROM note_file_blocks WHERE note_id=?1 AND staged=0 ORDER BY position,id").map_err(|e|e.to_string())?;
+    let rows = statement
+        .query_map([note_id], |r| r.get::<_, String>(0))
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+    drop(statement);
+    let blocks = rows
+        .iter()
+        .map(|raw| serde_json::from_str::<NoteFileBlock>(raw).map_err(|e| e.to_string()))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut fresh = read(&tx, note_id, new_id)?;
+    if operation == "replace" {
+        let i = index
+            .ok_or("Choose an existing file-block index")?
+            .checked_sub(1)
+            .ok_or("Invalid block index")?;
+        let old = blocks.get(i).ok_or("File-block index does not exist")?;
+        if !["png", "jpg", "jpeg", "webp", "gif"].contains(&old.extension.as_str()) {
+            return Err("The selected block is not an image".into());
+        }
+        fresh.width = width.unwrap_or(old.width);
+        fresh.height = if width.is_some() {
+            fresh.height
+        } else {
+            old.height
+        };
+        fresh.position = old.position;
+        fresh.placement = old.placement.clone();
+        fresh.alignment = old.alignment.clone();
+        fresh.x = old.x;
+        fresh.left = old.left;
+        fresh.y = old.y;
+        fresh.preset = old.preset.clone();
+        tx.execute(
+            "DELETE FROM note_file_blocks WHERE note_id=?1 AND id=?2",
+            params![note_id, old.id],
+        )
+        .map_err(|e| e.to_string())?;
+    } else if operation == "insert" {
+        if index.is_some() {
+            return Err("Notes append image blocks; an insert index is not supported".into());
+        }
+        fresh.position = blocks.iter().map(|b| b.position).max().unwrap_or(-1) + 1;
+    } else {
+        return Err("Invalid image operation".into());
+    }
+    dimensions(fresh.width, fresh.height)?;
+    tx.execute(
+        "UPDATE note_file_blocks SET staged=0,position=?3,metadata=?4 WHERE note_id=?1 AND id=?2",
+        params![
+            note_id,
+            new_id,
+            fresh.position,
+            serde_json::to_string(&fresh).map_err(|e| e.to_string())?
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+    touch(&tx, note_id)?;
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(fresh)
+}
+pub(crate) async fn place_saved_image(
+    app: tauri::AppHandle,
+    note_id: String,
+    image_id: String,
+    operation: String,
+    index: Option<usize>,
+    width: Option<u32>,
+    caption: Option<String>,
+) -> Result<Value, String> {
+    let source = crate::image_inference::library::resolve(&app, &image_id)?;
+    let bytes = fs::read(&source).map_err(|e| e.to_string())?;
+    if bytes.len() > 8 * 1024 * 1024 {
+        return Err("Image exceeds 8 MiB".into());
+    }
+    let (mime, extension, _) = crate::image_inference::storage::sniff_mime_and_ext(&bytes, None);
+    if !["png", "jpg", "webp"].contains(&extension) {
+        return Err("This image format is not supported in notes".into());
+    }
+    let dims = crate::image_inference::storage::sniff_dimensions(&bytes).ok_or("Invalid image")?;
+    let w = width.unwrap_or(360).clamp(80, 1200);
+    let h = ((w as f64 * dims.1 as f64 / dims.0 as f64).round() as u32).clamp(48, 4096);
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_nanos();
+    let raw = format!("{:032x}", stamp);
+    let id = format!(
+        "{}-{}-{}-{}-{}",
+        &raw[..8],
+        &raw[8..12],
+        &raw[12..16],
+        &raw[16..20],
+        &raw[20..]
+    );
+    let name = format!(
+        "{}.{}",
+        caption.filter(|s| !s.is_empty()).unwrap_or("Image".into()),
+        extension
+    );
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    add_note_file_block(
+        app.clone(),
+        note_id.clone(),
+        id.clone(),
+        json!({"name":name,"dataUrl":format!("data:{mime};base64,{}",STANDARD.encode(bytes))}),
+        w,
+        h,
+        Some(true),
+    )
+    .await?;
+    let result = apply_saved_block(
+        &mut database(&app)?,
+        &note_id,
+        &id,
+        &operation,
+        index,
+        width,
+    );
+    if result.is_err() {
+        let _ = remove_note_file_block(app.clone(), note_id.clone(), id);
+    }
+    let block = result?;
+    Ok(
+        json!({"note":{"id":note_id},"fileBlock":block,"imageId":image_id,"verification":{"status":"verified","reason":"Saved image copied to one note block; other blocks and note text preserved"}}),
+    )
+}
+fn portable_html(title: &str, body: &str, images: &[(String, String, u32, u32)]) -> String {
+    let escape = |s: &str| {
+        s.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+            .replace('\"', "&quot;")
+    };
+    let mut html=format!("<!doctype html><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; sandbox\"><title>{}</title><style>body{{font:16px system-ui;max-width:900px;margin:40px auto;padding:16px}}img{{max-width:100%;height:auto}}figure{{margin:24px 0}}</style><h1>{}</h1>{}",escape(title),escape(title),body);
+    for (name, url, w, h) in images {
+        html.push_str(&format!("<figure><img src=\"{}\" width=\"{}\" height=\"{}\" alt=\"{}\"><figcaption>{}</figcaption></figure>",url,w,h,escape(name),escape(name)));
+    }
+    html
+}
+pub(crate) fn export_saved_images(app: &tauri::AppHandle, note_id: &str) -> Result<String, String> {
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    let db = database(app)?;
+    let note = get(&db, note_id)?;
+    if note["attachment"].is_object() {
+        return Err("Export the legacy note attachment separately".into());
+    }
+    let listed = list_note_file_blocks(app.clone(), note_id.to_owned(), None, Some(200))?;
+    if listed["hasMore"] == true {
+        return Err("Note has too many attachments for portable export".into());
+    }
+    let mut images = Vec::new();
+    let mut total = 0;
+    for row in listed["blocks"].as_array().ok_or("Missing note blocks")? {
+        let block: NoteFileBlock =
+            serde_json::from_value(row.clone()).map_err(|e| e.to_string())?;
+        if !["png", "jpg", "jpeg", "webp", "gif"].contains(&block.extension.as_str()) {
+            return Err("This note has non-image attachments. Export them separately".into());
+        }
+        let file = file_path(app, &block).map_err(|_| "A note image is missing; export stopped")?;
+        let bytes = portable_image_bytes(&file)?;
+        total += bytes.len();
+        if total > 32 * 1024 * 1024 {
+            return Err("Note images exceed 32 MiB".into());
+        }
+        let (mime, _, _) = crate::image_inference::storage::sniff_mime_and_ext(&bytes, None);
+        images.push((
+            block.name,
+            format!("data:{mime};base64,{}", STANDARD.encode(bytes)),
+            block.width,
+            block.height,
+        ));
+    }
+    let html = portable_html(
+        note["title"].as_str().unwrap_or("Note"),
+        note["html"].as_str().unwrap_or(""),
+        &images,
+    );
+    use tauri::Manager;
+    let dir = app.path().download_dir().map_err(|e| e.to_string())?;
+    let name = crate::image_inference::library::write_unique(
+        &dir,
+        "CosmoCode-note",
+        "html",
+        html.as_bytes(),
+    )?;
+    Ok(dir.join(name).to_string_lossy().into_owned())
+}
+
+fn portable_image_bytes(path: &std::path::Path) -> Result<Vec<u8>, String> {
+    let file = fs::File::open(path).map_err(|_| "A note image is missing; export stopped")?;
+    let info = file.metadata().map_err(|e| e.to_string())?;
+    if !info.is_file() || info.len() > 8 * 1024 * 1024 {
+        return Err("Note image exceeds 8 MiB".into());
+    }
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    file.take(8 * 1024 * 1024 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    if bytes.len() > 8 * 1024 * 1024
+        || crate::image_inference::storage::sniff_dimensions(&bytes).is_none()
+    {
+        return Err("Invalid or oversized note image".into());
+    }
+    Ok(bytes)
+}
+#[cfg(test)]
+mod image_material_tests {
+    use super::*;
+    #[test]
+    fn one_note_image_replaced_without_touching_other_blocks_or_text() {
+        let mut db = Connection::open_in_memory().unwrap();
+        db.execute_batch("CREATE TABLE notes(id TEXT PRIMARY KEY,body TEXT,summary TEXT);CREATE TABLE note_file_blocks(id TEXT PRIMARY KEY,note_id TEXT,position INTEGER,metadata TEXT,staged INTEGER DEFAULT 0);").unwrap();
+        let note = "00000000-0000-0000-0000-000000000001";
+        let body = json!({"id":note,"title":"Synthetic note","html":"<p>Keep user language: Привет</p>","fileBlockCount":2});
+        db.execute(
+            "INSERT INTO notes VALUES(?1,?2,?2)",
+            params![note, body.to_string()],
+        )
+        .unwrap();
+        let block = |id: &str, position: i64| NoteFileBlock {
+            id: id.into(),
+            note_id: note.into(),
+            name: "Image.png".into(),
+            extension: "png".into(),
+            size: 99,
+            width: 360,
+            height: 240,
+            position,
+            created_at: 1,
+            placement: "inline".into(),
+            alignment: "right".into(),
+            x: Some(0.4),
+            left: Some(20.0),
+            y: Some(120.0),
+            preset: "rectangle".into(),
+        };
+        let first = block("00000000-0000-0000-0000-000000000002", 0);
+        let second = block("00000000-0000-0000-0000-000000000003", 1);
+        let fresh = block("00000000-0000-0000-0000-000000000004", 2);
+        for b in [&first, &second, &fresh] {
+            db.execute(
+                "INSERT INTO note_file_blocks VALUES(?1,?2,?3,?4,?5)",
+                params![
+                    b.id,
+                    note,
+                    b.position,
+                    serde_json::to_string(b).unwrap(),
+                    b.id == fresh.id
+                ],
+            )
+            .unwrap();
+        }
+        let untouched: String = db
+            .query_row(
+                "SELECT metadata FROM note_file_blocks WHERE id=?1",
+                [&second.id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        let changed =
+            apply_saved_block(&mut db, note, &fresh.id, "replace", Some(1), None).unwrap();
+        assert_eq!(changed.position, 0);
+        assert_eq!(changed.left, first.left);
+        assert_eq!(changed.alignment, first.alignment);
+        assert_eq!(changed.width, first.width);
+        assert_eq!(changed.height, first.height);
+        assert_eq!(
+            db.query_row::<String, _, _>(
+                "SELECT metadata FROM note_file_blocks WHERE id=?1",
+                [&second.id],
+                |r| r.get(0)
+            )
+            .unwrap(),
+            untouched
+        );
+        assert_eq!(get(&db, note).unwrap()["html"], body["html"]);
+        assert_eq!(get(&db, note).unwrap()["fileBlockCount"], 2);
+        assert!(apply_saved_block(&mut db, note, &fresh.id, "replace", Some(999), None).is_err());
+        assert_eq!(
+            db.query_row::<String, _, _>(
+                "SELECT metadata FROM note_file_blocks WHERE id=?1",
+                [&second.id],
+                |r| r.get(0)
+            )
+            .unwrap(),
+            untouched
+        );
+    }
+    #[test]
+    fn portable_note_embeds_real_image_and_rejects_missing_source() {
+        use base64::{engine::general_purpose::STANDARD, Engine as _};
+        let bytes=STANDARD.decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLttAAAAABJRU5ErkJggg==").unwrap();
+        let root = std::env::temp_dir().join(format!("cosmo-note-image-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let path = root.join("fixture.png");
+        fs::write(&path, &bytes).unwrap();
+        let read = portable_image_bytes(&path).unwrap();
+        assert_eq!(read, bytes);
+        let url = format!("data:image/png;base64,{}", STANDARD.encode(read));
+        let html = portable_html(
+            "Original title",
+            "<p>Original note body</p>",
+            &[("Caption <one>".into(), url.clone(), 360, 240)],
+        );
+        assert!(html.contains(&url));
+        assert!(html.contains("Caption &lt;one&gt;"));
+        assert!(html.contains("Original note body"));
+        assert!(html.contains("img-src data:"));
+        assert!(!html.contains(root.to_string_lossy().as_ref()));
+        fs::remove_file(&path).unwrap();
+        assert!(portable_image_bytes(&path).is_err());
+        fs::remove_dir(root).unwrap();
+    }
+}

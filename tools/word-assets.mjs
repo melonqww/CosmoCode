@@ -1,3 +1,4 @@
+import {savedImagePath} from './saved-images.mjs';
 import path from 'node:path';
 import { open, realpath } from 'node:fs/promises';
 
@@ -39,6 +40,8 @@ export async function prepareWordImages(items, input, original) {
                 const base = await realpath(path.join(input.documentDir, original.id));
                 file = await realpath(path.join(base, 'images', saved.file));
                 if (!within(base, file)) throw Error('Saved Word image is outside document storage.');
+            } else if(item.source.startsWith("cosmocode-image:")) {
+                file=await savedImagePath(input,item.source);
             } else {
                 if (!input.config.files) throw Error('Project file access is required to insert a new local Word image.');
                 const roots = await Promise.all((input.projectRoots ?? input.roots ?? []).map(root => realpath(root)));

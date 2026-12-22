@@ -15,7 +15,8 @@
 | `plans/`, `file-checkpoints/`, `speech/` | Plans, file checkpoints, and voice resources |
 | `memory/user-memory.md`, `memory/projects/` | Editable persistent user and project memory |
 | `models/` | Application-managed model installations and manifests |
-| `runtime/llama/` | User-installed llama.cpp runtime |
+| `runtime/llama/`, `sd/` | User-installed llama.cpp and verified stable-diffusion.cpp runtimes |
+| `generated-images/` | Generated raster originals, separately saved edits, and edit recipes |
 | `updates/` | Downloaded application updates |
 | `backups/`, `cache/`, `staging/`, `logs/` | Backups and working data |
 
@@ -23,9 +24,11 @@ Project folders and Obsidian vaults remain at their original locations; the prof
 
 Automation definitions and recent run history use workspace preferences under `cosmocode.automations.v1`. Scheduling requires the application to be running. A history entry records dispatch or an error and does not certify successful task completion.
 
+Image originals are never overwritten by editor saves. Derived versions retain a source reference and bounded edit recipe; export creates a separate file in Downloads. Generated-image storage accepts raster PNG, JPEG, WebP, and GIF, not SVG or XML disguised by an extension. Embedded Word/PowerPoint snapshots remain available even if their original image is removed.
+
 ## Protection and writes
 
-Windows DPAPI protects API keys for the current account. Portable exports omit keys, so users enter them again after import. Old exports and backups are not rewritten automatically. Copying encrypted keys to another machine does not make them portable.
+Windows DPAPI protects API keys for the current account. Native bootstrap exposes only credential-presence and revision metadata. Provider identifiers select stored keys in native chat/image/speech/metadata requests; saved keys are not read back into the interface. A new key is sent only through the explicit write-only credential command. Changing an authenticated endpoint requires saving the key for that address again. Portable exports omit keys, so users enter them again after import. Old exports and backups are not rewritten automatically. Copying encrypted keys to another machine does not make them portable.
 
 Read or decryption failures must not replace existing data with empty defaults. The settings queue retains failed writes for retry; resolve save errors before a normal exit. A profile lock prevents simultaneous writers.
 

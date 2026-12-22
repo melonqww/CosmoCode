@@ -23,7 +23,7 @@ pub(crate) fn merge_streamed_tool_call(tool_calls: &mut Vec<StreamedToolCall>, c
         || call.get("index").is_some_and(|value| {
             value
                 .as_u64()
-                .map_or(true, |index| index >= MAX_TOOL_CALLS as u64)
+                .is_none_or(|index| index >= MAX_TOOL_CALLS as u64)
         })
     {
         return;

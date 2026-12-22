@@ -408,7 +408,7 @@
   overflow-y: auto;
   padding-right: 4px;
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+  scrollbar-color: var(--scroll) transparent;
 }
 
 .api-models-bulk-actions {
@@ -448,7 +448,7 @@
 
 .api-models-list::-webkit-scrollbar-thumb {
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.16);
+  background: var(--scroll);
 }
 
 .api-model-row {
@@ -551,6 +551,8 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .api-override-panel {
@@ -718,9 +720,10 @@
   gap: 2px;
   max-height: 240px;
   overflow-y: auto;
+  overflow-x: hidden;
   padding-right: 2px;
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+  scrollbar-color: var(--scroll) transparent;
 }
 
 .model-menu-api-list::-webkit-scrollbar {
@@ -733,7 +736,7 @@
 
 .model-menu-api-list::-webkit-scrollbar-thumb {
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.16);
+  background: var(--scroll);
 }
 
 .api-speech-toggle-row {
@@ -748,4 +751,59 @@
   font-size: 11px;
   line-height: 1.5;
   color: var(--muted);
+}
+
+.model-option.incomplete {
+  opacity: 0.48;
+  filter: grayscale(0.75);
+  cursor: not-allowed;
+}
+.model-option.incomplete:hover {
+  background: transparent;
+}
+.tuning-model-picker-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.tuning-model-picker-bar .catalog-select {
+  width: min(300px, 100%);
+  flex: 0 1 300px;
+  min-width: 180px;
+}
+.tuning-model-card .catalog-select-trigger {
+  text-align: left;
+  gap: 10px;
+}
+.tuning-model-card .catalog-select-trigger > span {
+  min-width: 0;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+.tuning-empty-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.runtime-download-inline {
+  font-size: 12.5px;
+  color: var(--subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-theme="light"] .tuning-parameter small,
+:root[data-theme="light"] .tuning-stop small { color: #b91c1c; }
+:root[data-theme="light"] .compat-status-ok { color: #15803d; }
+:root[data-theme="light"] .compat-status-fail,
+:root[data-theme="light"] .api-error { color: #b91c1c; }
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] .tuning-parameter small,
+  :root[data-theme="system"] .tuning-stop small { color: #b91c1c; }
+  :root[data-theme="system"] .compat-status-ok { color: #15803d; }
+  :root[data-theme="system"] .compat-status-fail,
+  :root[data-theme="system"] .api-error { color: #b91c1c; }
 }

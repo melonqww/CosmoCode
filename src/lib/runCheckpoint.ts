@@ -20,6 +20,7 @@ const mutations = new Set([
   "create_document",
   "edit_document",
   "create_personal_note",
+  "place_saved_image",
   "run_command",
   "obsidian_write_note",
   "obsidian_append_note",

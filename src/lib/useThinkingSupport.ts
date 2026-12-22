@@ -62,7 +62,7 @@ export function useThinkingSupport(
       setProbing(true);
       void invoke<ThinkingControlsInfo>("api_model_thinking_support", {
         baseUrl: target.baseUrl,
-        apiKey: target.apiKey,
+        providerId: target.providerId,
         model: target.modelId,
       })
         .then((controls) => {

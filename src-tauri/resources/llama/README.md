@@ -1,10 +1,10 @@
-# llama.cpp runtime for CosmoCode 0.4.1
+# llama.cpp runtime for CosmoCode 0.5.0
 
 Local text and image-input inference uses a compatible Windows x64 llama-server executable and its matching backend DLLs. A running Ollama service is not required. Model weights are downloaded separately.
 
 ## Install and discover
 
-The application can install a Windows runtime from the official ggml-org/llama.cpp GitHub releases into UserData/runtime/llama. Alternatively, provide a compatible local installation. Do not mix executable and backend DLLs from different builds.
+The application installs the pinned official ggml-org/llama.cpp `b13368` Windows x64 runtime into `UserData/runtime/llama`, verifying asset sizes and SHA-256 before bounded extraction and capability checks. CPU, Vulkan, and CUDA 12.4 with matching cudart assets are supported. Alternatively, provide a compatible local installation. Do not mix executable and backend DLLs from different builds.
 
 Runtime discovery checks COSMOCODE_LLAMA_SERVER, packaged resources/llama, the checkout's resources/llama in debug builds, UserData/runtime/llama, common Windows installation folders, and PATH. A llama-server executable installed with Ollama can also be reused without starting Ollama. COSMOCODE_DISABLE_OLLAMA_RUNTIME disables that candidate.
 
@@ -16,6 +16,6 @@ The executable SHA-256 forms part of its runtime identity. The current implement
 
 ## Supported tasks
 
-The active backend produces text and can accept images when both the runtime and the model have the required support and projector files. EngineCapabilities describes these abilities. Image, audio and video generation remain future backends; their modality identifiers do not mean that generation is implemented.
+The active backend produces text and can accept images when both the runtime and the model have the required support and projector files. EngineCapabilities describes these abilities. Image creation uses a separate stable-diffusion.cpp backend, not this text runtime. Audio and video generation are not implemented by this backend; modality identifiers alone do not establish support.
 
 No llama.cpp binaries are committed in this directory. See [architecture](../../../docs/architecture.md) and [release checks](../../../docs/releases.md) for packaging and validation.

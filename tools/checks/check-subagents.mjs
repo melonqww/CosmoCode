@@ -63,13 +63,13 @@ const apiConfig = {
   enabled: true,
   preset: "google",
   baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
-  apiKey: "test-key",
+  hasCredential: true,
   model: "gemini-4-neon",
   models: ["gemini-4-neon"],
   providers: {
     google: {
       baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
-      apiKey: "test-key",
+      hasCredential: true,
       model: "gemini-4-neon",
       models: ["gemini-4-neon", "gemini-2.5-flash"],
       modelContexts: { "gemini-4-neon": 256000 },

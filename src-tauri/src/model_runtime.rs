@@ -84,7 +84,10 @@ pub fn apply(body: &mut Value, profile: &Value, chat: bool) {
             if matches!(key.as_str(), "keep_alive" | "max_output_tokens") {
                 continue;
             }
-            let resources = matches!(key.as_str(), "num_thread" | "num_gpu" | "num_batch" | "device");
+            let resources = matches!(
+                key.as_str(),
+                "num_thread" | "num_gpu" | "num_batch" | "device"
+            );
             if chat || resources {
                 body["options"][key] = if key == "num_thread" {
                     json!((value.as_f64().unwrap_or(1.0) as u64).min(

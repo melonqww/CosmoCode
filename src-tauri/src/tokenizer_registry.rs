@@ -243,10 +243,8 @@ mod tests {
     }
     #[tokio::test]
     async fn prepares_tokenizer_directly_from_gguf_without_ollama() {
-        let dir = std::env::temp_dir().join(format!(
-            "cosmocode-gguf-tok-test-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("cosmocode-gguf-tok-test-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let path = dir.join("synthetic.gguf");
         write_synthetic_gguf(&path);

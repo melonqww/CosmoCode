@@ -1,3 +1,4 @@
+import {placeSavedImage} from '../image-materials.mjs';
 import { shellInvocation, runtimePlatform } from '../platform.mjs';
 import {convertDocument} from '../conversion.mjs';
 import {executeSpreadsheet} from '../spreadsheets.mjs';
@@ -36,6 +37,7 @@ export async function executeAdapter(input, resourceDir) {
             throw new Error('Файловый адаптер выключен.');
         return readOfficeDocument(await checkedPath(input, args.path), args);
     }
+    if(name==='place_saved_image')return placeSavedImage(input);
     if (name === 'convert_document') return convertDocument(input);
     if (name === 'create_spreadsheet' || name === 'read_spreadsheet' || name === 'edit_spreadsheet') return executeSpreadsheet(input);
     if (name === 'create_document' || name === 'edit_document' || name === 'read_word_document')

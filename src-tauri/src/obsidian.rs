@@ -624,8 +624,7 @@ fn extract_snippet(content: &str, needle: &str) -> String {
             .skip(char_offset)
             .take(140)
             .collect::<String>()
-            .replace('\n', " ")
-            .replace('\r', " ");
+            .replace(['\n', '\r'], " ");
         return snippet.trim().to_owned();
     }
     content
@@ -1115,7 +1114,10 @@ mod write_safety_tests {
             .unwrap(),
             "sub/заметка.md"
         );
-        assert!(obsidian_move_entry(root.clone(), "sub/note.md".into(), "sub/заметка.md".into()).is_err());
+        assert!(
+            obsidian_move_entry(root.clone(), "sub/note.md".into(), "sub/заметка.md".into())
+                .is_err()
+        );
         fs::create_dir_all(base.join("attachments")).unwrap();
         fs::write(base.join("attachments").join("photo.png"), [1, 2, 3]).unwrap();
         assert_eq!(

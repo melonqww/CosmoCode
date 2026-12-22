@@ -9,6 +9,7 @@ import { AgentActivity } from "../chat/AgentActivity";
 import { useResourceScheduleTasks } from "../../lib/resourceScheduler";
 import { AssistantText } from "../chat/AssistantText";
 import { DocumentArtifacts } from "../chat/DocumentArtifacts";
+import { GeneratedImageGallery } from "../chat/GeneratedImageGallery";
 import { SourceList } from "../chat/SourceList";
 import { subagentStatusLabel } from "../chat/SubagentList";
 import { FileChangesSummary } from "../chat/FileChanges";
@@ -313,6 +314,13 @@ export function ProjectSubagentsPanel({
                       ))}
                     </div>
                   ) : null}
+                  {message.role === "assistant" &&
+                  ((message.generatedImages?.length ?? 0) > 0 || message.imageGeneration?.active) ? (
+                    <GeneratedImageGallery
+                      images={message.generatedImages}
+                      generation={message.imageGeneration}
+                    />
+                  ) : null}
                   {message.text ? (
                     message.role === "assistant" ? (
                       <div className="message-text">
@@ -345,7 +353,14 @@ export function ProjectSubagentsPanel({
                   ) : null}
                   <div className="subagent-msg-hover-bar">
                     <span className="subagent-msg-model">{msgModel}</span>
-                    {message.text ? (
+                    {message.role === "assistant" &&
+                  ((message.generatedImages?.length ?? 0) > 0 || message.imageGeneration?.active) ? (
+                    <GeneratedImageGallery
+                      images={message.generatedImages}
+                      generation={message.imageGeneration}
+                    />
+                  ) : null}
+                  {message.text ? (
                       <button
                         type="button"
                         className="subagent-msg-copy-btn"

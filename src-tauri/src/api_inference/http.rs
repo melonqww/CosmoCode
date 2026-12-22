@@ -9,6 +9,7 @@ pub(super) fn normalize_base_url(raw: &str) -> String {
 
 pub(super) fn build_stream_client() -> Result<Client, String> {
     Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(15))
         .read_timeout(Duration::from_secs(90))
         .build()
@@ -70,7 +71,7 @@ pub(super) fn classify_api_http_error(status: reqwest::StatusCode, body: &str) -
 }
 
 // Provider error messages may echo Authorization values. Successful model output is untouched.
-pub(super) fn redact_api_secret(message: String, key: &str) -> String {
+pub(crate) fn redact_api_secret(message: String, key: &str) -> String {
     let key = key.trim();
     if key.is_empty() {
         return message;

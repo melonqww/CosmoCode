@@ -29,6 +29,14 @@ export type StreamUpdate = {
   contextTokens: number;
   toolCalls?: ToolCall[];
 };
+export type MissingModelComponent = {
+  role: string;
+  label: string;
+  filename: string;
+  repo: string;
+  repoPath: string;
+  sizeBytes: number;
+};
 export type LocalModel = {
   digest?: string;
   name: string;
@@ -42,6 +50,7 @@ export type LocalModel = {
   hasProjector?: boolean;
   needsProjector?: boolean;
   needsAudioProjector?: boolean;
+  missingComponents?: MissingModelComponent[];
 };
 export type SavedMessage = {
   skillInstructions?: SkillInstruction[];

@@ -1,4 +1,5 @@
 mod decoder;
+pub(crate) use http::redact_api_secret;
 mod http;
 mod reasoning;
 mod stream;
@@ -189,6 +190,14 @@ pub fn api_stop_chat(request_id: String) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn api_test_connection(
+    app: AppHandle,
+    base_url: String,
+    provider_id: String,
+) -> Result<ApiTestResult, String> {
+    let api_key = crate::storage::provider_credential(&app, &provider_id, &base_url)?;
+    test_connection_inner(base_url, api_key).await
+}
+pub(crate) async fn test_connection_inner(
     base_url: String,
     api_key: String,
 ) -> Result<ApiTestResult, String> {
@@ -297,6 +306,15 @@ impl Drop for CancelGuard {
 
 #[tauri::command]
 pub async fn api_model_thinking_support(
+    app: AppHandle,
+    base_url: String,
+    provider_id: String,
+    model: String,
+) -> Result<Value, String> {
+    let api_key = crate::storage::provider_credential(&app, &provider_id, &base_url)?;
+    model_thinking_support_inner(base_url, api_key, model).await
+}
+pub(super) async fn model_thinking_support_inner(
     base_url: String,
     api_key: String,
     model: String,
@@ -353,11 +371,13 @@ pub async fn api_model_thinking_support(
 }
 
 #[tauri::command]
+// Preserve the established IPC/runtime argument contract; callers are regression-tested.
+#[allow(clippy::too_many_arguments)]
 pub async fn api_stream_chat(
     app: AppHandle,
     request_id: String,
     base_url: String,
-    api_key: String,
+    provider_id: String,
     model: String,
     messages: Value,
     tools: Option<Value>,
@@ -370,6 +390,7 @@ pub async fn api_stream_chat(
     disable_stream_options: Option<bool>,
     on_event: Channel<Value>,
 ) -> Result<Value, String> {
+    let api_key = crate::storage::provider_credential(&app, &provider_id, &base_url)?;
     stream::stream_chat(
         app,
         request_id,
@@ -413,11 +434,13 @@ fn decode_speech_audio(raw: &str) -> Result<Vec<u8>, String> {
 
 #[tauri::command]
 pub async fn api_transcribe_speech(
+    app: AppHandle,
     base_url: String,
-    api_key: String,
+    provider_id: String,
     model: String,
     audio: String,
 ) -> Result<String, String> {
+    let api_key = crate::storage::provider_credential(&app, &provider_id, &base_url)?;
     let result = async {
     let base = normalize_base_url(&base_url);
     let model_id = model.trim();
@@ -877,7 +900,10 @@ mod tests {
         let encoded = BASE64.encode(wav_stub);
         assert_eq!(decode_speech_audio(&encoded).unwrap(), wav_stub);
         assert_eq!(decode_speech_audio("   ").unwrap_err(), "speech_empty");
-        assert_eq!(decode_speech_audio("not-valid-base64!!!").unwrap_err(), "speech_audio");
+        assert_eq!(
+            decode_speech_audio("not-valid-base64!!!").unwrap_err(),
+            "speech_audio"
+        );
         let oversized = "A".repeat(5_200_004);
         assert_eq!(decode_speech_audio(&oversized).unwrap_err(), "speech_audio");
     }

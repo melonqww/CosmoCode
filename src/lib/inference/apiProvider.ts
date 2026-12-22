@@ -13,19 +13,19 @@ export function setApiThinkingPreferences(
   apiThinkingPrefs = prefs ?? {};
 }
 
-export function getApiSpeechTarget(): { baseUrl: string; apiKey: string; model: string } | null {
+export function getApiSpeechTarget(): { baseUrl: string; providerId: ApiPresetKey; model: string } | null {
   if (!activeApiConfig?.speechUseApi) return null;
   const entry = activeApiConfig.providers?.[activeApiConfig.preset];
   const baseUrl = (entry?.baseUrl || activeApiConfig.baseUrl || "").trim();
-  const apiKey = (entry?.apiKey ?? activeApiConfig.apiKey ?? "").trim();
+  const providerId = activeApiConfig.preset;
   const model = (entry?.speechModel || activeApiConfig.speechModel || "").trim();
   if (!baseUrl || !model) return null;
-  return { baseUrl, apiKey, model };
+  return { baseUrl, providerId, model };
 }
 
 export type ApiTarget = {
   baseUrl: string;
-  apiKey: string;
+  providerId: ApiPresetKey;
   modelId: string;
   override?: ApiModelOverride;
   disableStreamOptions?: boolean;
@@ -43,7 +43,7 @@ export function resolveApiTarget(model: string): ApiTarget | null {
     if (entry?.baseUrl?.trim()) {
       return {
         baseUrl: entry.baseUrl.trim(),
-        apiKey: entry.apiKey ?? "",
+        providerId: preset,
         modelId,
         override: entry.modelOverrides?.[modelId],
         disableStreamOptions: entry.disableStreamOptions,
@@ -53,7 +53,7 @@ export function resolveApiTarget(model: string): ApiTarget | null {
       if (preset !== activeApiConfig.preset || !activeApiConfig.baseUrl?.trim()) return null;
       return {
         baseUrl: activeApiConfig.baseUrl.trim(),
-        apiKey: activeApiConfig.apiKey ?? "",
+        providerId: activeApiConfig.preset,
         modelId,
         override: entry?.modelOverrides?.[modelId],
         disableStreamOptions: entry?.disableStreamOptions,
@@ -65,7 +65,7 @@ export function resolveApiTarget(model: string): ApiTarget | null {
     const entry = activeApiConfig.providers?.[activeApiConfig.preset];
     return {
       baseUrl: activeApiConfig.baseUrl.trim(),
-      apiKey: activeApiConfig.apiKey ?? "",
+      providerId: activeApiConfig.preset,
       modelId,
       override: entry?.modelOverrides?.[modelId],
       disableStreamOptions: entry?.disableStreamOptions,

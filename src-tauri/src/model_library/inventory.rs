@@ -93,7 +93,7 @@ pub(super) fn scan_pending(base: &Path) -> Result<Vec<PendingLibraryDownload>, S
             files: manifest.files,
         });
     }
-    items.sort_by(|a, b| b.started_at.cmp(&a.started_at));
+    items.sort_by_key(|a| std::cmp::Reverse(a.started_at));
     Ok(items)
 }
 
@@ -285,16 +285,21 @@ pub(super) fn installed_ggufs(root: &Path, wanted: Option<&str>) -> Result<Vec<L
                 .unwrap_or_else(|e| e.into_inner())
                 .get(&digest)
                 .cloned();
+            let is_image_task =
+                crate::models_registry::image_params::is_local_image_task(&entry.task);
             let meta = if let Some(m) = cached {
                 m
             } else {
                 let Ok(m) = crate::gguf::inspect(&files) else {
                     continue;
                 };
-                if m.number("block_count") == 0
-                    || m.kv_bytes().is_none()
-                    || m.number("pooling_type") > 0
-                    || matches!(m.arch(), "clip" | "mmproj" | "bert")
+                let is_diffusion = is_image_task
+                    || crate::models_registry::image_params::is_local_diffusion_arch(m.arch());
+                if !is_diffusion
+                    && (m.number("block_count") == 0
+                        || m.kv_bytes().is_none()
+                        || m.number("pooling_type") > 0
+                        || matches!(m.arch(), "clip" | "mmproj" | "bert"))
                 {
                     continue;
                 }
@@ -306,17 +311,307 @@ pub(super) fn installed_ggufs(root: &Path, wanted: Option<&str>) -> Result<Vec<L
                 cache.insert(digest.clone(), m.clone());
                 m
             };
+            let is_image_generator = is_image_task
+                || crate::models_registry::image_params::is_local_diffusion_arch(meta.arch());
+            let missing_components = if is_image_generator {
+                files
+                    .first()
+                    .map(|f| {
+                        super::components::detect_missing_components(&name, meta.arch(), f, root)
+                    })
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            };
             out.push(LocalGguf {
                 name,
                 files,
                 projector: projector.clone(),
                 digest,
                 meta,
+                is_image_generator,
+                missing_components,
             });
         }
     }
+    scan_dropin_local_models(root, &mut out, wanted, CACHE.get_or_init(Default::default));
     scan_ollama_blob_store(&mut out, wanted, CACHE.get_or_init(Default::default));
     Ok(out)
+}
+
+fn is_weight_file(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|ext| {
+            matches!(
+                ext.to_ascii_lowercase().as_str(),
+                "gguf" | "safetensors" | "ckpt"
+            )
+        })
+}
+
+fn is_companion_weight_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.contains("mmproj")
+        || lower.contains("vae")
+        || lower == "ae.safetensors"
+        || lower.starts_with("ae_")
+        || lower.starts_with("ae-")
+        || lower.contains("taesd")
+        || lower.contains("clip_l")
+        || lower.contains("clip_g")
+        || lower.contains("t5xxl")
+        || lower.contains("t5_xxl")
+        || lower.contains("t5-v1_1-xxl")
+        || lower.contains("umt5")
+        || lower.contains("text_encoder")
+        || lower.contains("text-encoder")
+        || lower.starts_with("qwen_3_4b")
+        || lower.starts_with("qwen_2.5_vl")
+}
+
+fn is_diffusion_filename(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.contains("flux")
+        || lower.contains("z-image")
+        || lower.contains("z_image")
+        || lower.contains("zimage")
+        || lower.contains("sdxl")
+        || lower.contains("sd_xl")
+        || lower.contains("sd3")
+        || lower.contains("sd-turbo")
+        || lower.contains("sd15")
+        || lower.contains("stable-diffusion")
+        || lower.contains("chroma")
+        || lower.contains("qwen-image")
+        || lower.contains("qwen_image")
+}
+
+fn find_dir_projector(dir: &Path) -> Option<PathBuf> {
+    let mut projectors: Vec<PathBuf> = fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.is_file()
+                && p.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
+                    let l = n.to_ascii_lowercase();
+                    l.contains("mmproj") && l.ends_with(".gguf")
+                })
+        })
+        .collect();
+    projectors.sort_by_key(|p| {
+        let l = p.to_string_lossy().to_ascii_lowercase();
+        if l.contains("bf16") {
+            0
+        } else if l.contains("f16") {
+            1
+        } else {
+            2
+        }
+    });
+    projectors.into_iter().next()
+}
+
+fn register_dropin_file(
+    root: &Path,
+    dir: &Path,
+    folder_label: Option<&str>,
+    path: PathBuf,
+    out: &mut Vec<LocalGguf>,
+    wanted: Option<&str>,
+    cache: &Mutex<HashMap<String, Arc<crate::gguf::Metadata>>>,
+) {
+    let fname = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_owned();
+    if fname.is_empty() || is_companion_weight_name(&fname) {
+        return;
+    }
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or(&fname);
+    let label = match folder_label {
+        Some(f) if !f.eq_ignore_ascii_case("images") && !f.is_empty() => format!("{f}/{stem}"),
+        _ => stem.to_owned(),
+    };
+    let bytes = path.metadata().map(|m| m.len()).unwrap_or(0);
+    if bytes == 0 {
+        return;
+    }
+
+    if ext == "gguf" {
+        let Some(parts) = shards(&fname) else {
+            return;
+        };
+        let files: Vec<PathBuf> = parts.iter().map(|p| dir.join(p)).collect();
+        if files.iter().any(|p| !p.is_file()) {
+            return;
+        }
+        let mut hasher = Sha256::new();
+        hasher.update(b"dropin-gguf:");
+        for p in &files {
+            if let Ok(md) = p.metadata() {
+                hasher.update(format!("{:?}:{:?}:{}", p, md.modified(), md.len()).as_bytes());
+            }
+        }
+        let digest = format!("{:x}", hasher.finalize());
+        let cached = cache
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&digest)
+            .cloned();
+        let meta = if let Some(m) = cached {
+            m
+        } else {
+            let Ok(m) = crate::gguf::inspect(&files) else {
+                return;
+            };
+            let m = Arc::new(m);
+            let mut g = cache.lock().unwrap_or_else(|e| e.into_inner());
+            if g.len() >= 128 {
+                g.clear();
+            }
+            g.insert(digest.clone(), m.clone());
+            m
+        };
+        let is_diffusion =
+            crate::models_registry::image_params::is_local_diffusion_arch(meta.arch())
+                || is_diffusion_filename(&fname);
+        if is_diffusion {
+            let id = format!("local-image:{label}");
+            if wanted.is_some_and(|w| w != id) || out.iter().any(|e| e.name == id) {
+                return;
+            }
+            let missing_components =
+                super::components::detect_missing_components(&id, meta.arch(), &files[0], root);
+            out.push(LocalGguf {
+                name: id,
+                files,
+                projector: None,
+                digest,
+                meta,
+                is_image_generator: true,
+                missing_components,
+            });
+            return;
+        }
+        // Standard drop-in LLM GGUF!
+        if meta.number("block_count") == 0
+            || meta.kv_bytes().is_none()
+            || meta.number("pooling_type") > 0
+            || matches!(meta.arch(), "clip" | "mmproj" | "bert")
+        {
+            return;
+        }
+        let id = format!("local:{label}");
+        if wanted.is_some_and(|w| w != id) || out.iter().any(|e| e.name == id) {
+            return;
+        }
+        let projector = find_dir_projector(dir);
+        out.push(LocalGguf {
+            name: id,
+            files,
+            projector,
+            digest,
+            meta,
+            is_image_generator: false,
+            missing_components: Vec::new(),
+        });
+        return;
+    }
+
+    // .safetensors / .ckpt -> local diffusion image checkpoint
+    let id = format!("local-image:{label}");
+    if wanted.is_some_and(|w| w != id) || out.iter().any(|e| e.name == id) {
+        return;
+    }
+    let mut hasher = Sha256::new();
+    hasher.update(b"local-image:");
+    hasher.update(id.as_bytes());
+    if let Ok(md) = path.metadata() {
+        hasher.update(format!("{:?}:{}", md.modified(), md.len()).as_bytes());
+    }
+    let digest = format!("{:x}", hasher.finalize());
+    let meta = crate::gguf::Metadata {
+        bytes,
+        split_count: 1,
+        ..Default::default()
+    };
+    let missing_components = super::components::detect_missing_components(&id, "", &path, root);
+    out.push(LocalGguf {
+        name: id,
+        files: vec![path],
+        projector: None,
+        digest,
+        meta: Arc::new(meta),
+        is_image_generator: true,
+        missing_components,
+    });
+}
+
+/// Scans the universal UserData/models folder (and any subfolders without installed.json)
+/// so users can simply drop any LLM (.gguf) or image model (.gguf/.safetensors/.ckpt) file in.
+pub(super) fn scan_dropin_local_models(
+    root: &Path,
+    out: &mut Vec<LocalGguf>,
+    wanted: Option<&str>,
+    cache: &Mutex<HashMap<String, Arc<crate::gguf::Metadata>>>,
+) {
+    let _ = fs::create_dir_all(root);
+    let Ok(entries) = fs::read_dir(root) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if entry.file_type().is_ok_and(|t| t.is_symlink()) {
+            continue;
+        }
+        if path.is_file() && is_weight_file(&path) {
+            register_dropin_file(root, root, None, path, out, wanted, cache);
+        } else if path.is_dir() {
+            // Skip library-managed folders (already scanned via installed.json) and pending downloads
+            if path.join("installed.json").is_file() || path.join(PENDING_MANIFEST).is_file() {
+                continue;
+            }
+            let folder = entry.file_name().to_string_lossy().into_owned();
+            if let Ok(sub) = fs::read_dir(&path) {
+                for item in sub.flatten() {
+                    let p = item.path();
+                    if item.file_type().is_ok_and(|t| t.is_symlink()) {
+                        continue;
+                    }
+                    if p.is_file() && is_weight_file(&p) {
+                        register_dropin_file(root, &path, Some(&folder), p, out, wanted, cache);
+                    } else if p.is_dir() && !p.join("installed.json").is_file() {
+                        // Support 2nd level (e.g. models/images/my-flux/flux.gguf)
+                        let sub_folder = item.file_name().to_string_lossy().into_owned();
+                        if let Ok(deep) = fs::read_dir(&p) {
+                            for leaf in deep.flatten() {
+                                let lp = leaf.path();
+                                if lp.is_file() && is_weight_file(&lp) {
+                                    register_dropin_file(
+                                        root,
+                                        &p,
+                                        Some(&sub_folder),
+                                        lp,
+                                        out,
+                                        wanted,
+                                        cache,
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 pub(super) fn ollama_models_root() -> Option<PathBuf> {
     std::env::var_os("OLLAMA_MODELS")
@@ -463,6 +758,8 @@ pub(super) fn scan_ollama_blob_store(
                 projector: projector_blob,
                 digest,
                 meta,
+                is_image_generator: false,
+                missing_components: Vec::new(),
             });
         }
     }

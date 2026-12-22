@@ -1,6 +1,8 @@
 import { useTranslation } from "react-i18next";
 import { t } from "../i18n";
 import {
+  checkAppUpdate,
+  appUpdateErrorMessage,
   installAppUpdate,
   startAppUpdateDownload,
   useAppUpdater,
@@ -10,6 +12,15 @@ import "./AppUpdatePill.css";
 export function AppUpdatePill() {
   useTranslation();
   const update = useAppUpdater();
+  if (update.error) {
+    const retry = update.errorStage === "install" ? installAppUpdate
+      : update.errorStage === "download" ? startAppUpdateDownload : checkAppUpdate;
+    const explanation = t(appUpdateErrorMessage(update));
+    return <button type="button" className="app-update-pill error"
+      aria-label={`${t("Ошибка обновления")}: ${explanation}`}
+      data-tooltip={`${explanation} ${t("Нажмите, чтобы повторить.")}`}
+      data-tooltip-side="below" onClick={() => void retry()}>{t("Ошибка обновления")}</button>;
+  }
   if (!update.available || update.status === "idle") return null;
 
   if (update.status === "ready" || update.status === "installing") {

@@ -137,7 +137,9 @@ fn parse_effort_from_template(template: &str) -> (Vec<String>, Option<String>) {
         })
         .map(|lvl| (*lvl).to_string())
         .collect();
-    if found.is_empty() { return (Vec::new(), None); }
+    if found.is_empty() {
+        return (Vec::new(), None);
+    }
     let default = canonical
         .iter()
         .find(|lvl| {
@@ -256,10 +258,7 @@ impl Metadata {
             if self.thinking {
                 levels.push(json!(false));
             }
-            let default = self
-                .effort_default
-                .as_deref()
-                .unwrap_or("medium");
+            let default = self.effort_default.as_deref().unwrap_or("medium");
             json!({"values":levels,"default":default})
         } else if self.thinking {
             json!({"values":[false,true],"default":true})
@@ -527,11 +526,18 @@ mod tests {
     }
     #[test]
     fn unknown_effort_levels_are_not_invented_for_new_families() {
-        assert_eq!(parse_effort_from_template("{{ reasoning_effort }}"),(vec![],None));
-        let model = Metadata { effort:true, ..Default::default() };
+        assert_eq!(
+            parse_effort_from_template("{{ reasoning_effort }}"),
+            (vec![], None)
+        );
+        let model = Metadata {
+            effort: true,
+            ..Default::default()
+        };
         assert!(model.show(false)["thinking"].is_null());
         let (levels,default)=parse_effort_from_template("{% set level = reasoning_effort | default(\"max\") %}{% if level in [\"minimal\", \"max\"] %}{% endif %}");
-        assert_eq!(levels,vec!["minimal","max"]);assert_eq!(default.as_deref(),Some("max"));
+        assert_eq!(levels, vec!["minimal", "max"]);
+        assert_eq!(default.as_deref(), Some("max"));
     }
     #[test]
     fn capability_passport_distinguishes_missing_mmproj_and_ready() {
@@ -572,7 +578,10 @@ mod tests {
             ..Default::default()
         };
         let r1_show = r1.show(false);
-        assert_eq!(r1_show["thinking"], json!({"values": [true], "default": true}));
+        assert_eq!(
+            r1_show["thinking"],
+            json!({"values": [true], "default": true})
+        );
         assert!(r1_show["capabilities"]
             .as_array()
             .unwrap()

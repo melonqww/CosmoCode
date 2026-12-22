@@ -85,7 +85,7 @@ for(const old of before)assert.deepEqual(hostView.stored.messages.find(x=>x.id==
 assert.equal(hostView.stored.messages.at(-1).run.status,'completed');
 console.log('PASS actual vault context-limit recovery passes tool provenance to compaction and preserves original saved messages');
 const residencyBeforeApi=nativeCalls.filter(x=>['begin_model_task','finish_model_task'].includes(x.name)).length;
-await act(async()=>root.render(React.createElement(ObsidianMiniChat,{...props,vaultPath:'D:/api-vault',defaultModel:'api:openai:fixture',localModels:[],apiProvider:{enabled:true,preset:'openai',baseUrl:'https://example.invalid/v1',apiKey:'fixture',model:'fixture',models:['fixture'],providers:{}}})));
+await act(async()=>root.render(React.createElement(ObsidianMiniChat,{...props,vaultPath:'D:/api-vault',defaultModel:'api:openai:fixture',localModels:[],apiProvider:{enabled:true,preset:'openai',baseUrl:'https://example.invalid/v1',hasCredential: true,model:'fixture',models:['fixture'],providers:{}}})));
 globalThis.hostLoop=async args=>{assert(args.model.startsWith('api:'));assert.equal(args.managedIntegrations,false);return done;};
 await draft('API host fixture');await act(async()=>hostView.handleSend());
 assert.equal(nativeCalls.filter(x=>['begin_model_task','finish_model_task'].includes(x.name)).length,residencyBeforeApi);

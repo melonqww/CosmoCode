@@ -209,8 +209,7 @@ pub async fn install_catalog_speech_model(
         .ok_or("speech_model")?;
     let size = entry["size"].as_u64().ok_or("speech_model")?;
     let sha = entry["lfs"]["sha256"].as_str().ok_or("speech_model")?;
-    if size < 1_000_000
-        || size > 4_000_000_000
+    if !(1_000_000..=4_000_000_000).contains(&size)
         || sha.len() != 64
         || !sha.bytes().all(|c| c.is_ascii_hexdigit())
     {

@@ -1,0 +1,225 @@
+.generated-image-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+  max-width: 100%;
+}
+
+.generated-image-subagent-pill {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--input);
+  color: var(--muted);
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: color 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.generated-image-subagent-pill:hover {
+  color: var(--text);
+  border-color: var(--line-strong);
+  background: var(--hover);
+}
+
+.generated-image-stage {
+  position: relative;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--input);
+  max-width: 520px;
+  width: 100%;
+}
+
+.generated-image-stage.orientation-portrait {
+  max-width: 320px;
+}
+
+.generated-image-stage.orientation-square {
+  max-width: 420px;
+}
+
+.generated-image-stage.placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(
+    135deg,
+    var(--input),
+    var(--hover) 50%,
+    var(--input)
+  );
+  background-size: 200% 200%;
+  animation: generated-image-shimmer 2.4s ease-in-out infinite;
+}
+
+@keyframes generated-image-shimmer {
+  0%, 100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+.generated-image-preview-blur {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(4px);
+  opacity: 0.72;
+}
+
+.generated-image-progress-badges {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  display: flex;
+  gap: 6px;
+  max-width: calc(100% - 20px);
+  max-height: calc(100% - 20px);
+}
+
+/* Landscape & square: stack badges right-to-left from top-right corner */
+.generated-image-progress-badges.dir-rtl {
+  flex-direction: row-reverse;
+  flex-wrap: wrap;
+}
+
+/* Portrait (phone): stack badges top-to-bottom along top-right edge */
+.generated-image-progress-badges.dir-vertical {
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.generated-image-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--menu);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
+  cursor: default;
+  white-space: nowrap;
+}
+
+.generated-image-badge.status-completed {
+  background: rgba(22, 163, 74, 0.9);
+  border-color: rgba(22, 163, 74, 0.9);
+  color: #fff;
+}
+
+.generated-image-badge.status-failed {
+  background: rgba(220, 38, 38, 0.9);
+  border-color: rgba(220, 38, 38, 0.9);
+  color: #fff;
+}
+
+.generated-image-badge-spinner {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line-strong);
+  border-top-color: var(--text);
+  animation: generated-image-spin 0.8s linear infinite;
+}
+
+@keyframes generated-image-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.generated-image-center-status {
+  position: relative;
+  z-index: 1;
+  font-size: 12.5px;
+  color: var(--subtle);
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--menu);
+}
+
+.generated-image-main-btn {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.generated-image-main {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: var(--side);
+}
+
+.generated-image-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-height: 160px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.generated-image-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.generated-image-thumb {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 2px solid var(--line);
+  background: var(--input);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-size: 12px;
+  transition: border-color 0.14s ease, transform 0.12s ease;
+}
+
+.generated-image-thumb:hover {
+  transform: translateY(-1px);
+  border-color: var(--line-strong);
+}
+
+.generated-image-thumb.active {
+  border-color: var(--accent);
+}
+
+.generated-image-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}

@@ -1,7 +1,13 @@
 // Public catalogs are fetched without provider keys and without following redirects.
-use super::cache::{db, load_cached, load_cached_openrouter, now, store};
+use super::cache::{
+    db, load_cached, load_cached_openrouter, load_cached_openrouter_images, now, store,
+};
+use super::image_params::{parse_openrouter_image_models, OPENROUTER_IMAGE_MODELS_URL};
 use super::modalities::parse_openrouter_public_modalities;
-use super::{MODALITIES_INDEX, MODELS, OPENROUTER_FALLBACK, OPENROUTER_MODELS_URL, URL};
+use super::{
+    MODALITIES_INDEX, MODELS, OPENROUTER_FALLBACK, OPENROUTER_IMAGE_MODELS, OPENROUTER_MODELS_URL,
+    URL,
+};
 use std::time::Duration;
 use tauri::Emitter;
 
@@ -78,6 +84,56 @@ pub(super) async fn refresh_openrouter_fallback(
     if let Ok(mut cache) = OPENROUTER_FALLBACK.write() {
         *cache = parsed;
     }
+}
+
+pub(super) async fn refresh_openrouter_image_models(
+    app: &tauri::AppHandle,
+    client: &reqwest::Client,
+    force: bool,
+) -> bool {
+    if !force {
+        let fresh = db(app)
+            .ok()
+            .and_then(|conn| load_cached_openrouter_images(&conn).ok().flatten())
+            .is_some_and(|(_, checked)| checked <= now() && now() - checked < 24 * 3600);
+        if fresh {
+            return false;
+        }
+    }
+    let Ok(resp) = client
+        .get(OPENROUTER_IMAGE_MODELS_URL)
+        .header("User-Agent", "CosmoCode/0.4")
+        .send()
+        .await
+    else {
+        return false;
+    };
+    if !resp.status().is_success() {
+        return false;
+    }
+    let Ok(text) = bounded_text(resp, 8 * 1024 * 1024).await else {
+        return false;
+    };
+    let Ok(parsed) = parse_openrouter_image_models(&text) else {
+        return false;
+    };
+    if parsed.is_empty() {
+        return false;
+    }
+    if let Ok(saved) = serde_json::to_string(&parsed) {
+        if saved.len() <= 4 * 1024 * 1024 {
+            if let Ok(conn) = db(app) {
+                let _ = conn.execute(
+                    "INSERT INTO openrouter_image_models_cache(id,data,checked_at) VALUES(1,?1,?2) ON CONFLICT(id) DO UPDATE SET data=excluded.data,checked_at=excluded.checked_at",
+                    rusqlite::params![saved, now()],
+                );
+            }
+        }
+    }
+    if let Ok(mut cache) = OPENROUTER_IMAGE_MODELS.write() {
+        *cache = parsed;
+    }
+    true
 }
 
 #[cfg(test)]
@@ -171,6 +227,9 @@ pub async fn refresh(app: &tauri::AppHandle, force: bool, cached_only: bool) -> 
         updated = true;
     }
     refresh_openrouter_fallback(app, &client, force).await;
+    if refresh_openrouter_image_models(app, &client, force).await {
+        updated = true;
+    }
     if updated {
         let _ = app.emit("cosmocode-thinking-registry-updated", ());
     }

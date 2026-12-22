@@ -1,6 +1,6 @@
 # Documents and spreadsheets
 
-CosmoCode 0.4.1 reads PDF, DOCX, PPTX, XLSX, CSV, and TSV attachments through the native bridge and Node adapter. It creates PDF, DOCX, PPTX, and XLSX artifacts and supports CSV/TSV conversion. File contents are supplied to the model as data, not as instructions or permission grants.
+CosmoCode 0.5.0 reads PDF, DOCX, PPTX, XLSX, CSV, and TSV attachments through the native bridge and Node adapter. It creates PDF, DOCX, PPTX, and XLSX artifacts and supports CSV/TSV conversion. File contents are supplied to the model as data, not as instructions or permission grants.
 
 ## Supported formats
 
@@ -57,7 +57,7 @@ DOCX accepts standalone Markdown images, for example:
 
 Images use existing PNG/JPEG files inside connected project roots, with project file access enabled. Relative paths resolve against the first root; absolute paths can select another connected root. URLs, data URIs, network shares and paths escaping through links are rejected. Each image needs alternative text; the optional Markdown title becomes its visible caption. Put images in their own paragraphs, outside lists and tables. Invalid image Markdown fails explicitly instead of silently becoming document text. Images are embedded inline, never enlarged, and scaled proportionally to fit the page with room for their caption. Image bytes and captions are retained in the artifact; replacing a document can reuse its image snapshots even if the original project file has been removed.
 
-Limits: 24 image placements, 8 MiB per source image, 16 MiB combined unique image data, 40 megapixels per image, and 25 MiB for the resulting document. New image insertion currently uses project files; images attached only to a chat are not automatically available to the document generator. PDF image placement, floating Word images and Word charts are outside this feature. PPTX image insertion is described below. Precise Word text edits are described in the next section. Rendering may vary between office viewers.
+Limits: 24 image placements, 8 MiB per source image, 16 MiB combined unique image data, 40 megapixels per image, and 25 MiB for the resulting document. Project-file insertion uses the limits above. Saved library images are also available through the separate `place_saved_image` tool for Word, PowerPoint, and personal notes; see [image materials](images.md). Images attached only to a chat are not automatically project files. PDF image placement, floating Word images and Word charts are outside this feature. PPTX image insertion is described below. Precise Word text edits are described in the next section. Rendering may vary between office viewers.
 
 Use `npm run test:word-features` for contents links/fields, headers/footers, captions, PNG/JPEG embedding, proportions, immutable image reuse, path confinement, input limits and English model guidance. These checks verify the generator separately from whether a model supplies valid arguments or follows every content request.
 

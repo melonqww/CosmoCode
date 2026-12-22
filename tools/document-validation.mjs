@@ -37,6 +37,7 @@ export function validateSlides(value) {
             throw Error(at + '.notes: expected speaker notes up to 8000 characters.');
         if (input.layout === 'image' && (!input.image || !text(input.image.source, 2000) || !input.image.source || !text(input.image.alt, 2000) || !input.image.alt.trim() || !text(input.image.caption ?? '', 300)))
             throw Error(at + '.image: use image:{source:"relative/path.png",alt:"Description",caption:"Optional caption"}. Put source/alt/caption INSIDE the image object, not directly on the slide.');
+        if(input.image?.width!==undefined&&(!Number.isInteger(input.image.width)||input.image.width<80||input.image.width>1200))throw Error(at+'.image.width: expected 80–1200 pixels.');
         if (input.layout === 'quote' && !input.body?.trim())
             throw Error(at + '.body: put the quotation in body; title is a short heading. A quote slide needs nonempty body text.');
         if (input.layout === 'process' && (!Array.isArray(input.steps) || input.steps.length < 2 || input.steps.length > 6 || input.steps.some(step => !step || !text(step.title, 80) || !text(step.body ?? '', 240))))

@@ -9,12 +9,61 @@ use std::time::{Duration, Instant};
 use tauri::Emitter;
 use tokio::sync::Notify;
 
-const REPO_API_RELEASES: &str = "https://api.github.com/repos/melonqww/CosmoCode/releases?per_page=15";
+mod discovery;
+
+const REPO_API_RELEASES: &str =
+    "https://api.github.com/repos/melonqww/CosmoCode/releases?per_page=15";
 const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 static UPDATE_CANCELED: AtomicBool = AtomicBool::new(false);
 static UPDATE_DOWNLOADING: AtomicBool = AtomicBool::new(false);
 static UPDATE_CANCEL_NOTIFY: LazyLock<Notify> = LazyLock::new(Notify::new);
+
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct UpdateManifest {
+    url: String,
+    version: String,
+    size: u64,
+    sha256: String,
+}
+static UPDATE_MANIFEST: LazyLock<std::sync::Mutex<Option<UpdateManifest>>> =
+    LazyLock::new(|| std::sync::Mutex::new(None));
+fn valid_update_manifest(spec: &UpdateManifest) -> bool {
+    is_allowed_download_url(&spec.url)
+        && spec.size > 0
+        && spec.size <= 1024 * 1024 * 1024
+        && spec.sha256.len() == 64
+        && spec.sha256.bytes().all(|b| b.is_ascii_hexdigit())
+        && !spec.version.is_empty()
+}
+fn write_receipt(path: &Path, spec: &UpdateManifest) -> Result<(), String> {
+    let bytes = serde_json::to_vec(spec).map_err(|e| e.to_string())?;
+    fs::write(path.with_extension("verified.json"), bytes).map_err(|e| e.to_string())
+}
+fn verify_receipt(path: &Path) -> Result<UpdateManifest, String> {
+    let raw = fs::read(path.with_extension("verified.json"))
+        .map_err(|_| "UPDATE_VERIFICATION_REQUIRED")?;
+    if raw.len() > 8192 {
+        return Err("UPDATE_MANIFEST_INVALID".into());
+    }
+    let spec: UpdateManifest =
+        serde_json::from_slice(&raw).map_err(|_| "UPDATE_MANIFEST_INVALID")?;
+    if !valid_update_manifest(&spec)
+        || path.file_name().and_then(|s| s.to_str())
+            != Some(
+                format!(
+                    "CosmoCode_{}_setup.exe",
+                    sanitize_version_tag(&spec.version)
+                )
+                .as_str(),
+            )
+    {
+        return Err("UPDATE_MANIFEST_INVALID".into());
+    }
+    crate::runtime_install::verify_download(path, spec.size, &spec.sha256)
+        .map_err(|_| "UPDATE_INTEGRITY_FAILED")?;
+    Ok(spec)
+}
 
 struct DownloadGuard;
 impl Drop for DownloadGuard {
@@ -87,15 +136,15 @@ fn extract_sha256_for_asset(text: &str, asset_name: &str) -> Option<String> {
         }
         let tokens: Vec<&str> = trimmed.split_whitespace().collect();
         if let Some(first) = tokens.first() {
-            if first.len() == 64 && first.chars().all(|c| c.is_ascii_hexdigit()) {
-                if tokens.len() == 1
+            if first.len() == 64
+                && first.chars().all(|c| c.is_ascii_hexdigit())
+                && (tokens.len() == 1
                     || tokens
                         .iter()
                         .skip(1)
-                        .any(|tok| tok.trim_start_matches('*').to_ascii_lowercase().ends_with(&target))
-                {
-                    return Some(first.to_ascii_lowercase());
-                }
+                        .any(|tok| tok.trim_start_matches('*').eq_ignore_ascii_case(&target)))
+            {
+                return Some(first.to_ascii_lowercase());
             }
         }
     }
@@ -105,7 +154,7 @@ fn extract_sha256_for_asset(text: &str, asset_name: &str) -> Option<String> {
 fn find_installer_asset(release: &Value) -> Option<&Value> {
     release["assets"].as_array()?.iter().find(|a| {
         let name = a["name"].as_str().unwrap_or("").to_ascii_lowercase();
-        name.ends_with(".exe") && (name.contains("setup") || name.contains("cosmocode"))
+        name.starts_with("cosmocode") && name.ends_with("_x64-setup.exe")
     })
 }
 
@@ -113,7 +162,8 @@ fn select_latest_release<'a>(
     releases: &'a [Value],
     current_version: &str,
 ) -> Option<(&'a Value, &'a Value, String)> {
-    let mut best: Option<((u64, u64, u64, bool), &'a Value, &'a Value, String)> = None;
+    type RankedRelease<'a> = ((u64, u64, u64, bool), &'a Value, &'a Value, String);
+    let mut best: Option<RankedRelease<'a>> = None;
     for release in releases {
         if release["draft"].as_bool() == Some(true) {
             continue;
@@ -131,7 +181,10 @@ fn select_latest_release<'a>(
         };
         let is_stable = release["prerelease"].as_bool() != Some(true) && !version.contains('-');
         let rank = (maj, min, patch, is_stable);
-        if best.as_ref().is_none_or(|(best_rank, _, _, _)| rank > *best_rank) {
+        if best
+            .as_ref()
+            .is_none_or(|(best_rank, _, _, _)| rank > *best_rank)
+        {
             best = Some((rank, release, asset, version));
         }
     }
@@ -142,26 +195,7 @@ fn select_latest_release<'a>(
 pub async fn app_update_check(app: tauri::AppHandle) -> Result<Value, String> {
     let root = crate::storage::root(&app)?;
     let client = github_client()?;
-    let resp = client
-        .get(REPO_API_RELEASES)
-        .header("Accept", "application/vnd.github+json")
-        .send()
-        .await
-        .map_err(|e| format!("Не удалось проверить обновления: {e}"))?;
-
-    if !resp.status().is_success() {
-        return Ok(json!({
-            "available": false,
-            "currentVersion": CURRENT_VERSION,
-            "latestVersion": CURRENT_VERSION,
-        }));
-    }
-
-    let releases_val: Value = resp
-        .json()
-        .await
-        .map_err(|e| format!("Некорректный ответ GitHub Releases: {e}"))?;
-    let releases = releases_val.as_array().cloned().unwrap_or_default();
+    let releases = discovery::releases(CURRENT_VERSION).await?;
 
     let Some((release, asset, latest_version)) = select_latest_release(&releases, CURRENT_VERSION)
     else {
@@ -175,15 +209,25 @@ pub async fn app_update_check(app: tauri::AppHandle) -> Result<Value, String> {
     let tag = release["tag_name"].as_str().unwrap_or("").trim();
     let assets = release["assets"].as_array().cloned().unwrap_or_default();
 
-    let asset_name = asset["name"].as_str().unwrap_or("CosmoCode-setup.exe").to_string();
-    let asset_url = asset["browser_download_url"].as_str().unwrap_or("").to_string();
-    let asset_size = asset["size"].as_u64().unwrap_or(0);
+    let asset_name = asset["name"]
+        .as_str()
+        .unwrap_or("CosmoCode-setup.exe")
+        .to_string();
+    let asset_url = asset["browser_download_url"]
+        .as_str()
+        .unwrap_or("")
+        .to_string();
+    let mut asset_size = asset["size"].as_u64().unwrap_or(0);
     if !is_allowed_download_url(&asset_url) {
         return Err("Недопустимый URL установщика обновления.".into());
     }
 
-    // Optional SHA-256 verification if a checksum file is published with the release
-    let mut expected_sha256: Option<String> = None;
+    // Digest is mandatory; use official asset metadata or the maintainer's checksum asset.
+    let mut expected_sha256 = asset["digest"]
+        .as_str()
+        .and_then(|digest| digest.strip_prefix("sha256:"))
+        .filter(|hash| hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit()))
+        .map(str::to_ascii_lowercase);
     if let Some(sum_asset) = assets.iter().find(|a| {
         let n = a["name"].as_str().unwrap_or("").to_ascii_lowercase();
         n.ends_with(".sha256") || n.contains("sha256")
@@ -191,21 +235,57 @@ pub async fn app_update_check(app: tauri::AppHandle) -> Result<Value, String> {
         if let Some(sum_url) = sum_asset["browser_download_url"].as_str() {
             if is_allowed_download_url(sum_url) {
                 if let Ok(sum_resp) = client.get(sum_url).send().await {
-                    if let Ok(sum_text) = sum_resp.text().await {
+                    if let Ok(sum_text) = crate::image_network::read_bounded(sum_resp, 256 * 1024)
+                        .await
+                        .and_then(|bytes| String::from_utf8(bytes).map_err(|e| e.to_string()))
+                    {
                         expected_sha256 = extract_sha256_for_asset(&sum_text, &asset_name);
                     }
                 }
             }
         }
+        if expected_sha256.is_none() {
+            return Err("Не удалось получить SHA-256 установщика из опубликованного файла контрольных сумм. Повторите проверку обновлений.".into());
+        }
     }
 
+    let digest = expected_sha256.clone().ok_or("UPDATE_DIGEST_REQUIRED")?;
+    if asset_size == 0 {
+        asset_size = client
+            .head(&asset_url)
+            .send()
+            .await
+            .map_err(|_| "UPDATE_METADATA_FAILED")?
+            .error_for_status()
+            .map_err(|_| "UPDATE_METADATA_FAILED")?
+            .content_length()
+            .ok_or("UPDATE_METADATA_FAILED")?;
+    }
+    let spec = UpdateManifest {
+        url: asset_url.clone(),
+        version: latest_version.clone(),
+        size: asset_size,
+        sha256: digest,
+    };
+    if !valid_update_manifest(&spec) {
+        return Err("UPDATE_MANIFEST_INVALID".into());
+    }
+    *UPDATE_MANIFEST
+        .lock()
+        .map_err(|_| "UPDATE_STATE_UNAVAILABLE")? = Some(spec.clone());
     let safe_ver = sanitize_version_tag(&latest_version);
     let target_path = updates_dir(&root).join(format!("CosmoCode_{safe_ver}_setup.exe"));
     let already_downloaded = target_path.is_file()
         && fs::metadata(&target_path)
             .map(|m| asset_size == 0 || m.len() == asset_size)
-            .unwrap_or(false);
+            .unwrap_or(false)
+        && expected_sha256
+            .as_deref()
+            .is_none_or(|expected| file_sha256_matches(&target_path, expected));
 
+    if already_downloaded {
+        write_receipt(&target_path, &spec)?;
+    }
     Ok(json!({
         "available": true,
         "currentVersion": CURRENT_VERSION,
@@ -221,6 +301,10 @@ pub async fn app_update_check(app: tauri::AppHandle) -> Result<Value, String> {
     }))
 }
 
+fn file_sha256_matches(path: &Path, expected: &str) -> bool {
+    crate::runtime_install::sha256(path).is_ok_and(|actual| actual.eq_ignore_ascii_case(expected))
+}
+
 #[tauri::command]
 pub async fn app_update_download(
     app: tauri::AppHandle,
@@ -230,6 +314,30 @@ pub async fn app_update_download(
 ) -> Result<Value, String> {
     if !is_allowed_download_url(&url) {
         return Err("Недопустимый источник обновления.".into());
+    }
+    // UI metadata is advisory only. Re-resolve through authenticated upstream metadata if needed.
+    let mut manifest = UPDATE_MANIFEST
+        .lock()
+        .map_err(|_| "UPDATE_STATE_UNAVAILABLE")?
+        .clone();
+    if manifest
+        .as_ref()
+        .is_none_or(|m| m.url != url || m.version != version)
+    {
+        app_update_check(app.clone()).await?;
+        manifest = UPDATE_MANIFEST
+            .lock()
+            .map_err(|_| "UPDATE_STATE_UNAVAILABLE")?
+            .clone();
+    }
+    let manifest = manifest
+        .filter(|m| m.url == url && m.version == version && valid_update_manifest(m))
+        .ok_or("UPDATE_VERIFICATION_REQUIRED")?;
+    if expected_sha256
+        .as_ref()
+        .is_some_and(|sha| !sha.eq_ignore_ascii_case(&manifest.sha256))
+    {
+        return Err("UPDATE_MANIFEST_CHANGED".into());
     }
     if UPDATE_DOWNLOADING
         .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
@@ -247,7 +355,8 @@ pub async fn app_update_download(
 
         let safe_ver = sanitize_version_tag(&version);
         let final_path = dir.join(format!("CosmoCode_{safe_ver}_setup.exe"));
-        let part_path = dir.join(format!("CosmoCode_{safe_ver}_setup.exe.part"));
+        let mut stage=crate::runtime_install::TempDir::new(&dir,"update-stage-")?;
+        let part_path = stage.path().join("installer.part");
 
         let client = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(15))
@@ -272,7 +381,8 @@ pub async fn app_update_download(
             return Err(format!("GitHub вернул HTTP {}", resp.status().as_u16()));
         }
 
-        let total = resp.content_length().unwrap_or(0);
+        let total = manifest.size;
+        if resp.content_length().is_some_and(|n|n!=total) {return Err("UPDATE_DOWNLOAD_SIZE".into());}
         let mut file = fs::File::create(&part_path)
             .map_err(|e| format!("Не удалось создать файл обновления: {e}"))?;
         let mut hasher = Sha256::new();
@@ -312,6 +422,9 @@ pub async fn app_update_download(
                     }
                 },
             };
+            if downloaded.checked_add(chunk.len() as u64).is_none_or(|n|n>total) {
+                drop(file);let _=fs::remove_file(&part_path);return Err("UPDATE_DOWNLOAD_SIZE".into());
+            }
             file.write_all(&chunk)
                 .map_err(|e| format!("Ошибка записи файла обновления: {e}"))?;
             hasher.update(&chunk);
@@ -340,17 +453,19 @@ pub async fn app_update_download(
         drop(file);
 
         let actual_sha = format!("{:x}", hasher.finalize());
-        if let Some(expected) = expected_sha256.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-            if !actual_sha.eq_ignore_ascii_case(expected) {
-                let _ = fs::remove_file(&part_path);
-                return Err("Контрольная сумма SHA-256 обновления не совпала.".into());
-            }
+        if downloaded!=total || !actual_sha.eq_ignore_ascii_case(&manifest.sha256) {
+            let _=fs::remove_file(&part_path);return Err("UPDATE_INTEGRITY_FAILED".into());
+        }
+        let previous=stage.path().join("previous");
+        let had_previous=final_path.exists();
+        if had_previous {fs::rename(&final_path,&previous).map_err(|e|e.to_string())?;}
+        if let Err(error)=fs::rename(&part_path,&final_path) {
+            if had_previous && fs::rename(&previous,&final_path).is_err() {stage.keep();return Err(format!("UPDATE_ROLLBACK_FAILED: {error}"));}
+            return Err(format!("UPDATE_ACTIVATION_FAILED: {error}"));
         }
 
-        let _ = fs::remove_file(&final_path);
-        fs::rename(&part_path, &final_path)
-            .map_err(|e| format!("Не удалось завершить сохранение обновления: {e}"))?;
-
+        crate::runtime_install::verify_download(&final_path,manifest.size,&manifest.sha256).map_err(|_|"UPDATE_INTEGRITY_FAILED")?;
+        write_receipt(&final_path,&manifest)?;
         let path_str = final_path.to_string_lossy().to_string();
         let _ = app.emit(
             "cosmocode-app-update-progress",
@@ -431,6 +546,7 @@ pub fn app_update_install(app: tauri::AppHandle, installer_path: String) -> Resu
         return Err("Установщик должен находиться в папке обновлений CosmoCode.".into());
     }
 
+    verify_receipt(&installer)?;
     let exe_path = std::env::current_exe()
         .map_err(|e| format!("Не удалось определить путь приложения: {e}"))?;
     let pid = std::process::id();
@@ -488,6 +604,46 @@ mod tests {
             extract_sha256_for_asset(&text, "CosmoCode_0.1.2_x64-setup.exe").as_deref(),
             Some(hash.as_str())
         );
+        assert!(extract_sha256_for_asset(
+            &format!("{hash} other-CosmoCode_0.1.2_x64-setup.exe"),
+            "CosmoCode_0.1.2_x64-setup.exe"
+        )
+        .is_none());
+    }
+
+    #[test]
+    fn selects_installer_instead_of_standalone_exe() {
+        let releases = vec![
+            json!({"tag_name":"v0.4.1-beta","prerelease":true,"assets":[
+                {"name":"CosmoCode.exe"}, {"name":"CosmoCode_0.4.1_arm64-setup.exe"}, {"name":"CosmoCode_0.4.1_x64-setup.exe"}
+            ]}),
+            json!({"tag_name":"v1.0.0","assets":[{"name":"CosmoCode_1.0.0_x64-setup.exe"}]}),
+        ];
+        let (_, installer, version) = select_latest_release(&releases[..1], "0.3.0").unwrap();
+        assert_eq!(version, "0.4.1-beta");
+        assert_eq!(installer["name"], "CosmoCode_0.4.1_x64-setup.exe");
+        assert_eq!(
+            select_latest_release(&releases, "0.3.0").unwrap().2,
+            "1.0.0"
+        );
+    }
+
+    #[test]
+    fn cached_installer_requires_actual_matching_contents() {
+        let file = std::env::temp_dir().join(format!(
+            "cosmocode-update-hash-{}-{}.exe",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::write(&file, b"synthetic installer").unwrap();
+        let expected = format!("{:x}", Sha256::digest(b"synthetic installer"));
+        assert!(file_sha256_matches(&file, &expected));
+        fs::write(&file, b"corrupted installer").unwrap();
+        assert!(!file_sha256_matches(&file, &expected));
+        fs::remove_file(file).unwrap();
     }
 
     #[test]
@@ -512,7 +668,8 @@ mod tests {
                 "assets": [{"name": "CosmoCode_0.1.2_x64-setup.exe", "browser_download_url": "https://github.com/melonqww/CosmoCode/releases/download/v0.1.2-beta/CosmoCode_0.1.2_x64-setup.exe"}]
             }),
         ];
-        let (_, asset, version) = select_latest_release(&releases, "0.1.2").expect("should find 0.1.3-beta");
+        let (_, asset, version) =
+            select_latest_release(&releases, "0.1.2").expect("should find 0.1.3-beta");
         assert_eq!(version, "0.1.3-beta");
         assert_eq!(asset["name"], "CosmoCode_0.1.3_x64-setup.exe");
         assert!(select_latest_release(&releases, "0.1.3").is_none());
@@ -542,5 +699,32 @@ mod tests {
             .expect("cancel must wake immediately")
             .unwrap();
         UPDATE_CANCELED.store(false, Ordering::SeqCst);
+    }
+}
+
+#[cfg(test)]
+mod integrity_tests {
+    use super::*;
+    #[test]
+    fn installer_requires_native_manifest_and_rejects_changed_bytes() {
+        let stage = crate::runtime_install::TempDir::new(
+            &std::env::temp_dir(),
+            "cosmocode-update-integrity-",
+        )
+        .unwrap();
+        let file = stage.path().join("CosmoCode_99.0.0_setup.exe");
+        fs::write(&file, b"synthetic-not-executable").unwrap();
+        assert!(verify_receipt(&file).is_err());
+        let mut manifest=UpdateManifest {url:"https://github.com/melonqww/CosmoCode/releases/download/v99.0.0/CosmoCode_99.0.0_x64-setup.exe".into(),version:"99.0.0".into(),size:24,sha256:crate::runtime_install::sha256(&file).unwrap()};
+        manifest.size = fs::metadata(&file).unwrap().len();
+        write_receipt(&file, &manifest).unwrap();
+        assert!(verify_receipt(&file).is_ok());
+        fs::write(&file, b"changed-not-executable").unwrap();
+        assert!(verify_receipt(&file).is_err());
+        manifest.sha256.clear();
+        assert!(!valid_update_manifest(&manifest));
+        manifest.sha256 = "0".repeat(64);
+        manifest.size = 0;
+        assert!(!valid_update_manifest(&manifest));
     }
 }

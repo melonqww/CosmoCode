@@ -17,6 +17,13 @@ import {
   type SpeechStatus,
   type SpeechModel,
 } from "../../lib/speechModels";
+import {
+  startModelComponentsInstall,
+  cancelModelComponentsInstall,
+  cancelSdEngineInstall,
+  isModelComponentsTransfer,
+  isSdEngineTransfer,
+} from "../../lib/sdEngine";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -371,10 +378,12 @@ function DownloadsDialog({ setup, onClose }: { setup: ModelSetupState; onClose: 
                     ? libraryDownloadActive(record.id)
                     : record.kind === "speech"
                       ? speechDownload?.receipt === record.id && speechDownload.busy
-                      : record.kind === "model" &&
-                        setup.downloads.some(
-                          (job) => job.model === record.resourceId && job.state === "running",
-                        );
+                      : record.kind === "engine"
+                        ? isSdEngineTransfer(record.id) || isModelComponentsTransfer(record.id)
+                        : record.kind === "model" &&
+                          setup.downloads.some(
+                            (job) => job.model === record.resourceId && job.state === "running",
+                          );
                 return (
                   <article className="transfer-row" key={record.id}>
                     <div className="transfer-heading">
@@ -384,13 +393,17 @@ function DownloadsDialog({ setup, onClose }: { setup: ModelSetupState; onClose: 
                           {t(
                             record.kind === "speech"
                               ? "Распознавание речи"
-                              : ["model", "library"].includes(record.kind)
-                                ? "Модель"
-                                : record.kind === "catalog"
-                                  ? "Фоновая проверка"
-                                  : record.kind === "mcp"
-                                    ? "MCP-сервер"
-                                    : "Скилл",
+                              : record.kind === "engine"
+                                ? record.resourceId.startsWith("components:")
+                                  ? "Файлы модели"
+                                  : "Движок"
+                                : ["model", "library"].includes(record.kind)
+                                  ? "Модель"
+                                  : record.kind === "catalog"
+                                    ? "Фоновая проверка"
+                                    : record.kind === "mcp"
+                                      ? "MCP-сервер"
+                                      : "Скилл",
                           )}
                         </p>
                       </div>
@@ -411,7 +424,11 @@ function DownloadsDialog({ setup, onClose }: { setup: ModelSetupState; onClose: 
                               ? void cancelLibraryDownload(record.id)
                               : record.kind === "speech"
                                 ? void cancelSpeechDownload(record.id)
-                                : void setup.cancel(record.resourceId)
+                                : record.kind === "engine"
+                                  ? isSdEngineTransfer(record.id)
+                                    ? void cancelSdEngineInstall(record.id)
+                                    : void cancelModelComponentsInstall(record.id)
+                                  : void setup.cancel(record.resourceId)
                           }
                         >
                           {t("Отменить")}
@@ -440,7 +457,7 @@ function DownloadsDialog({ setup, onClose }: { setup: ModelSetupState; onClose: 
                       </span>
                     </div>
                     {transferRate(rates[record.id])}
-                    {record.kind === "model" && record.phase === "downloading" && <small className="transfer-size-note">{t("Ollama уточняет общий объём по мере получения списка компонентов.")}</small>}
+                    {record.kind === "model" && record.phase === "downloading" && <small className="transfer-size-note">{t("Общий объём уточняется по мере получения списка компонентов.")}</small>}
                   </article>
                 );
               })}
@@ -474,7 +491,7 @@ function DownloadsDialog({ setup, onClose }: { setup: ModelSetupState; onClose: 
                     </div>
                   )}
                   {transferRate(rates[`ollama:${job.model}`])}
-                  {job.stage === "downloading" && <small className="transfer-size-note">{t("Ollama уточняет общий объём по мере получения списка компонентов.")}</small>}
+                  {job.stage === "downloading" && <small className="transfer-size-note">{t("Общий объём уточняется по мере получения списка компонентов.")}</small>}
                 </article>
               ))}
               {pausedModels.map((record) => (
@@ -546,6 +563,11 @@ function DownloadsDialog({ setup, onClose }: { setup: ModelSetupState; onClose: 
                       <div key={record.id}>
                         <strong>{record.name}</strong>
                         <p>{record.error || t("Установка была прервана. Проверьте её результат.")}</p>
+                        {record.kind === "engine" && record.resourceId.startsWith("components:") && (
+                          <button type="button" onClick={() => void startModelComponentsInstall(record.resourceId.slice("components:".length))}>
+                            {t("Повторить загрузку")}
+                          </button>
+                        )}
                         {canResumeOllama && (
                           <button type="button" onClick={() => void setup.start(record.resourceId)}>
                             {t("Продолжить")}
@@ -565,7 +587,7 @@ function DownloadsDialog({ setup, onClose }: { setup: ModelSetupState; onClose: 
                   {t(
                     setup.connected
                       ? "Установленных моделей пока нет."
-                      : "Запустите Ollama, чтобы увидеть установленные модели.",
+                      : "Не удалось прочитать список локальных моделей. Проверьте папку моделей.",
                   )}
                 </p>
               )}
@@ -587,13 +609,13 @@ function DownloadsDialog({ setup, onClose }: { setup: ModelSetupState; onClose: 
                         {completed
                           ? t("Установлено {{date}}", { date: date(completed) })
                           : Number.isFinite(modified)
-                            ? t("Добавлено в Ollama {{date}}", { date: date(modified) })
+                            ? t("Файл модели изменён {{date}}", { date: date(modified) })
                             : t("Дата установки не сохранена")}
                       </small>
                     </div>
                     <ModelFolderButton kind="ollama" id={model.name} />
-                    <span className="installed-transfer-check" aria-label={t("Установлено")}>
-                      ✓
+                    <span className="installed-transfer-check" aria-label={model.missingComponents?.length ? t("Не хватает файлов") : t("Установлено")}>
+                      {model.missingComponents?.length ? t("Не хватает файлов") : "✓"}
                     </span>
                   </article>
                 );

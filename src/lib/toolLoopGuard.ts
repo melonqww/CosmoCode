@@ -203,6 +203,7 @@ export class ToolLoopGuard {
   private target(name: string, args: Record<string, unknown>): string {
     if (["obsidian_write_note", "obsidian_append_note", "obsidian_create_folder", "obsidian_attach_image"].includes(name))
       return "obsidian:" + normalizedPath(args.relativePath ?? args.notePath);
+    if(name==="place_saved_image")return (args.targetKind==="note"?"note:":"document:")+String(args.targetId??"");
     if (name === "apply_patch" && args.dryRun !== true) return "patch:project";
     if (name === "process_session") return args.action === "start" ? "command-project:" + normalizedPath(args.path) : args.action === "write" || args.action === "stop" ? "process:" + String(args.sessionId ?? "") : "";
     return ["write_file", "edit_file", "delete_path", "create_directory"].includes(name)
@@ -333,6 +334,7 @@ export class ToolLoopGuard {
         "edit_spreadsheet",
         "edit_document",
         "create_personal_note",
+  "place_saved_image",
         "create_skill",
       ].includes(name) &&
       verified !== "verified" &&

@@ -40,6 +40,8 @@ import { PlusIcon, SendIcon } from "../app/AppIcons";
 import { PendingAttachment } from "../app/Attachments";
 import { ContextMeterPopover } from "./ContextMeterPopover";
 import { ModelPicker } from "./ModelPicker";
+import { chatModel } from "../../lib/chatModel";
+import { useImageModelCapabilities } from "../../lib/imageGeneration";
 
 type ContextMeterProps = ComponentProps<typeof ContextMeterPopover>;
 type ModelPickerProps = ComponentProps<typeof ModelPicker>;
@@ -166,6 +168,10 @@ export function ChatComposer({
   historyReady,
   stopGeneration,
 }: ChatComposerProps) {
+  const activeModelId = chatModel(selectedChat, modelPickerProps.settings.localModel);
+  const imageCaps = useImageModelCapabilities(activeModelId, modelPickerProps.settings.apiProvider);
+  const hideContextMeter = imageCaps.isImageGenerator && !imageCaps.supportsContext;
+  const hideGenerationSpeed = imageCaps.isPureImageModel;
   const hasDraftUrls = useMemo(() => findUrlRanges(draft).length > 0, [draft]);
   const [ctrlHeld, setCtrlHeld] = useState(false);
   useEffect(() => {
@@ -197,17 +203,19 @@ export function ChatComposer({
 
   return (
     <div className="composer-area">
-      <GenerationSpeed
-        isApiModel={isActiveApiModel}
-        records={selectedChat?.tokenUsage}
-        generating={isCurrentChatRunning}
-        requestId={
-          selectedChat?.messages
-            .slice()
-            .reverse()
-            .find((message) => message.role === "assistant")?.id
-        }
-      />
+      {!hideGenerationSpeed && (
+        <GenerationSpeed
+          isApiModel={isActiveApiModel}
+          records={selectedChat?.tokenUsage}
+          generating={isCurrentChatRunning}
+          requestId={
+            selectedChat?.messages
+              .slice()
+              .reverse()
+              .find((message) => message.role === "assistant")?.id
+          }
+        />
+      )}
       {!draftsReady && (
         <div className="draft-load-status" role="status">
           <span>{t(draftError ? "Не удалось восстановить черновик." : "Загружаем черновики…")}</span>
@@ -485,9 +493,11 @@ export function ChatComposer({
               )}
             </div>
             <div className="composer-controls right-controls">
-              <div className="context-picker" ref={contextPickerRef}>
-                <ContextMeterPopover {...contextMeterProps} />
-              </div>
+              {!hideContextMeter && (
+                <div className="context-picker" ref={contextPickerRef}>
+                  <ContextMeterPopover {...contextMeterProps} />
+                </div>
+              )}
               <ModelPicker {...modelPickerProps} />
               <VoiceInput voice={voice} disabled={shuttingDown} />
               <button

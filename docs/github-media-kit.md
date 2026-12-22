@@ -5,7 +5,7 @@ Reference guide for CosmoCode's public GitHub repository metadata, brand assets,
 ## 1. Repository Metadata (GitHub About)
 
 - **Short Description (EN):**
-  > Personal AI workspace for Windows: local llama.cpp models & cloud APIs, hardware-aware model discovery, Obsidian vault, documents & tools.
+  > Personal AI workspace for Windows: local models & cloud APIs, image creation/editing, Obsidian, documents, and project tools.
 - **Website:** Link to the latest GitHub Release or project landing page once published.
 - **GitHub Topics:**
   `ai-workspace`, `local-llm`, `llama-cpp`, `tauri`, `windows`, `obsidian`, `mcp`, `huggingface`, `gguf`, `desktop-app`, `open-source`, `rust`
@@ -35,7 +35,7 @@ assets/
     └── library-ru.png          # Document library (RU)
 ```
 
-## 4. Recommended Media to Capture Next (First Public Release)
+## 4. Existing repository media
 
 Already included in `README.md` / `README.ru.md` (1-to-1 EN & RU parity):
 - Product trailer (`CosmoCode.mp4` in repository root — for GitHub's native inline video player, drag-and-drop `CosmoCode.mp4` into the GitHub README web editor to generate a `https://github.com/user-attachments/assets/...` URL)

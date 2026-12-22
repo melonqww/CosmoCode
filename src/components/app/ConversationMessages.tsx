@@ -20,6 +20,7 @@ import { AssistantText } from "../chat/AssistantText";
 import { ChatSearchBar } from "../chat/ChatSearchBar";
 import { DocumentArtifacts } from "../chat/DocumentArtifacts";
 import { FileChangesSummary } from "../chat/FileChanges";
+import { GeneratedImageGallery } from "../chat/GeneratedImageGallery";
 import { MessageLinksFlag } from "../chat/MessageLinkUI";
 import { MessageRail } from "../chat/MessageRail";
 import { PlanCard, type PlanArtifact } from "../chat/PlanCard";
@@ -217,6 +218,25 @@ export function ConversationMessages({
                       ))}
                     </div>
                   ) : null}
+                  {message.role === "assistant" && (() => {
+                    const directImages = message.generatedImages ?? [];
+                    const subagentImages = (message.activity ?? []).flatMap(
+                      (ev) => ev.subagent?.generatedImages ?? [],
+                    );
+                    const seen = new Set<string>();
+                    const combinedImages = [...directImages, ...subagentImages].filter((img) => {
+                      if (!img?.id || seen.has(img.id)) return false;
+                      seen.add(img.id);
+                      return true;
+                    });
+                    return combinedImages.length > 0 || message.imageGeneration?.active ? (
+                      <GeneratedImageGallery
+                        images={combinedImages}
+                        generation={message.imageGeneration}
+                        onOpenSubagent={onOpenSubagent}
+                      />
+                    ) : null;
+                  })()}
                   {message.plan && message.role === "assistant" ? (
                     <PlanCard
                       plan={message.plan}

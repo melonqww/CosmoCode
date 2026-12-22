@@ -190,7 +190,7 @@ export function outcome(name, result) {
         return { status: 'failed', reason: result.error ?? 'Background command failed or timed out' };
     if (name === 'process_session' && result.status === 'exited' && result.exitCode !== 0)
         return { status: 'failed', reason: 'Background command exited with code ' + result.exitCode };
-    if (['write_file', 'edit_file', 'apply_patch', 'create_directory', 'delete_path', 'convert_document', 'create_document', 'edit_document', 'create_spreadsheet', 'edit_spreadsheet', 'create_personal_note'].includes(name) && result.verification?.status !== 'verified')
+    if (['write_file', 'edit_file', 'apply_patch', 'create_directory', 'delete_path', 'convert_document', 'create_document', 'edit_document', 'create_spreadsheet', 'edit_spreadsheet', 'create_personal_note', 'place_saved_image'].includes(name) && result.verification?.status !== 'verified')
         return { status: 'unverified', reason: 'Action returned, but its result was not verified. Do not repeat the mutation automatically.' };
     if (name === 'process_session' && ['running', 'starting'].includes(result.status))
         return { status: 'verified', reason: 'Session state observed; command result is not yet known. Poll before claiming success.' };

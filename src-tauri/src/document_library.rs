@@ -442,3 +442,18 @@ fn zip_u32(output: &mut fs::File, value: u32) -> Result<(), String> {
         .write_all(&value.to_le_bytes())
         .map_err(|e| e.to_string())
 }
+
+// Read-only source for the built-in image editor; retain the existing upload identity.
+pub(crate) fn image_upload_path(app: &tauri::AppHandle, id: &str) -> Result<PathBuf, String> {
+    let dir = folder(app, id)?;
+    let path = dir
+        .join("content")
+        .canonicalize()
+        .map_err(|e| e.to_string())?;
+    if path.parent() != Some(dir.as_path())
+        || fs::metadata(&path).map_err(|e| e.to_string())?.len() > 40 * 1024 * 1024
+    {
+        return Err("Invalid image upload location or size".into());
+    }
+    Ok(path)
+}

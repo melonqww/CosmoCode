@@ -31,12 +31,14 @@ Run `npm run test:pdf-read` for PDF extraction, form values, unread-page warning
 
 ```powershell
 npm run test:regression
+cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+cargo clippy --locked --manifest-path src-tauri/Cargo.toml --offline --lib -- -D warnings
 cargo test --locked --manifest-path src-tauri/Cargo.toml --offline --lib
 npm run audit:licenses -- --strict
 npm run check:publish
 ```
 
-The regression suite covers the agent loop, context, storage, skills, MCP events, task state, transfers, search, documents, and Obsidian lifecycle. After fixture preparation, it does not need external package downloads. Some checks start real local Git/MCP processes or local HTTP servers. Run them with normal Windows process and loopback access.
+The offline regression suite covers the agent loop, context, storage, MCP events, task state, transfers, search, documents, Obsidian lifecycle, image generation, and write-only provider credentials. It does not download external packages. Skills and catalog updates use a separate explicit network/fixture lane; CI prepares skill fixtures and runs those checks explicitly. Some checks start real local Git/MCP processes or local HTTP servers. Run them with normal Windows process and loopback access.
 
 Network installation/update checks are separate:
 
@@ -45,6 +47,10 @@ npm run test:regression:live
 ```
 
 Ignored native tests may require models, services, or manual interaction. Report them as skipped. `tests/fixtures/catalog-sources.json` is test input and stays in Git. Workspaces under `tests/.*-runtime/`, generated bundles, and reports are recreated locally and excluded.
+
+`npm run test:provider-credentials` mounts the actual settings component with synthetic IPC, verifies write-only input, retry/deletion, provider routing, and absence of key fields in chat/image/speech/metadata transports. Native tests use isolated SQLite/DPAPI fixtures for legacy migration and atomic failures without reading real credentials.
+
+Image checks include `npm run test:image-generation`, `npm run test:image-security`, `node tools/checks/check-image-editor.mjs`, `node tools/checks/check-image-materials.mjs`, and `node tools/checks/check-image-regressions.mjs`. They cover gallery/editor events, both themes, small layouts, raster-only embedding, document snapshots, subagent failures, and budget gates. Runtime tests use synthetic ZIP/HTTP fixtures for bounded expansion, CRC, hashes, cancellation, and rollback. These fixtures do not certify a live cloud provider, GPU runtime, or installer execution.
 
 ## Build profiles
 

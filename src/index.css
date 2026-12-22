@@ -17,6 +17,21 @@
   --muted: #969696;
   --scroll: #4a4a4a;
   --skill-command-default: #8ab5ee;
+  --bg: var(--main);
+  --panel: var(--menu);
+  --surface: var(--raised);
+  --surface-subtle: var(--input);
+  --surface-raised: var(--raised);
+  --surface-hover: var(--hover);
+  --surface-card: var(--raised);
+  --surface-input: var(--input);
+  --surface-popover: var(--menu);
+  --user-bubble-bg: var(--user-bubble);
+  --border: var(--line);
+  --border-subtle: var(--line);
+  --border-strong: var(--line-strong);
+  --accent: #3b82f6;
+  --danger: #f87171;
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -40,6 +55,21 @@
   --muted: #777;
   --scroll: #c5c5c5;
   --skill-command-default: #245fa5;
+  --bg: var(--main);
+  --panel: var(--menu);
+  --surface: var(--raised);
+  --surface-subtle: var(--input);
+  --surface-raised: var(--raised);
+  --surface-hover: var(--hover);
+  --surface-card: var(--raised);
+  --surface-input: var(--input);
+  --surface-popover: var(--menu);
+  --user-bubble-bg: var(--user-bubble);
+  --border: var(--line);
+  --border-subtle: var(--line);
+  --border-strong: var(--line-strong);
+  --accent: #2563eb;
+  --danger: #dc2626;
 }
 :root[data-theme="system"] { color-scheme: dark; }
 @media (prefers-color-scheme: light) {
@@ -62,6 +92,21 @@
     --muted: #777;
     --scroll: #c5c5c5;
     --skill-command-default: #245fa5;
+    --bg: var(--main);
+    --panel: var(--menu);
+    --surface: var(--raised);
+    --surface-subtle: var(--input);
+    --surface-raised: var(--raised);
+    --surface-hover: var(--hover);
+    --surface-card: var(--raised);
+    --surface-input: var(--input);
+    --surface-popover: var(--menu);
+    --user-bubble-bg: var(--user-bubble);
+    --border: var(--line);
+    --border-subtle: var(--line);
+    --border-strong: var(--line-strong);
+    --accent: #2563eb;
+    --danger: #dc2626;
   }
 }
 * { box-sizing: border-box; }

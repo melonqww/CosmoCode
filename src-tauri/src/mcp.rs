@@ -323,6 +323,8 @@ pub async fn mcp_probe(
     crate::tools::adapter(&app,json!({"action":"mcp_local","operation":"list","verifyConnection":true,"server":server_value(&app,&config)?,"config":{}}),cancel).await
 }
 #[tauri::command]
+// Preserve the established IPC/runtime argument contract; callers are regression-tested.
+#[allow(clippy::too_many_arguments)]
 pub async fn mcp_agent_call(
     app: tauri::AppHandle,
     state: State<'_, McpState>,

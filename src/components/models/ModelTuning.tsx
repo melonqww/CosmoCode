@@ -25,6 +25,8 @@ import { CompactionModelSection } from "../settings/CompactionModelSettings";
 import type { ApiProviderConfig } from "../../types/workspace";
 import "./ModelTuning.css";
 import { ModelCompatibilityHistory } from "./ModelCompatibilityHistory";
+import { LocalModelsFolderCard } from "./LocalModelsFolderCard";
+import { MissingComponentsBanner } from "./MissingComponentsBanner";
 type Profile = Record<string, number | string | string[]>;
 type Profiles = Record<string, Profile>;
 type LlamaDevice = { id: string; name: string; totalMib?: number | null; freeMib?: number | null };
@@ -316,7 +318,10 @@ export function ModelTuning({
         ) : section === "speech" ? (
           <SpeechSettings totalThreads={total} maxThreads={Math.min(256, Math.max(1, total - biggestChat))} />
         ) : !model ? (
-          <p className="tuning-empty">{t("Установите модель из каталога, чтобы настроить её.")}</p>
+          <div className="tuning-empty-row">
+            <p className="tuning-empty">{t("Установите модель из каталога, чтобы настроить её.")}</p>
+            <LocalModelsFolderCard onRefresh={() => setup.refresh(true)} refreshing={setup.loading} />
+          </div>
         ) : (
           <>
             <section className="tuning-model-card" aria-label={t("Выбранная чат-модель")}>
@@ -325,18 +330,25 @@ export function ModelTuning({
                   <h2>{t("Выбранная модель")}</h2>
                   <p>{t("Параметры сохраняются отдельно для каждого установленного варианта.")}</p>
                 </div>
-                <CatalogSelect
-                  label={t("Модель для настройки")}
-                  value={model}
-                  onChange={(value) => {
-                    setSelected(value);
-                    setAutomaticNotice("");
-                  }}
-                  options={setup.models.map((model) => ({
-                    value: model.name,
-                    label: modelDisplayName(model.name),
-                  }))}
-                />
+                <div className="tuning-model-picker-bar">
+                  <CatalogSelect
+                    label={t("Модель для настройки")}
+                    value={model}
+                    onChange={(value) => {
+                      setSelected(value);
+                      setAutomaticNotice("");
+                    }}
+                    options={setup.models.map((model) => ({
+                      value: model.name,
+                      label: modelDisplayName(model.name),
+                    }))}
+                  />
+                  <LocalModelsFolderCard
+                    orientation="column"
+                    onRefresh={() => setup.refresh(true)}
+                    refreshing={setup.loading}
+                  />
+                </div>
               </div>
               <div className="tuning-card-actions">
                 <button
@@ -398,6 +410,16 @@ export function ModelTuning({
                 </p>
               )}
             </section>
+            {(() => {
+              const selectedObj = setup.models.find((item) => item.name === model);
+              return selectedObj?.missingComponents?.length ? (
+                <MissingComponentsBanner
+                  model={model}
+                  components={selectedObj.missingComponents}
+                  onInstalled={() => setup.refresh(true)}
+                />
+              ) : null;
+            })()}
             <div className="tuning-main-groups" key={model}>
               <ModelCompatibilityHistory model={model} />
               <AnimatedDisclosure

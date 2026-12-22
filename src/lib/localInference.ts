@@ -7,6 +7,7 @@ import type { InferenceMessage, StreamUpdate, LocalModel, ThinkingPreference, To
 import { resolveApiTarget, snapshotApiTarget, snapshotThinking } from "./inference/apiProvider";
 import { apiTransport } from "./inference/apiTransport";
 import { localTransport } from "./inference/localTransport";
+import { stopImageGeneration } from "./imageGeneration/transport";
 export type { ToolCall, ThinkingPreference, InferenceMessage, StreamUpdate, LocalModel, SavedMessage, TokenCount } from "./inference/types";
 export { setActiveApiProvider, setApiThinkingPreferences, getApiSpeechTarget, resolveApiTarget } from "./inference/apiProvider";
 export { toInferenceMessages } from "./inference/history";
@@ -24,7 +25,7 @@ export async function getModelImageSupport(model:string, target = model.startsWi
         : {state:'unsupported',reason:'user_override'};
     }
     const result=await invoke<ModelImageSupport>('model_image_support', target
-      ? {model:target.modelId,baseUrl:target.baseUrl,apiKey:target.apiKey}
+      ? {model:target.modelId,baseUrl:target.baseUrl,providerId:target.providerId}
       : {model});
     return ['supported','unsupported','unknown'].includes(result?.state)?result:{state:'unknown',reason:'missing_metadata'};
   } catch { return {state:'unknown',reason:'metadata_unavailable'}; }
@@ -88,7 +89,11 @@ export async function streamLocalChat(
 }
 export async function listLocalModels(): Promise<LocalModel[]> {
   const result = await invoke<{ models: LocalModel[] }>("local_models");
-  return result.models.filter((model) => model.capabilities?.includes("completion") ?? true);
+  return result.models.filter(
+    (model) =>
+      (model.capabilities?.includes("completion") ?? true) ||
+      model.capabilities?.includes("image-generation") === true,
+  );
 }
 export function stopLocalChat(requestId: string) {
   if (!requestId) return Promise.resolve();
@@ -99,6 +104,7 @@ export function stopLocalChat(requestId: string) {
     }
   }
   void apiTransport(null).stop(requestId).catch(() => {});
+  void stopImageGeneration(requestId).catch(() => {});
   return localTransport.stop(requestId);
 }
 

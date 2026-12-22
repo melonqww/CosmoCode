@@ -182,9 +182,8 @@ pub(super) fn valid_resource_with_limit(path: &str, max_len: usize) -> bool {
         )
         && !path.split('/').any(|v| {
             v.ends_with([' ', '.'])
-                || v.chars().any(|c| {
-                    c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*')
-                })
+                || v.chars()
+                    .any(|c| c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*'))
                 || is_windows_reserved_name(v)
         })
 }

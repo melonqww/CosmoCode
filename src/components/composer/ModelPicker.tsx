@@ -16,6 +16,13 @@ import type { useModelSetup } from "../../lib/modelSetup";
 import type { useModelSpeeds } from "../../lib/useModelSpeeds";
 import { HardwareBadge } from "../models/HardwareAdvice";
 import { ThinkingControls } from "../models/ThinkingControls";
+import { ImageGenerationControls } from "../models/ImageGenerationControls";
+import {
+  formatImageSettingsBadge,
+  useImageGenerationSettings,
+  useImageModelCapabilities,
+} from "../../lib/imageGeneration";
+import { useSdRuntimeStatus } from "../../lib/sdEngine";
 import "../models/ModelTuning.css";
 import { getEnabledApiModels } from "../../lib/apiPresets";
 
@@ -66,6 +73,13 @@ export function ModelPicker({
   onOpenCatalog,
 }: ModelPickerProps) {
   const activeModelId = chatModel(selectedChat, settings.localModel);
+  const sdEngine = useSdRuntimeStatus();
+  const imageCaps = useImageModelCapabilities(activeModelId, settings.apiProvider);
+  const [imageSettings] = useImageGenerationSettings(activeModelId, imageCaps);
+  const imageBadge = formatImageSettingsBadge(imageSettings, imageCaps);
+  const effectiveBadge = imageCaps.isImageGenerator
+    ? (imageBadge ?? (imageCaps.supportsReasoning ? activeThinkingBadge : null))
+    : activeThinkingBadge;
   const [registryByBase, setRegistryByBase] = useState<Record<string, Record<string, ModelModalities>>>({});
 
   useEffect(() => {
@@ -110,8 +124,8 @@ export function ModelPicker({
         <span>
           {modelDisplayName(activeModelId)}
         </span>
-        {activeThinkingBadge && (
-          <span className="model-effort-badge">{activeThinkingBadge}</span>
+        {effectiveBadge && (
+          <span className="model-effort-badge">{effectiveBadge}</span>
         )}
       </button>
       {modelMenuOpen && (
@@ -223,7 +237,7 @@ export function ModelPicker({
               >
                 {t("Настроить API-провайдер")}
               </button>
-              {activeModelId.startsWith("api:") && (
+              {activeModelId.startsWith("api:") && (!imageCaps.isImageGenerator || imageCaps.supportsReasoning) && (
                 <ThinkingControls
                   model={activeModelId}
                   connected={true}
@@ -231,6 +245,9 @@ export function ModelPicker({
                   sharedPreferences={thinkingPrefs}
                   onSharedPreferences={setThinkingPrefs}
                 />
+              )}
+              {activeModelId.startsWith("api:") && imageCaps.isImageGenerator && (
+                <ImageGenerationControls model={activeModelId} capabilities={imageCaps} />
               )}
             </>
           ) : (
@@ -246,40 +263,74 @@ export function ModelPicker({
               {modelSetup.models.map((model) => {
                 const activeLocal = selectedChat?.localModel ?? settings.localModel;
                 const chosen = activeLocal === model.name;
-                const speedConfig = speedSettings(
-                  speedCache.data?.profiles?.[model.name],
-                  speedCache.data?.speech,
-                  speedCache.data?.thinking?.[model.name],
-                  chosen
-                    ? contextLimit
-                    : (settings.modelContexts?.[model.name] ??
-                        settings.defaultContext ??
-                        32000),
-                );
-                const speed = modelSpeed(model, speedCache.data, speedConfig);
+                const isImageGen = model.capabilities?.includes("image-generation") === true;
+                const needsSdEngine = isImageGen && !sdEngine.status.installed;
+                const missingCount = model.missingComponents?.length ?? 0;
+                const incomplete = missingCount > 0 || model.readiness === "missing_components";
+                const unavailable = incomplete || needsSdEngine;
+                const speedConfig = isImageGen
+                  ? null
+                  : speedSettings(
+                      speedCache.data?.profiles?.[model.name],
+                      speedCache.data?.speech,
+                      speedCache.data?.thinking?.[model.name],
+                      chosen
+                        ? contextLimit
+                        : (settings.modelContexts?.[model.name] ??
+                            settings.defaultContext ??
+                            32000),
+                    );
+                const speed = speedConfig ? modelSpeed(model, speedCache.data, speedConfig) : null;
+                const isDirectLocal =
+                  model.name.startsWith("gguf:") ||
+                  model.name.startsWith("local:") ||
+                  model.name.startsWith("local-image:");
+                const unavailableTooltip = needsSdEngine
+                  ? t("Для запуска нужен диффузионный движок. Установите его в настройках моделей.")
+                  : incomplete
+                    ? t("Не хватает файлов ({{count}}). Откройте настройки или каталог моделей, чтобы установить их.", {
+                        count: missingCount || 1,
+                      })
+                    : undefined;
+                const subLabel = needsSdEngine
+                  ? t("Нужен диффузионный движок")
+                  : incomplete
+                    ? t("Не хватает файлов ({{count}})", { count: missingCount || 1 })
+                    : isImageGen
+                      ? (model.details?.quantization_level || t("Генерация изображений"))
+                      : (model.details?.quantization_level ?? model.name);
                 return (
                   <button
                     type="button"
                     key={model.name}
-                    disabled={!modelSetup.connected && !model.name.startsWith("gguf:")}
-                    className={"model-option " + (chosen ? "chosen" : "")}
-                    onClick={() => onSelectModel(modelDisplayName(model.name), model.name)}
+                    disabled={unavailable || (!modelSetup.connected && !isDirectLocal)}
+                    className={
+                      "model-option" +
+                      (chosen ? " chosen" : "") +
+                      (unavailable ? " incomplete" : "")
+                    }
+                    data-tooltip={unavailableTooltip}
+                    onClick={() => {
+                      if (!unavailable) onSelectModel(modelDisplayName(model.name), model.name);
+                    }}
                   >
                     <span>
                       <strong>{modelDisplayName(model.name)}</strong>
                       <span className="model-option-meta-row">
                         <small>
-                          {model.details?.quantization_level ?? model.name}
-                          <ModelSpeedValue speed={speed} />
+                          {subLabel}
+                          {!unavailable && speed && <ModelSpeedValue speed={speed} />}
                         </small>
                         <ModelCapabilityIcons
                           modalities={resolveLocalModelModalities(model)}
                           size="compact"
                         />
                       </span>
-                      {chosen && <HardwareBadge assessment={hardwareAssessment} />}
+                      {chosen && !unavailable && !isImageGen && (
+                        <HardwareBadge assessment={hardwareAssessment} />
+                      )}
                     </span>
-                    {chosen && (
+                    {chosen && !unavailable && (
                       <span className="model-check" aria-label={t("Выбрана")}>
                         ✓
                       </span>
@@ -294,13 +345,21 @@ export function ModelPicker({
               >
                 {t("Открыть каталог моделей")}
               </button>
-              {!activeModelId.startsWith("api:") && (
+              {!activeModelId.startsWith("api:") && (!imageCaps.isImageGenerator || imageCaps.supportsReasoning) && (
                 <ThinkingControls
                   model={activeModelId}
                   connected={modelSetup.connected || activeModelId.startsWith("gguf:")}
                   sharedPreferences={thinkingPrefs}
                   onSharedPreferences={setThinkingPrefs}
                 />
+              )}
+              {!activeModelId.startsWith("api:") && imageCaps.isImageGenerator && sdEngine.status.installed && (
+                <ImageGenerationControls model={activeModelId} capabilities={imageCaps} />
+              )}
+              {!activeModelId.startsWith("api:") && imageCaps.isImageGenerator && !sdEngine.loading && !sdEngine.status.installed && (
+                <p className="model-menu-empty">
+                  {t("Для запуска нужен диффузионный движок. Установите его в настройках моделей.")}
+                </p>
               )}
             </>
           )}

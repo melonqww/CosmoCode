@@ -1,0 +1,82 @@
+.local-models-folder-compact {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.local-models-folder-compact.orientation-column {
+  flex-direction: column;
+  gap: 6px;
+  margin-left: 4px;
+}
+
+.local-models-folder-compact.orientation-column .local-models-icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+}
+
+.local-models-folder-compact.orientation-column .local-models-icon-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.local-models-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--input);
+  color: var(--subtle);
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.local-models-icon-btn:hover:not(:disabled) {
+  background: var(--hover);
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.local-models-icon-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.local-models-icon-btn svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.local-models-icon-btn.spinning svg {
+  animation: local-models-spin 0.9s linear infinite;
+}
+
+@keyframes local-models-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.local-models-folder-error {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: rgba(239, 68, 68, 0.14);
+  color: #dc2626;
+  font-size: 11px;
+  font-weight: 700;
+}

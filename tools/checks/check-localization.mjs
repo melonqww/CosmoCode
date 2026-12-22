@@ -31,7 +31,8 @@ for(const [key,english] of Object.entries(en)) {
 }
 // These UI maps pass their values to t() dynamically rather than as literal calls.
 const labelMaps=new Set([
-  'src/components/models/ThinkingControls.tsx','src/lib/thinkingBadge.ts',
+  'src/components/models/ThinkingControls.tsx','src/components/models/ModelTuning.tsx',
+  'src/lib/thinkingBadge.ts','src/lib/agent/catalog.ts',
   'src/lib/integrationActivity.ts','src/components/obsidian/ObsidianPreview.tsx','src/lib/voiceInput.ts',
 ]);
 let files=0,calls=0;

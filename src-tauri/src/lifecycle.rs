@@ -68,15 +68,15 @@ pub(crate) fn request_exit(app: &tauri::AppHandle) {
     // It owns no profile and can exit directly without waiting for JS.
     if crate::storage::root(app).is_err() {
         app.state::<crate::llama_engine::Engine>().shutdown();
-    app.exit(0);
+        app.exit(0);
         return;
     }
     let state = app.state::<ShutdownState>();
-    if !state.0.swap(true, Ordering::SeqCst) {
-        if app.emit_to("main", "cosmocode-exit-requested", ()).is_err() {
-            state.0.store(false, Ordering::SeqCst);
-            show(app);
-        }
+    if !state.0.swap(true, Ordering::SeqCst)
+        && app.emit_to("main", "cosmocode-exit-requested", ()).is_err()
+    {
+        state.0.store(false, Ordering::SeqCst);
+        show(app);
     }
 }
 pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
@@ -179,6 +179,20 @@ pub fn complete_app_exit(
     }
     crate::model_setup::cancel_all(&app);
     crate::speech::cancel_all(&app);
+    if let Ok(guard) = app.state::<crate::sd_installer::SdInstallState>().0.lock() {
+        if let Some(notify) = guard.as_ref() {
+            notify.notify_one();
+        }
+    }
+    if let Ok(guard) = app
+        .state::<crate::model_library::components::ComponentInstallState>()
+        .0
+        .lock()
+    {
+        if let Some(notify) = guard.as_ref() {
+            notify.notify_one();
+        }
+    }
     app.state::<crate::llama_engine::Engine>().shutdown();
     app.exit(0);
     Ok(())

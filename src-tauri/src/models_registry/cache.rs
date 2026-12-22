@@ -8,10 +8,15 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+type ProviderIndex = HashMap<String, HashMap<String, Value>>;
+type CachedProviderIndexes = (ProviderIndex, ProviderIndex, i64);
+type CachedCatalog = (HashMap<String, Value>, i64);
+
 pub(super) fn prepare(db: &rusqlite::Connection) -> Result<(), String> {
     db.execute_batch(
         "CREATE TABLE IF NOT EXISTS models_dev_cache(id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL, checked_at INTEGER NOT NULL);
-         CREATE TABLE IF NOT EXISTS openrouter_modalities_cache(id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL, checked_at INTEGER NOT NULL);",
+         CREATE TABLE IF NOT EXISTS openrouter_modalities_cache(id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL, checked_at INTEGER NOT NULL);
+         CREATE TABLE IF NOT EXISTS openrouter_image_models_cache(id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL, checked_at INTEGER NOT NULL);",
     )
     .map_err(|e| e.to_string())
 }
@@ -28,14 +33,7 @@ pub(super) fn now() -> i64 {
 }
 pub(super) fn load_cached(
     db: &rusqlite::Connection,
-) -> Result<
-    Option<(
-        HashMap<String, HashMap<String, Value>>,
-        HashMap<String, HashMap<String, Value>>,
-        i64,
-    )>,
-    String,
-> {
+) -> Result<Option<CachedProviderIndexes>, String> {
     use rusqlite::OptionalExtension;
     let row: Option<(String, i64)> = db
         .query_row(
@@ -61,7 +59,7 @@ pub(super) fn load_cached(
 }
 pub(super) fn load_cached_openrouter(
     db: &rusqlite::Connection,
-) -> Result<Option<(HashMap<String, Value>, i64)>, String> {
+) -> Result<Option<CachedCatalog>, String> {
     use rusqlite::OptionalExtension;
     let row: Option<(String, i64)> = db
         .query_row(
@@ -79,16 +77,30 @@ pub(super) fn load_cached_openrouter(
         Some((parsed, time))
     }))
 }
+pub(super) fn load_cached_openrouter_images(
+    db: &rusqlite::Connection,
+) -> Result<Option<CachedCatalog>, String> {
+    use rusqlite::OptionalExtension;
+    let row: Option<(String, i64)> = db
+        .query_row(
+            "SELECT data,checked_at FROM openrouter_image_models_cache WHERE id=1",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    Ok(row.and_then(|(data, time)| {
+        if data.len() > 4 * 1024 * 1024 {
+            return None;
+        }
+        let parsed: HashMap<String, Value> = serde_json::from_str(&data).ok()?;
+        Some((parsed, time))
+    }))
+}
 pub(super) fn store(
     db: &rusqlite::Connection,
     raw: &str,
-) -> Result<
-    (
-        HashMap<String, HashMap<String, Value>>,
-        HashMap<String, HashMap<String, Value>>,
-    ),
-    String,
-> {
+) -> Result<(ProviderIndex, ProviderIndex), String> {
     let parsed = parse(raw)?;
     let modalities_index = parse_modalities_catalog(raw)?;
     let root: Value = serde_json::from_str(raw).map_err(|e| e.to_string())?;
@@ -110,14 +122,26 @@ pub(super) fn store(
                     "id": item["id"],
                     "modalities": item["modalities"],
                 });
+                if let Some(model_type) = item.get("type").filter(|v| v.is_string()) {
+                    entry["type"] = model_type.clone();
+                }
                 if let Some(canonical) = item.get("canonical_id").filter(|v| v.is_string()) {
                     entry["canonical_id"] = canonical.clone();
                 }
-                if let Some(base_url) = item
-                    .pointer("/api/chat-completions/base_url")
-                    .filter(|v| v.is_string())
-                {
-                    entry["api"] = json!({"chat-completions": {"base_url": base_url}});
+                if let Some(api_obj) = item.get("api").and_then(Value::as_object) {
+                    let mut saved_api = serde_json::Map::new();
+                    for ep in ["chat-completions", "images", "generate-content"] {
+                        if let Some(base_url) = api_obj
+                            .get(ep)
+                            .and_then(|v| v.get("base_url"))
+                            .filter(|v| v.is_string())
+                        {
+                            saved_api.insert(ep.into(), json!({"base_url": base_url}));
+                        }
+                    }
+                    if !saved_api.is_empty() {
+                        entry["api"] = Value::Object(saved_api);
+                    }
                 }
                 if let Some(ce) = chat_entry {
                     entry["capabilities"] = json!({

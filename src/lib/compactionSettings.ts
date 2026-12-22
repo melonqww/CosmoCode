@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { modelDisplayName } from "./modelCatalog";
 import { resolveApiTarget, type LocalModel } from "./localInference";
 import { readPreference } from "./workspaceStorage";
@@ -55,7 +56,7 @@ export function buildCompactionModelOptions(
     seen.add(model.name);
     options.push({
       value: model.name,
-      label: `Локально · ${modelDisplayName(model.name)}`,
+      label: t("Локально · {{name}}", { name: modelDisplayName(model.name) }),
     });
   }
 

@@ -1,5 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
 import type { AgentEvent, DocumentArtifact } from "../chatLifecycle";
+import type { GeneratedImageRecord } from "../imageGeneration/types";
 import type { Hardware } from "../hardwareAdvisor";
 import type { InferenceMessage, LocalModel, StreamUpdate } from "../localInference";
 import type { Chat, Mode, Project, Settings, SubagentParentMessage, SubagentStatus } from "../../types/workspace";
@@ -15,6 +16,7 @@ export type SubagentModelOption = {
   maxContext: number;
   fitsNow: boolean;
   fitNote?: string;
+  isImageGenerator?: boolean;
 };
 
 export type SubagentFitResult = {
@@ -95,6 +97,7 @@ export type SubagentRunResult = {
   answer: string;
   messagesToParent: SubagentParentMessage[];
   artifacts: DocumentArtifact[];
+  generatedImages?: GeneratedImageRecord[];
   error?: string;
   note: string;
 };

@@ -1,3 +1,4 @@
+import {imageBudgetState} from "../imageGeneration/budget";
 import { resolveSubagentReasoning } from "./reasoning";
 import { invoke } from "@tauri-apps/api/core";
 import { t } from "../../i18n";
@@ -25,6 +26,14 @@ import type {
 import type { SubagentHostContext, SubagentLoopInput, SubagentRunResult } from "./types";
 import { listSubagentModels, resolveSubagentModelOption, resolveSubagentContextLimit, checkLocalSubagentFit } from "./models";
 import { globalSubagentQueue, SubagentExecutionQueue, registerActiveQueue, unregisterActiveQueue } from "./queue";
+import {
+  generateImages,
+  prepareImageHistory,
+  loadImageModelCapabilities,
+  normalizeImageSettings,
+  type GeneratedImageRecord,
+  type ImageGenerationState,
+} from "../imageGeneration";
 
 export async function runSubagentTask(params: {
   host: SubagentHostContext;
@@ -157,6 +166,8 @@ export async function runSubagentTask(params: {
   const toolErrors: string[] = [];
   const messagesToParent: SubagentParentMessage[] = [...(existingChat?.subagent?.messagesToParent ?? [])];
   const collectedArtifacts: DocumentArtifact[] = [...(existingChat?.subagent?.artifacts ?? [])];
+  const collectedImages: GeneratedImageRecord[] = [...(existingChat?.subagent?.generatedImages ?? [])];
+  let liveImageGeneration: ImageGenerationState | undefined;
   let answer = "";
   let thinking = "";
   let liveContext = existingChat?.contextUsed ?? 0;
@@ -179,6 +190,8 @@ export async function runSubagentTask(params: {
       stage: answer ? "answer" : "thinking",
     },
     activity: assistantActivity.map((e) => ({ ...e })),
+    ...(liveImageGeneration ? { imageGeneration: liveImageGeneration } : {}),
+    ...(collectedImages.length > 0 ? { generatedImages: [...collectedImages] } : {}),
     ...(projectFolders(host.project).length > 0 ? { checkpointId: subagentRequestId } : {}),
     ...(collectedSources.length > 0 ? { sources: [...collectedSources] } : {}),
   });
@@ -225,6 +238,7 @@ export async function runSubagentTask(params: {
             error: errorText,
             messagesToParent: [...messagesToParent],
             artifacts: [...collectedArtifacts],
+            ...(collectedImages.length > 0 ? { generatedImages: [...collectedImages] } : {}),
             createdAt: now,
             finishedAt,
           },
@@ -270,6 +284,7 @@ export async function runSubagentTask(params: {
             error: errorText,
             messagesToParent: [...messagesToParent],
             artifacts: [...collectedArtifacts],
+            ...(collectedImages.length > 0 ? { generatedImages: [...collectedImages] } : {}),
             finishedAt,
           },
         };
@@ -289,6 +304,7 @@ export async function runSubagentTask(params: {
         status: subStatus,
         messagesToParent: [...messagesToParent],
         artifacts: [...collectedArtifacts],
+        ...(collectedImages.length > 0 ? { generatedImages: [...collectedImages] } : {}),
         stepCount,
       },
       subStatus === "completed"
@@ -324,6 +340,134 @@ export async function runSubagentTask(params: {
     const roots = projectFolders(host.project);
     await invoke("begin_model_task", { requestId: subagentRequestId, model: targetModel }).catch(() => {});
     modelRegistered = true;
+
+    const imageCaps = await loadImageModelCapabilities(targetModel, host.settings.apiProvider);
+    if (imageCaps.isImageGenerator) {
+      const requestedSettings = normalizeImageSettings(
+        {
+          aspectRatio: typeof args.aspectRatio === "string" ? args.aspectRatio : undefined,
+          resolution: typeof args.resolution === "string" ? args.resolution : undefined,
+          size: typeof args.size === "string" ? args.size : undefined,
+          quality: typeof args.quality === "string" ? args.quality : undefined,
+          outputFormat: typeof args.outputFormat === "string" ? args.outputFormat : undefined,
+          count: typeof args.imageCount === "number" ? args.imageCount : undefined,
+        },
+        imageCaps,
+      );
+      const count = requestedSettings.count ?? 1;
+      const subagentSource = { id: subagentChatId, chatId: subagentChatId, name: rawName };
+      liveImageGeneration = {
+        active: true,
+        model: targetModel,
+        prompt: rawTask,
+        aspectRatio: requestedSettings.aspectRatio,
+        size: requestedSettings.size,
+        count,
+        startedAt: now,
+        slots: Array.from({ length: count }, (_, i) => ({
+          index: i,
+          status: "generating",
+          percent: null,
+        })),
+        subagent: subagentSource,
+      };
+      const syncParentImageProgress = (state: ImageGenerationState | undefined) => {
+        host.setChats((current) =>
+          current.map((chat) =>
+            chat.id !== host.parentChatId
+              ? chat
+              : {
+                  ...chat,
+                  messages: chat.messages.map((m) =>
+                    m.id === host.parentMessageId ? { ...m, imageGeneration: state } : m,
+                  ),
+                },
+          ),
+        );
+      };
+      syncChildChat("running");
+      syncParentImageProgress(liveImageGeneration);
+      const referenceImages = imageCaps.supportsImageInput
+        ? forwardedAttachments
+            .filter((att) => att.type.startsWith("image/") && att.dataUrl)
+            .map((att) => att.dataUrl)
+        : undefined;
+      try {
+        if (targetModel.startsWith("api:") && (host.settings.apiBudgetLimitUSD ?? 0) > 0) {
+          const {spent,unknownImageCost} = imageBudgetState(host.getChats(),host.parentChatId);
+          if (spent >= host.settings.apiBudgetLimitUSD! || unknownImageCost) {
+            const allowed = await host.requestToolApproval({ name: "api_budget", args: { model: targetModel, spentUSD: spent, limitUSD: host.settings.apiBudgetLimitUSD }, reason: t(unknownImageCost ? "Стоимость предыдущей генерации неизвестна. Продолжить с включённым лимитом расходов API?" : "Достигнут лимит расходов API. Продолжить генерацию изображения?") }, subagentRequestId, rawName);
+            if (!allowed) throw new Error(t("Работа приостановлена по лимиту расходов API."));
+          }
+        }
+        if (isCanceled()) throw new Error(t("Генерация остановлена"));
+        const history = imageCaps.supportsContext ? [...await prepareImageHistory(existingChat?.messages ?? []), { role: "user", content: rawTask, ...(referenceImages?.length ? { images: referenceImages } : {}) }] : undefined;
+        const imgResult = await generateImages({
+          requestId: subagentRequestId,
+          chatId: subagentChatId,
+          model: targetModel,
+          prompt: rawTask,
+          capabilities: imageCaps,
+          settings: requestedSettings,
+          referenceImages,
+          history,
+          onProgress: (slotEvent) => {
+            if (isCanceled() || !liveImageGeneration) return;
+            if (slotEvent.image && !collectedImages.some(img => img.id === slotEvent.image!.id)) {
+              collectedImages.push({ ...slotEvent.image, subagent: subagentSource });
+            }
+            const nextSlots = [...liveImageGeneration.slots];
+            while (nextSlots.length <= slotEvent.index) {
+              nextSlots.push({ index: nextSlots.length, status: "queued", percent: null });
+            }
+            nextSlots[slotEvent.index] = slotEvent;
+            liveImageGeneration = { ...liveImageGeneration, slots: nextSlots };
+            syncChildChat("running");
+            syncParentImageProgress(liveImageGeneration);
+          },
+        });
+        if (isCanceled()) throw new Error(t("Генерация остановлена"));
+        const taggedImages: GeneratedImageRecord[] = imgResult.images.map((img) => ({
+          ...img,
+          subagent: subagentSource,
+        }));
+        for (const img of taggedImages) {
+          if (!collectedImages.some((existing) => existing.id === img.id)) {
+            collectedImages.push(img);
+          }
+        }
+        answer =
+          imgResult.text.trim() ||
+          t("Создано изображений: {{count}}", { count: taggedImages.length });
+        liveImageGeneration = undefined;
+        syncParentImageProgress(undefined);
+        const finishedAt = Date.now();
+        syncChildChat("completed", undefined, finishedAt);
+        return {
+          subagentId: subagentChatId,
+          chatId: subagentChatId,
+          name: rawName,
+          model: targetModel,
+          modelDisplayName: targetDisplayName,
+          effort,
+          contextLimit,
+          status: "completed",
+          completed: true,
+          filesCreated: [],
+          filesModified: [],
+          toolErrors: [],
+          answer,
+          messagesToParent: [],
+          artifacts: collectedArtifacts,
+          generatedImages: taggedImages,
+          note: "Image generation subagent finished. The generated images are already attached and shown at the top of your reply automatically.",
+        };
+      } catch (imgErr) {
+        liveImageGeneration = undefined;
+        syncParentImageProgress(undefined);
+        throw imgErr;
+      }
+    }
 
     const prepared = await invoke<{ tools: unknown[] }>("prepare_agent_tools", {
       requestId: subagentRequestId,
@@ -639,6 +783,7 @@ export async function runSubagentTask(params: {
         text: m.text.slice(0, 400),
       })),
       artifacts: collectedArtifacts,
+      ...(collectedImages.length > 0 ? { generatedImages: collectedImages } : {}),
       note:
         createdList.length || modifiedList.length
           ? "Subagent has finished execution. Report the verified results and created/modified files to the user; do not say it is still running."
@@ -680,7 +825,8 @@ export async function runSubagentTask(params: {
         text: m.text.slice(0, 400),
       })),
       artifacts: collectedArtifacts,
-      error: errorText,
+      ...(collectedImages.length ? { generatedImages: [...collectedImages] } : {}),
+      error: t(errorText),
       note: `Subagent did not complete (status=${finalStatus}). Report the actual error/status to the user.`,
     };
   } finally {

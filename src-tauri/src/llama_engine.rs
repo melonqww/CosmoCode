@@ -555,10 +555,7 @@ impl Engine {
                 return false;
             };
             let mut slot = self.slot();
-            if slot
-                .as_ref()
-                .is_some_and(|s| !active.is_active(&s.name))
-            {
+            if slot.as_ref().is_some_and(|s| !active.is_active(&s.name)) {
                 slot.take()
             } else {
                 None
@@ -971,13 +968,25 @@ mod tests {
             projector: None,
             digest: "d".into(),
             meta: Arc::new(dense_meta),
+            is_image_generator: false,
+            missing_components: vec![],
         };
         assert!((scheduler_weights_gb(&dense, &runtime) - 5.0).abs() < 0.01);
-        let auto_plan = plan(&dense, &runtime, &json!({"num_ctx": 16384, "num_thread": 8}), 6.6);
+        let auto_plan = plan(
+            &dense,
+            &runtime,
+            &json!({"num_ctx": 16384, "num_thread": 8}),
+            6.6,
+        );
         assert_eq!(auto_plan.ctx, 16384);
         let mut legacy = runtime.clone();
         legacy.fit_target = false;
-        let legacy_plan = plan(&dense, &legacy, &json!({"num_ctx": 16384, "num_thread": 8}), 6.6);
+        let legacy_plan = plan(
+            &dense,
+            &legacy,
+            &json!({"num_ctx": 16384, "num_thread": 8}),
+            6.6,
+        );
         assert!(legacy_plan.ctx < 16384);
 
         // MoE 33 GiB model with 12 GiB lazy embeddings + 16 GiB experts + 5 GiB shared -> ~13.8 GiB resident estimate.
@@ -991,6 +1000,8 @@ mod tests {
             projector: None,
             digest: "m".into(),
             meta: Arc::new(moe_meta),
+            is_image_generator: false,
+            missing_components: vec![],
         };
         let est = scheduler_weights_gb(&moe, &runtime);
         assert!((est - 13.8).abs() < 0.05, "expected ~13.8 GiB, got {est}");
@@ -1040,6 +1051,8 @@ mod tests {
             projector: None,
             digest: "test".into(),
             meta,
+            is_image_generator: false,
+            missing_components: vec![],
         };
         let exe = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap())
             .join("Programs/Ollama/lib/ollama/llama-server.exe");
@@ -1115,6 +1128,8 @@ mod tests {
             projector: None,
             digest: "test".into(),
             meta,
+            is_image_generator: false,
+            missing_components: vec![],
         };
         let exe = std::env::var_os("COSMOCODE_LLAMA_SERVER")
             .map(PathBuf::from)
@@ -1150,6 +1165,79 @@ mod tests {
         );
         eprintln!(
             "Plain chat returned READY_OK; unsupported tool request rejected before generation"
+        );
+    }
+    #[tokio::test]
+    #[ignore = "Requires COSMOCODE_TEST_GGUF and COSMOCODE_IMAGE_TOOL_FIXTURE; no models are downloaded"]
+    async fn live_saved_image_tool() {
+        let fixture_path = PathBuf::from(
+            std::env::var_os("COSMOCODE_IMAGE_TOOL_FIXTURE").expect("Set fixture path"),
+        );
+        let fixture: Value =
+            serde_json::from_slice(&std::fs::read(&fixture_path).unwrap()).unwrap();
+        let files = vec![PathBuf::from(
+            std::env::var_os("COSMOCODE_TEST_GGUF").expect("Set existing GGUF"),
+        )];
+        let meta = Arc::new(crate::gguf::inspect(&files).unwrap());
+        let small = meta.parameters <= 4_000_000_000;
+        assert_eq!(fixture["compact"], small);
+        eprintln!(
+            "native image tool arch={} params={} compact={}",
+            meta.arch(),
+            meta.parameters,
+            small
+        );
+        let m = LocalGguf {
+            name: "saved-image-check".into(),
+            files,
+            projector: None,
+            digest: "test".into(),
+            meta,
+            is_image_generator: false,
+            missing_components: vec![],
+        };
+        let exe = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap())
+            .join("Programs/Ollama/lib/ollama/llama-server.exe");
+        let runtime = verify(exe).await.map_err(|e| e.message()).unwrap();
+        let mut opts = json!({"num_predict":256,"num_thread":4,"num_ctx":2048,"temperature":0});
+        if !small {
+            opts["num_gpu"] = json!(0);
+        }
+        let server = launch(&m, &runtime, plan(&m, &runtime, &opts, 6.))
+            .await
+            .unwrap();
+        let mut body=payload(&json!({"messages":[{"role":"system","content":fixture["system"]},{"role":"user","content":fixture["user"]}],"options":opts,"think":false})).unwrap();
+        body["tools"] = fixture["tools"].clone();
+        let end = tokio::time::timeout(std::time::Duration::from_secs(180), async {
+            let mut stream = Stream::start(&server.endpoint, &body).await.unwrap();
+            loop {
+                let v = stream.next().await.unwrap();
+                if v["done"] == true {
+                    break v;
+                }
+            }
+        })
+        .await
+        .expect("Bounded live tool timeout");
+        let calls = end["message"]["tool_calls"]
+            .as_array()
+            .expect("Model must return a tool call");
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0]["function"]["name"], "place_saved_image");
+        let args = &calls[0]["function"]["arguments"];
+        for key in ["imageId", "targetId", "targetKind", "operation", "index"] {
+            assert_eq!(
+                args[key], fixture["args"][key],
+                "Exact fixture argument {key}"
+            );
+        }
+        assert!(end["eval_count"].as_u64().unwrap_or(0) > 0);
+        let output = fixture_path.with_extension("result.json");
+        std::fs::write(&output,serde_json::to_vec_pretty(&json!({"name":"place_saved_image","args":args,"parameters":m.meta.parameters,"evalCount":end["eval_count"],"cpuOnly":!small})).unwrap()).unwrap();
+        eprintln!(
+            "PASS native narrow image tool: {} tokens; result={}",
+            end["eval_count"],
+            output.display()
         );
     }
 }

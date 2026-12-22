@@ -14,6 +14,7 @@ use std::{
 use tauri::Manager;
 use tokio::sync::Notify;
 
+pub(crate) mod components;
 mod download;
 mod inventory;
 mod manifest;
@@ -126,6 +127,25 @@ pub struct PendingLibraryDownload {
 
 fn root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(crate::storage::root(app)?.join("models"))
+}
+
+#[tauri::command]
+pub fn models_folder_path(app: tauri::AppHandle) -> Result<String, String> {
+    let dir = root(&app)?;
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let clean = crate::fs_util::strip_windows_prefix(&dir);
+    Ok(clean.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+pub fn open_models_folder(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let dir = root(&app)?;
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let clean = crate::fs_util::strip_windows_prefix(&dir);
+    app.opener()
+        .open_path(clean.to_string_lossy(), None::<&str>)
+        .map_err(|e| format!("Не удалось открыть папку моделей: {e}"))
 }
 
 fn repository_cache() -> &'static Mutex<HashMap<String, (std::time::Instant, Repository)>> {
@@ -428,7 +448,11 @@ pub async fn library_models(app: tauri::AppHandle) -> Result<Vec<InstalledModel>
 }
 
 #[tauri::command]
-pub fn open_model_folder(app: tauri::AppHandle, kind: String, id: String) -> Result<(), String> {
+pub async fn open_model_folder(
+    app: tauri::AppHandle,
+    kind: String,
+    id: String,
+) -> Result<(), String> {
     let path = match kind.as_str() {
         "library" => {
             if !valid_id(&id) {
@@ -473,6 +497,17 @@ pub fn open_model_folder(app: tauri::AppHandle, kind: String, id: String) -> Res
             } else {
                 return Err("Папка MCP не найдена".into());
             }
+        }
+        "ollama"
+            if id.starts_with("local:")
+                || id.starts_with("local-image:")
+                || id.starts_with("gguf:") =>
+        {
+            gguf(&app, &id)
+                .await?
+                .primary_file()
+                .cloned()
+                .ok_or("Model file not found")?
         }
         "ollama" => ollama_folder(&id)?,
         _ => return Err("Неизвестное хранилище".into()),
@@ -799,6 +834,8 @@ pub(crate) struct LocalGguf {
     pub projector: Option<PathBuf>,
     pub digest: String,
     pub meta: Arc<crate::gguf::Metadata>,
+    pub is_image_generator: bool,
+    pub missing_components: Vec<components::MissingComponent>,
 }
 impl LocalGguf {
     pub fn primary_file(&self) -> Option<&PathBuf> {
@@ -814,8 +851,57 @@ impl LocalGguf {
             "found": self.files.len(),
             "expected": self.meta.split_count.max(self.files.len() as u64)
         });
+        if self.is_image_generator {
+            v["capabilities"] = serde_json::json!(["image-generation"]);
+            v["inputModalities"] = serde_json::json!(["text", "image"]);
+            v["outputModalities"] = serde_json::json!(["image"]);
+            let has_quant = v
+                .pointer("/details/quantization_level")
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(|s| !s.is_empty());
+            if !has_quant {
+                if let Some(q) = extract_quant_from_name(&self.name) {
+                    if !v["details"].is_object() {
+                        v["details"] = serde_json::json!({});
+                    }
+                    v["details"]["quantization_level"] = serde_json::json!(q);
+                }
+            }
+        }
+        if !self.missing_components.is_empty() {
+            v["readiness"] = serde_json::json!("missing_components");
+            v["missingComponents"] = serde_json::json!(self.missing_components);
+        }
         v
     }
+}
+
+fn extract_quant_from_name(name: &str) -> Option<String> {
+    let base = name
+        .rsplit_once(':')
+        .map(|(_, r)| r)
+        .unwrap_or(name)
+        .rsplit('/')
+        .next()
+        .unwrap_or(name);
+    let stem = base
+        .trim_end_matches(".gguf")
+        .trim_end_matches(".safetensors")
+        .trim_end_matches(".ckpt");
+    for token in stem.split('-').rev() {
+        let up = token.to_ascii_uppercase();
+        if matches!(up.as_str(), "FP16" | "BF16" | "FP8" | "F16" | "F32")
+            || ((up.starts_with('Q') || up.starts_with("IQ"))
+                && up.len() >= 2
+                && up
+                    .as_bytes()
+                    .get(if up.starts_with("IQ") { 2 } else { 1 })
+                    .is_some_and(|b| b.is_ascii_digit()))
+        {
+            return Some(up);
+        }
+    }
+    None
 }
 pub(crate) async fn download_gguf_tag(
     app: &tauri::AppHandle,
@@ -925,11 +1011,11 @@ pub(crate) fn delete_gguf_by_tag(app: &tauri::AppHandle, tag: &str) -> Result<()
                 .files
                 .iter()
                 .any(|f| format!("gguf:{}/{}", model.id, f.path).eq_ignore_ascii_case(tag));
-            if matches_alias || matches_gguf_id {
-                if fs::canonicalize(&folder).is_ok_and(|p| p.parent() == Some(&canonical_base)) {
-                    fs::remove_dir_all(&folder).map_err(|e| e.to_string())?;
-                    return Ok(());
-                }
+            if (matches_alias || matches_gguf_id)
+                && fs::canonicalize(&folder).is_ok_and(|p| p.parent() == Some(&canonical_base))
+            {
+                fs::remove_dir_all(&folder).map_err(|e| e.to_string())?;
+                return Ok(());
             }
         }
     }

@@ -56,3 +56,10 @@
 .transfer-rate-meta { display:flex; flex-wrap:wrap; justify-content:space-between; gap:5px 14px; margin-top:7px; color:var(--subtle); font-size:11px; line-height:1.6; font-variant-numeric:tabular-nums; }
 .transfer-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
 .transfer-size-note { display:block; margin-top:6px; color:var(--muted); font-size:10px; line-height:1.5; }
+
+:root[data-theme="light"] .installed-transfer-check { color:#15803d; }
+:root[data-theme="light"] .transfer-attention p { color:#b91c1c; }
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] .installed-transfer-check { color:#15803d; }
+  :root[data-theme="system"] .transfer-attention p { color:#b91c1c; }
+}

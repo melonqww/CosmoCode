@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import path from 'node:path';
+import {tmpdir} from 'node:os';
+import {build} from 'esbuild';
+import {savedImagePath,imageReference} from '../saved-images.mjs';
+const out=await build({stdin:{contents:'export {imageBudgetState} from "./src/lib/imageGeneration/budget";export {nativeErrorMessage} from "./src/lib/nativeError";',resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false,plugins:[{name:'i18n-fixture',setup(b){b.onResolve({filter:/(^|\/)i18n$/},()=>({path:'i18n',namespace:'mock'}));b.onLoad({filter:/.*/,namespace:'mock'},()=>({contents:"export const t=(s,o={})=>Object.entries(o).reduce((v,[k,x])=>v.split('{{'+k+'}}').join(String(x)),s);"}));}}]});
+const api=await import('data:text/javascript;base64,'+Buffer.from(out.outputFiles[0].text).toString('base64'));
+assert.equal(api.imageBudgetState([{id:'other',tokenUsage:[{model:'api:other',confirmedCostUSD:99}]}],'parent').spent,0);
+const usage={id:'cost',model:'api:image',source:'api',purpose:'image_generation',confirmedCostUSD:2};
+let state=api.imageBudgetState([{id:'parent',tokenUsage:[]},{id:'child',parentChatId:'parent',tokenUsage:[usage]}],'parent');assert.equal(state.spent,2);assert.equal(state.unknownImageCost,false);
+state=api.imageBudgetState([{id:'parent',tokenUsage:[{...usage,confirmedCostUSD:null}]}],'parent');assert.equal(state.unknownImageCost,true);
+assert(!api.nativeErrorMessage({code:'SD_INTEGRITY_FAILED',params:{}}).includes('[object Object]'));assert(api.nativeErrorMessage({code:'UNKNOWN_CODE',params:{}}).includes('UNKNOWN_CODE'));assert.equal(api.nativeErrorMessage(Error('legacy error')),'legacy error');
+console.log('PASS shared main/subagent image-budget boundary and structured/legacy error handling');
+const root=await mkdtemp(path.join(tmpdir(),'cosmocode-raster-security-'));
+try {const file=path.join(root,'fixture.png');await writeFile(file,Buffer.from([137,80,78,71,13,10,26,10,0,0,0,0]));assert.equal(await savedImagePath({imageDir:root},imageReference('fixture.png')),file);
+ await writeFile(file,'<?xml version="1.0"?><svg><script>synthetic</script></svg>');await assert.rejects(()=>savedImagePath({imageDir:root},imageReference('fixture.png')),/raster/);
+ await writeFile(file,'<svg/>');await assert.rejects(()=>savedImagePath({imageDir:root},imageReference('fixture.png')),/raster/);
+ console.log('PASS actual raster control and SVG/XML disguised as PNG rejected before document embedding');
+}finally{await rm(root,{recursive:true,force:true});}

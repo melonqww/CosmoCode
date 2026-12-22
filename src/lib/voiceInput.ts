@@ -189,7 +189,7 @@ export function useVoiceInput(
       const text = apiSpeech
         ? await invoke<string>("api_transcribe_speech", {
             baseUrl: apiSpeech.baseUrl,
-            apiKey: apiSpeech.apiKey,
+            providerId: apiSpeech.providerId,
             model: apiSpeech.model,
             audio: audioBytes,
           })

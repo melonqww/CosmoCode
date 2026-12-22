@@ -2,6 +2,17 @@
 
 Changes are recorded here before publication. A section under Unreleased does not mean that its installer has been published or independently tested on every supported machine.
 
+## 0.5.0 (beta)
+
+- Added image generation in main chat and project subagents through supported API protocols or a separately installed local stable-diffusion.cpp runtime, with capability-driven parameters, progress, cancellation, and API budget gates.
+- Added the in-app image gallery/viewer, right-side mini-editor, crop/resize and color adjustments, undo/redo, basic color-based cutout and erase/restore masks, separate edit versions, source links, both themes, and Downloads export. Basic cutout is not AI subject segmentation.
+- Added saved-image materials for personal notes, Word, and PowerPoint with embedded snapshots and English-only model instructions adapted for models up to 4B and larger models.
+- Kept stored API keys in native DPAPI-backed storage with write-only replacement/deletion, provider/endpoint binding, metadata-only bootstrap, and tested legacy migration.
+- Pinned SD and llama.cpp installer assets by size/SHA-256, shared bounded transfers and safe ZIP extraction, restricted SD executable discovery to verified inventories, and bounded image-provider bodies and returned URLs.
+- Resolved image companion downloads through immutable Hugging Face revisions and digests; added native updater manifests and integrity receipts, raster-only embedding, owned staging cleanup, and per-image scheduler leases.
+- Fixed silent update-check failures using public GitHub fallback discovery, visible localized retry errors, beta/stable selection, installer-only assets, and cached-download integrity.
+- Added image/credential regression coverage, strict Rust formatting and Clippy CI gates, and explicit separation of offline checks from external skill fixtures.
+
 ## 0.4.1 (beta)
 
 - Added model memory retention presets in Model settings (`Unload immediately (0s)`, `60s`, `5 min`, `30 min`), immediate process unload when `keep_alive = 0`, and staged local model handoff (`unload_idle_model`) when switching models mid-chat or returning from a local subagent.

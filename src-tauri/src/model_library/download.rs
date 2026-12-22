@@ -140,7 +140,7 @@ pub(super) async fn fetch_file(
 
     // If the .part file already holds all expected bytes, verify and promote it without hitting the network.
     if existing == expected.bytes && expected.bytes > 0 {
-        let valid = expected.sha256.as_ref().map_or(true, |sha| {
+        let valid = expected.sha256.as_ref().is_none_or(|sha| {
             file_sha256(&partial).is_ok_and(|actual| actual.eq_ignore_ascii_case(sha))
         });
         if valid {

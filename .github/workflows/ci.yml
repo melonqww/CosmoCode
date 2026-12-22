@@ -29,12 +29,22 @@ jobs:
         run: |
           rustup toolchain install 1.98.1 --profile minimal
           rustup default 1.98.1
+          rustup component add rustfmt clippy
           cargo fetch --locked --manifest-path src-tauri/Cargo.toml
       - run: npm ci
       - run: npm run build:adapters
       - run: node tools/prepare-skill-fixtures.mjs
+      - run: npm run test:skills -- --fixtures-required
       - run: npm run test:regression
+      - name: Rust formatting
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+      - name: Rust Clippy
+        run: cargo clippy --locked --manifest-path src-tauri/Cargo.toml --offline --lib -- -D warnings
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --offline --lib
+      - name: Explicit prepared skill fixtures
+        run: |
+          cargo test --locked --manifest-path src-tauri/Cargo.toml --offline --lib skills::tests::pinned_catalog_and_resources_are_complete -- --ignored
+          cargo test --locked --manifest-path src-tauri/Cargo.toml --offline --lib skills::tests::installs_complete_package_and_rejects_corrupt_download_atomically -- --ignored
       - run: npm run audit:licenses -- --strict
       - run: npm run check:publish
       - name: Build optimized application

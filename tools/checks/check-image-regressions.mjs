@@ -1,0 +1,43 @@
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { build } from "esbuild";
+const out="output/image-regressions"; await fs.mkdir(out,{recursive:true});
+const caps={isImageGenerator:true,isPureImageModel:false,supportsContext:true,supportsImageInput:true,apiProtocol:"chat-completions",aspectRatios:[],resolutions:[],sizes:[],qualities:[],outputFormats:[],maxCount:4,sources:[]};
+const calls=[];let scenario="success";
+const image={id:"fixture-image",path:"chat/generated.png",mimeType:"image/png",format:"PNG",model:"api:fixture-image",prompt:"Draw",createdAt:1};
+globalThis.window={dispatchEvent(){},addEventListener(){},removeEventListener(){}};
+globalThis.__imageRegression=async(cmd,args)=>{calls.push({cmd,args});
+ if(cmd==="read_generated_image")return "data:image/png;base64,GENERATED";
+ if(cmd==="models_image_capabilities")return caps;
+ if(cmd==="generate_images") {args.onEvent.onmessage({index:0,status:"completed",image});if(scenario==="partial-error")throw Error("fixture interrupted");return {images:[image],text:""};}
+ if(["begin_model_task","finish_model_task"].includes(cmd))return;
+ if(cmd==="workspace_bootstrap")return {};
+ throw Error("Unexpected native operation: "+cmd);
+};
+await build({stdin:{contents:"export {prepareImageHistory} from './src/lib/imageGeneration/transport';export {runSubagentTask} from './src/lib/subagents/execution';export {setActiveApiProvider} from './src/lib/localInference';",resolveDir:process.cwd()},outfile:out+"/bundle.mjs",bundle:true,platform:"node",format:"esm",packages:"external",plugins:[{name:"offline-fixture",setup(b){
+ b.onResolve({filter:/^@tauri-apps\/api\/(core|event)$/},a=>({path:a.path,namespace:"mock"}));
+ b.onResolve({filter:/(^|\/)i18n$/},()=>({path:"i18n",namespace:"mock"}));
+ b.onResolve({filter:/^\.\/reasoning$/},()=>({path:"reasoning",namespace:"mock"}));
+ b.onResolve({filter:/^\.\/models$/},a=>a.importer.endsWith("execution.ts")?{path:"models",namespace:"mock"}:null);
+ b.onLoad({filter:/.*/,namespace:"mock"},a=>({loader:"js",contents:a.path==="i18n"?"export const t=(s)=>s;export const locale=()=> 'en';":a.path==="reasoning"?"export async function resolveSubagentReasoning(){return {effort:'medium'};}":a.path==="models"?"export const listSubagentModels=()=>[{id:'api:fixture-image',kind:'api',maxContext:32000}];export const resolveSubagentModelOption=(m,o)=>o.find(x=>x.id===m);export const resolveSubagentContextLimit=()=>32000;export const checkLocalSubagentFit=()=>({fits:true});":a.path.endsWith("/event")?"export async function listen(){return ()=>{};}":"export class Channel{onmessage=()=>{}};export const invoke=(...a)=>globalThis.__imageRegression(...a);"}));
+}}]});
+const api=await import(pathToFileURL(path.resolve(out+"/bundle.mjs")));
+api.setActiveApiProvider({enabled:true,preset:"custom",baseUrl:"http://fixture.invalid/v1",hasCredential: true,model:"fixture-image"});
+const history=await api.prepareImageHistory([{role:"assistant",text:"",generatedImages:[image]},{role:"user",text:"Change",attachments:[{type:"image/jpeg",dataUrl:"data:image/jpeg;base64,REFERENCE"}]},{role:"assistant",text:"Ignored",unloaded:true}]);
+assert.equal(history.length,2);assert.equal(history[0].images[0],"data:image/png;base64,GENERATED");assert.equal(history[1].images[0],"data:image/jpeg;base64,REFERENCE");
+console.log("PASS image history retains textless generated output and typed attachments, excludes unloaded turns");
+async function run(kind,limit=0){scenario=kind;calls.length=0;let chats=[{id:"parent",title:"Parent",messages:[],tokenUsage:[{id:"priced",requestId:"prior",model:"api:fixture-image",source:"api",...(kind === "unknown-cost" ? {purpose:"image_generation"} : {confirmedCostUSD:2})}]}];let approvals=0;
+ const host={parentChatId:"parent",parentChatTitle:"Parent",parentMessageId:"message",parentRequestId:"request",parentModel:"api:fixture-image",parentContextLimit:32000,parentEffort:"medium",project:{id:"project",name:"Fixture",folders:[]},accessMode:"read",settings:{apiBudgetLimitUSD:limit},localModels:[],hardware:null,getChats:()=>chats,setChats:fn=>{chats=typeof fn==="function"?fn(chats):fn;},requestToolApproval:async()=>{approvals++;return false;},resolveToolApproval(){}};
+ const result=await api.runSubagentTask({host,args:{name:"Image fixture",task:"Draw",model:"api:fixture-image"},parentCanceled:()=>false,onParentEventUpdate(){},executeLoop:async()=>{throw Error("Text loop must not run");}});return {result,chats,approvals,calls:[...calls]};}
+let test=await run("success");assert.equal(test.result.completed,true);assert.equal(test.result.generatedImages.length,1);
+console.log("PASS actual image subagent completes and attaches generated output");
+test=await run("partial-error");assert.equal(test.result.completed,false);assert.equal(test.result.generatedImages.length,1);const child=test.chats.find(c=>c.parentChatId==="parent");assert.equal(child.messages.at(-1).generatedImages.length,1);assert.equal(child.messages.at(-1).imageGeneration,undefined);
+console.log("PASS partial image subagent failure preserves completed image and clears live generation state");
+test=await run("success",1);assert.equal(test.approvals,1);assert(!test.calls.some(c=>c.cmd==="generate_images"));assert.equal(test.result.completed,false);
+console.log("PASS reached API budget blocks image subagent before any generation request when approval is denied");
+const runner=await fs.readFile("src/lib/chatSendRunner.ts","utf8");assert(runner.includes("imageGeneration: undefined"));assert(runner.indexOf("spent >= settings.apiBudgetLimitUSD")<runner.indexOf("const result = await generateImages"));
+test=await run("unknown-cost",10);assert.equal(test.approvals,1);assert(!test.calls.some(c=>c.cmd==="generate_images"));
+console.log("PASS unknown prior image billing requires explicit approval even below the numeric limit");
+console.log("PASS main image branch has pre-request budget gate and interrupted-state cleanup");

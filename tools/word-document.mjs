@@ -75,6 +75,7 @@ export async function wordDocument(title, items, design = {}, word = {}) {
     }
     let tableIndex = 0;
     let previousTable = false;
+    let imageIndex=0;
     for (const item of items) {
         if (item.kind === 'table') {
             const caption = word.tableCaptions?.[tableIndex++];
@@ -101,7 +102,8 @@ export async function wordDocument(title, items, design = {}, word = {}) {
             if (!item.image) throw Error('Word image was not prepared.');
             const image = item.image;
             // 96 dpi, never upscale. Reserve space for a caption on the same page.
-            const scale = Math.min(1, (availableWidth / 15) / image.width, ((availableHeight - 1100) / 15) / image.height);
+            const wanted=word.imageWidths?.[imageIndex++]||image.width;
+            const scale = Math.min(wanted/image.width, (availableWidth / 15) / image.width, ((availableHeight - 1100) / 15) / image.height);
             children.push(new Paragraph({ alignment: AlignmentType.CENTER, keepNext: !!item.caption, spacing: { before: 160, after: 120 }, children: [new ImageRun({ type: image.type, data: image.data, transformation: { width: Math.max(1, Math.round(image.width * scale)), height: Math.max(1, Math.round(image.height * scale)) }, altText: { name: 'Figure', description: item.alt, title: item.caption || item.alt } })] }));
             if (item.caption) children.push(new Paragraph({ style: 'Caption', alignment: AlignmentType.CENTER, text: item.caption }));
             previousTable = false;

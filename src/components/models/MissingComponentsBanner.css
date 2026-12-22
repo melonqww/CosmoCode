@@ -1,0 +1,111 @@
+.missing-components-banner {
+  margin: 10px 0;
+  padding: 13px 15px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, #d97706 42%, var(--line));
+  background: color-mix(in srgb, #f59e0b 9%, var(--raised));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.missing-components-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 14px;
+}
+
+.missing-components-header h3 {
+  margin: 0 0 4px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.missing-components-header p {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.missing-components-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.missing-components-actions button {
+  padding: 7px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--raised);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.missing-components-actions button:hover:not(:disabled) {
+  background: var(--hover);
+  border-color: var(--line-strong);
+}
+
+.missing-components-actions button.primary {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--main);
+}
+
+.missing-components-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.missing-components-downloading {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.missing-components-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.missing-components-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--input);
+  font-size: 12px;
+}
+
+.missing-components-list li strong {
+  font-weight: 500;
+  color: var(--text);
+}
+
+.missing-components-list li span {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.missing-components-error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--danger);
+}

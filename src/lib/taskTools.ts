@@ -12,6 +12,7 @@ export type ModelToolProfile = {
   actions: number;
   descriptionChars: number;
   shortInstructions?: boolean;
+  imageCompact?: boolean;
 };
 export function usesShortInstructions(model: string): boolean {
   const size = modelBillions(model);
@@ -28,7 +29,7 @@ export function isPlainConversation(query: string) {
     query.trim(),
   );
 }
-export function toolProfile(profile: string): ModelToolProfile {
+function baseToolProfile(profile: string): ModelToolProfile {
   const tier = modelCapabilityTier(profile),
     size = modelBillions(profile),
     name = modelDisplayName(profile);
@@ -38,6 +39,11 @@ export function toolProfile(profile: string): ModelToolProfile {
   if (size >= 27) return { name, tier, batch: 6, actions: 72, descriptionChars: 900 };
   if (size >= 14) return { name, tier, batch: 4, actions: 56, descriptionChars: 680 };
   return { name, tier, batch: 4, actions: 40, descriptionChars: 520 };
+}
+// Image operations reuse modelBillions/profile metadata, but 4B is explicitly inclusive.
+export function toolProfile(profile:string):ModelToolProfile {return {...baseToolProfile(profile),imageCompact:modelBillions(profile)<=4};}
+export function imageMaterialInstruction(profile:ModelToolProfile):string {
+ return profile.imageCompact?"\nSaved images: use real imageId and targetId from list_image_materials. Make one place_saved_image call. Insert appends; replace needs the exact existing index. Do not invent IDs or claim success before the result.":"\nSaved images: list_image_materials supplies real version and target IDs. place_saved_image inserts or replaces one selected object; optional width is pixels with preserved aspect ratio, caption keeps the user's language. Generated documents create a new version; notes update one file block. DOCX image index differs from PPTX slide index. Unsupported layouts and missing images are blockers, not permission to rebuild unrelated content. Verify the returned artifact before claiming success.";
 }
 export function definitions(catalog: ToolCatalog): ToolDefinition[] {
   return catalog.tools.filter(
@@ -61,6 +67,7 @@ export function selectTaskTools(
     "list_directory", "read_text_file", "write_file", "edit_file", "create_directory",
     "code_search", "run_command", "web_search", "read_web_page",
   ]);
+  if(/image|photo|picture|illustrat|картин|фото|изображ|иллюстра/iu.test(_query)){core.add("list_image_materials");core.add("place_saved_image");}
   // With attached source material keep the initial catalog focused on answering
   // from it. Saving a note remains discoverable and directly callable either way.
   if (!hasSources) {
@@ -72,9 +79,9 @@ export function selectTaskTools(
 const capabilityGroups: Record<string, readonly string[]> = {
   project_files: ["read_text_file", "read_multiple_files", "list_directory", "get_file_info", "search_files", "code_search", "write_file", "edit_file", "create_directory", "delete_path"],
   development: ["run_command", "process_session", "apply_patch", "code_intelligence"],
-  documents: ["create_document", "edit_document", "read_document", "read_word_document", "create_spreadsheet", "convert_document", "edit_spreadsheet", "read_spreadsheet"],
+  documents: ["list_image_materials", "place_saved_image", "create_document", "edit_document", "read_document", "read_word_document", "create_spreadsheet", "convert_document", "edit_spreadsheet", "read_spreadsheet"],
   web: ["web_search", "news_search", "image_search", "read_web_page"],
-  personal_notes: ["list_note_folders", "create_personal_note"],
+  personal_notes: ["list_image_materials", "place_saved_image", "list_note_folders", "create_personal_note"],
   obsidian: ["obsidian_list_notes", "obsidian_search_notes", "obsidian_read_note", "obsidian_write_note", "obsidian_append_note", "obsidian_create_folder", "obsidian_attach_image"],
   skills: ["find_skills", "read_skill", "create_skill"],
   visuals: ["create_visual"],
@@ -131,6 +138,7 @@ export function compactDefinitions(tools: ToolDefinition[], profile: ModelToolPr
     function: {
       ...tool.function,
       description: tool.function.description?.slice(0, profile.descriptionChars),
+      ...(profile.imageCompact&&tool.function.name==="place_saved_image"?(()=>{const schema=structuredClone(tool.function.parameters) as {properties:Record<string,unknown>};delete schema.properties.caption;delete schema.properties.width;return {parameters:schema,description:"Use an existing imageId and targetId. Insert appends one image. Replace needs the exact index. Source files stay unchanged. Never invent IDs."};})():{}),
       ...(profile.tier === "compact" && tool.function.name === "edit_spreadsheet" ? (() => {
         const schema=structuredClone(tool.function.parameters) as {properties:Record<string,unknown>;required:string[];allOf?:unknown;oneOf?:unknown};
         const undo=/\bundo\b|\brestore\b|отмен.{0,30}(?:правк|измен)|восстанов.{0,20}верси|откат/iu.test(query);

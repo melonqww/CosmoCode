@@ -86,8 +86,8 @@ impl Meter {
                 value["cached_input_tokens"].as_u64(),
             )
             .map_or(Value::Null, Value::from);
-            self.record["confirmedCostUSD"] = extract_confirmed_cost(value)
-                .map_or(Value::Null, Value::from);
+            self.record["confirmedCostUSD"] =
+                extract_confirmed_cost(value).map_or(Value::Null, Value::from);
         }
         if (self.record["purpose"] == "chat" || self.record["purpose"] == "calibration")
             && self.record["source"] != "api"
@@ -118,6 +118,11 @@ impl Meter {
         }
         self.finished = true;
         let _ = self.app.emit("cosmocode-token-usage", &self.record);
+    }
+    // Image billing is not equivalent to text-token pricing. Keep unknown prices unknown.
+    pub fn mark_image_api(&mut self) {
+        self.record["source"] = json!("api");
+        self.measurement["apiPricing"] = Value::Null;
     }
     pub fn mark_api(&mut self, base: &str, model: &str) {
         self.record["source"] = json!("api");

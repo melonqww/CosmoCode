@@ -5,7 +5,7 @@ use super::reasoning::{
     api_reasoning_text, apply_api_thinking, documented_api_thinking, include_google_thoughts,
     strip_thought_tags,
 };
-use super::{api_model_thinking_support, CancelGuard, API_CANCELS};
+use super::{model_thinking_support_inner, CancelGuard, API_CANCELS};
 use serde_json::{json, Value};
 use std::{
     sync::Arc,
@@ -14,6 +14,8 @@ use std::{
 use tauri::{ipc::Channel, AppHandle};
 use tokio::sync::Notify;
 
+// Preserve the established IPC/runtime argument contract; callers are regression-tested.
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn stream_chat(
     app: AppHandle,
     request_id: String,
@@ -71,9 +73,10 @@ pub(super) async fn stream_chat(
     }
     let is_compaction = purpose.as_deref() == Some("compaction");
     if is_compaction {
-        let capabilities = api_model_thinking_support(base.clone(), api_key.clone(), model.clone())
-            .await
-            .unwrap_or_else(|_| documented_api_thinking(&base, &model));
+        let capabilities =
+            model_thinking_support_inner(base.clone(), api_key.clone(), model.clone())
+                .await
+                .unwrap_or_else(|_| documented_api_thinking(&base, &model));
         let mode = capabilities["mode"].as_str().unwrap_or("");
         if mode == "toggle" {
             apply_api_thinking(&mut payload, &capabilities, None, Some(false));
@@ -89,7 +92,7 @@ pub(super) async fn stream_chat(
         }
     } else {
         let capabilities = if thinking_enabled != Some(false) && thinking_level.is_some() {
-            api_model_thinking_support(base.clone(), api_key.clone(), model.clone()).await?
+            model_thinking_support_inner(base.clone(), api_key.clone(), model.clone()).await?
         } else {
             documented_api_thinking(&base, &model)
         };
@@ -583,7 +586,10 @@ mod tests {
             args: "{\"path\":\"a.txt\"".into(),
             extra_content: None,
         }];
-        assert_eq!(finalize_tool_calls(truncated.clone(), "length").unwrap(), Vec::<Value>::new());
+        assert_eq!(
+            finalize_tool_calls(truncated.clone(), "length").unwrap(),
+            Vec::<Value>::new()
+        );
         assert!(finalize_tool_calls(truncated, "tool_calls").is_err());
 
         let non_object = vec![StreamedToolCall {

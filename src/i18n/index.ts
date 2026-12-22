@@ -38,7 +38,9 @@ else {
   void i18next.changeLanguage(i18next.language);
 }
 function applyLanguage(language: string) {
-  document.documentElement.lang = language;
+  if (typeof document !== "undefined" && document.documentElement) {
+    document.documentElement.lang = language;
+  }
 }
 applyLanguage(i18next.resolvedLanguage ?? "en");
 i18next.on("languageChanged", applyLanguage);

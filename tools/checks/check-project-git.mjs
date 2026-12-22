@@ -5,6 +5,14 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {projectGit,githubUrl,observeAgentGit} from '../project-git.mjs';
+// Local Git/packaged-adapter integration, not a network test. Prerequisites are explicit.
+try { execFileSync('git',['--version'],{encoding:'utf8',windowsHide:true,stdio:'pipe'}); }
+catch { if(process.env.CI)throw Error('Git is required for CI integration checks.');console.log('SKIP project-git: Git is not installed; URL validation remains covered by unit checks.'); process.exit(0); }
+if(process.platform==='win32') {
+ const {existsSync}=await import('node:fs');const gitExec=execFileSync('git',['--exec-path'],{encoding:'utf8',windowsHide:true}).trim();
+ const shCandidates=[path.resolve(gitExec,'../../../bin/sh.exe'),path.resolve(gitExec,'../../../usr/bin/sh.exe'),path.resolve(gitExec,'../bin/sh.exe')];
+ if(!shCandidates.some(p=>existsSync(p))) {if(process.env.CI)throw Error('Git for Windows sh.exe is required for CI integration checks.');console.log('SKIP project-git: Git for Windows sh.exe prerequisite is absent. No network/SSH connection is required.');process.exit(0);}
+}
 const base=await mkdtemp(path.join(tmpdir(),'cosmocode-git-check-')),root=path.join(base,'project'),remote=path.join(base,'remote.git'),clone=path.join(base,'other');await mkdir(root,{recursive:true});
 const git=(args,cwd=root)=>execFileSync('git',args,{cwd,encoding:'utf8',windowsHide:true,stdio:['ignore','pipe','pipe']}).trim();
 const checks=[];async function check(name,fn){await fn();checks.push(name);console.log('PASS '+name);}

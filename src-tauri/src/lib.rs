@@ -15,10 +15,13 @@ mod hardware;
 mod history;
 mod http;
 mod hugging_face;
+mod image_inference;
+mod image_network;
 mod inference;
 mod lifecycle;
 mod llama_engine;
 mod llama_installer;
+mod llama_pins;
 mod managed_tools;
 mod mcp;
 mod mcp_worker;
@@ -29,6 +32,7 @@ mod model_setup;
 mod model_speed;
 mod model_vision;
 mod models_registry;
+mod native_error;
 mod obsidian;
 mod pdf;
 mod persistent_memory;
@@ -37,6 +41,9 @@ mod planning;
 mod project_folders;
 mod repo_map;
 mod resource_scheduler;
+mod runtime_install;
+mod sd_installer;
+mod sd_runtime;
 mod search_settings;
 mod skills;
 mod source_index;
@@ -70,8 +77,11 @@ pub fn run() {
     }
     builder
         .manage(inference::InferenceState::default())
+        .manage(image_inference::ImageInferenceState::default())
         .manage(llama_engine::Engine::default())
         .manage(llama_installer::LlamaInstallState::default())
+        .manage(sd_installer::SdInstallState::default())
+        .manage(model_library::components::ComponentInstallState::default())
         .manage(resource_scheduler::ResourceScheduler::default())
         .manage(inference::ModelResidencyState::default())
         .manage(lifecycle::ShutdownState::default())
@@ -87,6 +97,12 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             storage::setup(app).map_err(std::io::Error::other)?;
+            if let Ok(root) = storage::root(app.handle()) {
+                tauri::async_runtime::spawn_blocking(move || {
+                    runtime_install::cleanup_stale(&root, "sd-stage-");
+                    runtime_install::cleanup_stale(&std::env::temp_dir(), "cosmocode-sd-");
+                });
+            }
             lifecycle::setup(app)?;
             thinking_registry::start(app.handle());
             models_registry::load(app.handle());
@@ -164,6 +180,7 @@ pub fn run() {
             completion::stop_completion_sound,
             storage::workspace_bootstrap,
             storage::workspace_save,
+            storage::api_set_credential,
             storage::storage_info,
             storage::storage_open,
             storage::storage_backup,
@@ -220,6 +237,13 @@ pub fn run() {
             llama_engine::list_llama_devices,
             llama_installer::install_llama_server,
             llama_installer::cancel_llama_install,
+            sd_installer::sd_runtime_status,
+            sd_installer::install_sd_engine,
+            sd_installer::cancel_sd_install,
+            model_library::models_folder_path,
+            model_library::open_models_folder,
+            model_library::components::install_model_components,
+            model_library::components::cancel_model_components,
             hardware::computer_resources,
             model_setup::start_model_download,
             model_setup::cancel_model_download,
@@ -330,6 +354,21 @@ pub fn run() {
             models_registry::models_dev_context,
             models_registry::models_dev_modalities,
             models_registry::models_dev_pricing,
+            models_registry::models_image_capabilities,
+            models_registry::local_image_capabilities,
+            image_inference::generate_images,
+            image_inference::stop_image_generation,
+            image_inference::read_generated_image,
+            image_inference::reveal_generated_image,
+            image_inference::library::list_stored_images,
+            image_inference::materials::image_material_targets,
+            image_inference::materials::place_image_in_material,
+            image_inference::materials::export_note_with_images,
+            image_inference::library::save_image_version,
+            image_inference::library::read_image_edit_recipe,
+            image_inference::library::export_image_download,
+            image_inference::library::export_stored_image_download,
+            image_inference::list_local_image_engines,
             api_inference::api_model_thinking_support,
             api_inference::api_stream_chat,
             api_inference::api_stop_chat,

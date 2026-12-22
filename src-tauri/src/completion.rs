@@ -12,7 +12,9 @@ static ACTIVATION_TARGET: Mutex<Option<String>> = Mutex::new(None);
 pub fn activate_target(app: &tauri::AppHandle, target: &str) {
     use tauri::Emitter;
     if target.len() <= 4096 && (target.starts_with("chat:") || target.starts_with("obsidian:")) {
-        if let Ok(mut pending) = ACTIVATION_TARGET.lock() { *pending = Some(target.to_owned()); }
+        if let Ok(mut pending) = ACTIVATION_TARGET.lock() {
+            *pending = Some(target.to_owned());
+        }
         let _ = app.emit("cosmocode-notification-activated", target);
     }
     crate::lifecycle::show(app);
@@ -48,7 +50,7 @@ fn validate_wav(b: &[u8]) -> Result<(), String> {
         && &b[36..40] == b"data"
         && u32::from_le_bytes(b[4..8].try_into().unwrap()) as usize == b.len() - 8
         && u32::from_le_bytes(b[40..44].try_into().unwrap()) as usize == b.len() - 44
-        && (b.len() - 44) % 2 == 0;
+        && (b.len() - 44).is_multiple_of(2);
     if valid {
         Ok(())
     } else {
@@ -247,7 +249,7 @@ fn scaled_wav(bytes: &[u8], volume: f64) -> Result<Vec<u8>, String> {
         return Err("Volume must be between 0 and 200 percent".into());
     }
     let mut output = bytes.to_vec();
-    for sample in output[44..].chunks_exact_mut(2) {
+    for sample in output[44..].as_chunks_mut::<2>().0 {
         let value = i16::from_le_bytes([sample[0], sample[1]]) as f64;
         let scaled = (value * volume / 100.0)
             .round()
@@ -352,7 +354,9 @@ fn notification_icon(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(PathBuf::from(text.strip_prefix(r"\\?\").unwrap_or(&text)))
 }
 pub fn setup(app: &tauri::AppHandle) -> Result<(), String> {
-    if crate::verification_mode() { return Ok(()); }
+    if crate::verification_mode() {
+        return Ok(());
+    }
     #[cfg(windows)]
     {
         register_windows_notification(&app.config().identifier, &notification_icon(app)?)?;
@@ -503,7 +507,9 @@ fn ensure_notification_shortcut(
 }
 #[tauri::command]
 pub fn completion_notifications_enabled(app: tauri::AppHandle) -> Result<bool, String> {
-    if crate::verification_mode() { return Ok(false); }
+    if crate::verification_mode() {
+        return Ok(false);
+    }
     #[cfg(windows)]
     {
         setup(&app)?;
@@ -564,19 +570,39 @@ fn show_windows_notification(
     show_windows_notification_target(id, icon, title, body, None)
 }
 #[cfg(windows)]
-fn show_windows_notification_target(id: &str, icon: &std::path::Path, title: &str, body: &str, target: Option<&str>) -> Result<(), String> {
+fn show_windows_notification_target(
+    id: &str,
+    icon: &std::path::Path,
+    title: &str,
+    body: &str,
+    target: Option<&str>,
+) -> Result<(), String> {
     register_windows_notification(id, icon)?;
     // If Windows reports Element not found (0x80070490) on Setting(), still attempt delivery / fallback rather than failing early.
     if let Ok(false) = windows_notifications_enabled(id) {
         return Err("Windows has disabled notifications for CosmoCode. Enable them in Windows notification settings.".into());
     }
-    use windows::{core::HSTRING, Data::Xml::Dom::XmlDocument, UI::Notifications::{ToastNotification,ToastNotificationManager}};
-    fn escape(value: &str) -> String { value.replace('&',"&amp;").replace('<',"&lt;").replace('>',"&gt;").replace('"',"&quot;").replace('\'',"&apos;") }
-    let icon_url = reqwest::Url::from_file_path(icon).map_err(|_| "Invalid notification icon path")?;
+    use windows::{
+        core::HSTRING,
+        Data::Xml::Dom::XmlDocument,
+        UI::Notifications::{ToastNotification, ToastNotificationManager},
+    };
+    fn escape(value: &str) -> String {
+        value
+            .replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+            .replace('"', "&quot;")
+            .replace('\'', "&apos;")
+    }
+    let icon_url =
+        reqwest::Url::from_file_path(icon).map_err(|_| "Invalid notification icon path")?;
     let xml = format!("<toast activationType=\"foreground\" launch=\"{}\" duration=\"long\"><visual><binding template=\"ToastGeneric\"><image placement=\"appLogoOverride\" src=\"{}\"/><text>{}</text><text>{}</text></binding></visual><audio silent=\"true\"/></toast>",escape(target.unwrap_or("")),escape(icon_url.as_str()),escape(title),escape(body));
-    let document = XmlDocument::new().map_err(|e|e.to_string())?;
-    document.LoadXml(&HSTRING::from(xml)).map_err(|e|e.to_string())?;
-    let toast = ToastNotification::CreateToastNotification(&document).map_err(|e|e.to_string())?;
+    let document = XmlDocument::new().map_err(|e| e.to_string())?;
+    document
+        .LoadXml(&HSTRING::from(xml))
+        .map_err(|e| e.to_string())?;
+    let toast = ToastNotification::CreateToastNotification(&document).map_err(|e| e.to_string())?;
     ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(id))
         .and_then(|notifier| notifier.Show(&toast))
         .or_else(|_| {

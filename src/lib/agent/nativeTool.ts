@@ -75,7 +75,7 @@ export async function executeNativeTool(context: ToolExecutionContext & { pendin
                 .filter((item) => typeof item.chatFileIndex === "number")
                 .map((item) => {
                   const file = options.noteFiles?.[item.chatFileIndex - 1];
-                  if (!file) throw Error("Файл сообщения недоступен");
+                  if (!file) throw Error(t("Файл сообщения недоступен"));
                   return [String(item.chatFileIndex), { name: file.name, dataUrl: file.dataUrl }];
                 }),
             ),
@@ -91,7 +91,7 @@ export async function executeNativeTool(context: ToolExecutionContext & { pendin
       approvedPaths: approved ? policy.paths : [],
     });
     if (
-      name === "create_personal_note" &&
+      (name === "create_personal_note" || (name==="place_saved_image"&&args.targetKind==="note")) &&
       (result.verification as { status?: string } | undefined)?.status === "verified" &&
       typeof window !== "undefined"
     )

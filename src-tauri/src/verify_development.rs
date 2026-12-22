@@ -85,7 +85,8 @@ pub(crate) fn start(app: &tauri::AppHandle, report: String) {
         require(completed&&logs.contains("NATIVE_BEFORE")&&logs.contains("NATIVE_AFTER"),"Native background logs не получены")?;
         let tree=call(&app,&id,"process_session",json!({"action":"start","command":"$p = Start-Process -FilePath ($PSHOME + '\\powershell.exe') -ArgumentList @('-NoProfile','-NonInteractive','-Command','Start-Sleep -Seconds 60') -WindowStyle Hidden -PassThru; [Console]::WriteLine(('CHILD_PID:' + $p.Id)); Start-Sleep -Seconds 60","timeoutSeconds":20})).await?;
         let tree_id=tree["sessionId"].as_str().ok_or("Нет tree sessionId")?;let mut child_pid=None;
-        for _ in 0..30{let poll=call(&app,&id,"process_session",json!({"action":"poll","sessionId":tree_id})).await?;if let Some(events)=poll["events"].as_array(){for event in events{let text=event["text"].as_str().unwrap_or("");if let Some((_,tail))=text.split_once("CHILD_PID:"){child_pid=tail.lines().next().and_then(|p|p.trim().parse::<u32>().ok());}}}if child_pid.is_some(){break;}tokio::time::sleep(std::time::Duration::from_millis(100)).await;}
+        for _ in 0..30{let poll=call(&app,&id,"process_session",json!({"action":"poll","sessionId":tree_id})).await?;if let Some(events)=poll["events"].as_array(){for event in events{let text=event["text"].as_str().unwrap_or("");if let Some((_,tail))=text.split_once("CHILD_PID:"){child_pid=tail.lines().next().and_then(|p|p.trim().parse::<u32>().ok());}}}
+            if child_pid.is_some(){break;}tokio::time::sleep(std::time::Duration::from_millis(100)).await;}
         let child_pid=child_pid.ok_or("Нет PID дочернего процесса")?;
         let stopped=call(&app,&id,"process_session",json!({"action":"stop","sessionId":tree_id})).await?;
         require(stopped["status"]=="stopped","Native stop не завершён")?;

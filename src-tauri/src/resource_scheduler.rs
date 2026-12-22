@@ -140,7 +140,10 @@ pub(crate) fn ordered_waiting_ids(entries: &HashMap<String, Entry>, now: u64) ->
             .then_with(|| a.queued_at.cmp(&b.queued_at))
             .then_with(|| a.request_id.cmp(&b.request_id))
     });
-    waiting.into_iter().map(|entry| entry.request_id.clone()).collect()
+    waiting
+        .into_iter()
+        .map(|entry| entry.request_id.clone())
+        .collect()
 }
 
 fn refresh_queue_positions(entries: &mut HashMap<String, Entry>, now: u64) {
@@ -182,6 +185,8 @@ pub(crate) struct MemoryNeed {
 
 /// Separate RAM and VRAM accounting: weights + projector + KV cache + vision/image buffers,
 /// distinguishing same-model reuse from a cold model load.
+// Preserve the established IPC/runtime argument contract; callers are regression-tested.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn compute_memory_need(
     weights: f64,
     per_token: f64,
@@ -380,6 +385,10 @@ pub fn resource_queue_cancel(
 ) -> Result<(), String> {
     crate::inference::cancel_local_chat(request_id.clone(), inference)?;
     let _ = crate::api_inference::api_stop_chat(request_id.clone());
+    let _ = crate::image_inference::stop_image_generation(
+        request_id.clone(),
+        app.state::<crate::image_inference::ImageInferenceState>(),
+    );
     scheduler.changed.notify_waiters();
     publish(&app);
     Ok(())
@@ -470,21 +479,24 @@ pub async fn acquire_speech(
             .map(|e| e.extra_ram_gb)
             .sum::<f64>()
     };
-    if memory.ram_gb - policy.reserve_ram_gb - shadow_ram < ram_gb {
-        if app.state::<crate::llama_engine::Engine>().relieve_async(app).await {
-            memory = crate::hardware::available_memory().await?;
-            shadow_ram = state
-                .entries
-                .lock()
-                .map(|entries| {
-                    entries
-                        .values()
-                        .filter(|e| e.status == "running" && !e.confirmed)
-                        .map(|e| e.extra_ram_gb)
-                        .sum::<f64>()
-                })
-                .unwrap_or(shadow_ram);
-        }
+    if memory.ram_gb - policy.reserve_ram_gb - shadow_ram < ram_gb
+        && app
+            .state::<crate::llama_engine::Engine>()
+            .relieve_async(app)
+            .await
+    {
+        memory = crate::hardware::available_memory().await?;
+        shadow_ram = state
+            .entries
+            .lock()
+            .map(|entries| {
+                entries
+                    .values()
+                    .filter(|e| e.status == "running" && !e.confirmed)
+                    .map(|e| e.extra_ram_gb)
+                    .sum::<f64>()
+            })
+            .unwrap_or(shadow_ram);
     }
     if memory.ram_gb - policy.reserve_ram_gb - shadow_ram < ram_gb {
         return Err(
@@ -529,8 +541,40 @@ pub async fn acquire_speech(
 
 async fn metadata(app: &AppHandle, model: &str, maximum: u32) -> Result<Metadata, String> {
     let file = crate::model_library::gguf(app, model).await?;
+    if file.is_image_generator {
+        if !file.missing_components.is_empty() {
+            return Err("Required image model components are missing".into());
+        }
+        let primary = file.primary_file().ok_or("Model file not found")?;
+        let root = crate::storage::root(app)?.join("models");
+        let dirs = crate::model_library::components::companion_search_dirs(primary, &root);
+        let name = format!("{} {}", model, file.meta.arch());
+        let mut paths = file.files.clone();
+        for role in ["vae", "llm", "clip_l", "clip_g", "t5xxl"] {
+            if let Some(path) =
+                crate::model_library::components::find_model_companion(&dirs, primary, &name, role)
+            {
+                if !paths.contains(&path) {
+                    paths.push(path);
+                }
+            }
+        }
+        let bytes: u64 = paths
+            .iter()
+            .filter_map(|p| std::fs::metadata(p).ok())
+            .map(|m| m.len())
+            .sum();
+        return Ok(Metadata {
+            weights: bytes as f64 / GIB,
+            per_token: 0.0,
+            long_q8: false,
+            overhead: 2.0,
+            max_context: Some(1),
+        });
+    }
     let runtime = crate::llama_engine::runtime(app).await?;
-    let (_full_weights, per_token, long_q8) = crate::llama_engine::estimates(&file, &runtime, maximum);
+    let (_full_weights, per_token, long_q8) =
+        crate::llama_engine::estimates(&file, &runtime, maximum);
     let weights = crate::llama_engine::scheduler_weights_gb(&file, &runtime);
     Ok(Metadata {
         weights,
@@ -571,11 +615,7 @@ pub async fn acquire(
             .entries
             .lock()
             .map_err(|_| "Не удалось поставить запрос в очередь")?;
-        let policy_reserve = state
-            .policy
-            .lock()
-            .map(|p| p.reserve_ram_gb)
-            .unwrap_or(7.0);
+        let policy_reserve = state.policy.lock().map(|p| p.reserve_ram_gb).unwrap_or(7.0);
         entries.insert(
             id.to_owned(),
             Entry {
@@ -608,9 +648,7 @@ pub async fn acquire(
         _ = cancel.notified() => return Err("Генерация остановлена".into()),
         value = metadata(app, model, maximum) => value?
     };
-    let steps = [
-        16000, 32000, 64000, 96000, 128000, 192000, 256000, 312000,
-    ];
+    let steps = [16000, 32000, 64000, 96000, 128000, 192000, 256000, 312000];
     let mut relieved_when_idle = false;
     loop {
         let wake = state.changed.notified();
@@ -673,7 +711,10 @@ pub async fn acquire(
                 .iter()
                 .filter(|entry| entry.source != "speech")
                 .collect();
-            let same_count = active_llm.iter().filter(|entry| entry.model == model).count();
+            let same_count = active_llm
+                .iter()
+                .filter(|entry| entry.model == model)
+                .count();
             let same = same_count > 0;
             let other_llm: Vec<String> = active_llm
                 .iter()
@@ -727,10 +768,8 @@ pub async fn acquire(
                 shadow_gpu,
             );
 
-            let mut blocking_models: Vec<String> = active_llm
-                .iter()
-                .map(|entry| entry.model.clone())
-                .collect();
+            let mut blocking_models: Vec<String> =
+                active_llm.iter().map(|entry| entry.model.clone()).collect();
             blocking_models.sort();
             blocking_models.dedup();
             let blocking_tasks = active_llm.len();
@@ -741,7 +780,8 @@ pub async fn acquire(
             let engine_busy_other = !other_llm.is_empty();
             let engine_busy_same = same;
             let turn_ready = is_next_waiting(&entries, id, now);
-            let memory_short = memory.ram_gb - policy.reserve_ram_gb - shadow_ram < need.extra_ram_gb;
+            let memory_short =
+                memory.ram_gb - policy.reserve_ram_gb - shadow_ram < need.extra_ram_gb;
 
             let reason = if current_paused {
                 "paused"
@@ -758,7 +798,8 @@ pub async fn acquire(
             };
             let admitted = reason.is_empty();
             let no_active_tasks = active_all.is_empty();
-            let idle_unfit = !admitted && reason == "memory" && no_active_tasks && relieved_when_idle;
+            let idle_unfit =
+                !admitted && reason == "memory" && no_active_tasks && relieved_when_idle;
             let should_relieve =
                 !admitted && reason == "memory" && active_llm.is_empty() && !relieved_when_idle;
             let unfit_msg = if idle_unfit {
@@ -811,9 +852,8 @@ pub async fn acquire(
             return Ok(lease);
         }
         if idle_memory_unfit {
-            return Err(unfit_reason.unwrap_or_else(|| {
-                "Запрос не помещается в доступную оперативную память.".into()
-            }));
+            return Err(unfit_reason
+                .unwrap_or_else(|| "Запрос не помещается в доступную оперативную память.".into()));
         }
         if should_relieve {
             let freed = app
@@ -844,7 +884,11 @@ mod tests {
             request_id: id.into(),
             model: model.into(),
             status: status.into(),
-            reason: if status == "waiting" { "model_busy".into() } else { String::new() },
+            reason: if status == "waiting" {
+                "model_busy".into()
+            } else {
+                String::new()
+            },
             free_ram_gb: 16.0,
             reserve_ram_gb: 7.0,
             extra_ram_gb: 3.0,
@@ -868,16 +912,28 @@ mod tests {
     #[test]
     fn priority_ordering_respects_pause_promote_and_anti_starvation_aging() {
         let mut entries = HashMap::new();
-        entries.insert("bg-old".into(), sample_entry("bg-old", "m1", "waiting", "background", 0));
-        entries.insert("normal-new".into(), sample_entry("normal-new", "m1", "waiting", "normal", 180_000));
-        entries.insert("urgent-new".into(), sample_entry("urgent-new", "m1", "waiting", "urgent", 180_000));
+        entries.insert(
+            "bg-old".into(),
+            sample_entry("bg-old", "m1", "waiting", "background", 0),
+        );
+        entries.insert(
+            "normal-new".into(),
+            sample_entry("normal-new", "m1", "waiting", "normal", 180_000),
+        );
+        entries.insert(
+            "urgent-new".into(),
+            sample_entry("urgent-new", "m1", "waiting", "urgent", 180_000),
+        );
 
         // Right at 180s: urgent (200) > bg-old (0 + 3*50 = 150) > normal-new (100)
         let order = ordered_waiting_ids(&entries, 180_000);
         assert_eq!(order, vec!["urgent-new", "bg-old", "normal-new"]);
 
         // After 300s (5 minutes): bg-old gets +250 aging bonus -> 250 > urgent-new (200 + 100? wait: urgent waited 120s -> 200+100=300; test against brand-new urgent at 300s)
-        entries.insert("urgent-fresh".into(), sample_entry("urgent-fresh", "m1", "waiting", "urgent", 300_000));
+        entries.insert(
+            "urgent-fresh".into(),
+            sample_entry("urgent-fresh", "m1", "waiting", "urgent", 300_000),
+        );
         let bg_score = effective_priority_score(&entries["bg-old"], 300_000);
         let fresh_urgent_score = effective_priority_score(&entries["urgent-fresh"], 300_000);
         assert!(bg_score > fresh_urgent_score, "aged background task ({bg_score}) must overtake fresh urgent ({fresh_urgent_score}) to avoid starvation");
@@ -894,22 +950,74 @@ mod tests {
     #[test]
     fn memory_accounting_separates_ram_vram_same_model_reuse_and_images() {
         // Cold load on GPU: 6 GB weights + 1.5 overhead + ~0.5 kv = 8 GB total; 6 GB free VRAM -> 5 GB GPU, 3 GB RAM
-        let cold = compute_memory_need(6.0, 0.000015, false, 1.5, 32000, false, 0.0, false, false, 0, Some(6.0), 0.0);
+        let cold = compute_memory_need(
+            6.0,
+            0.000015,
+            false,
+            1.5,
+            32000,
+            false,
+            0.0,
+            false,
+            false,
+            0,
+            Some(6.0),
+            0.0,
+        );
         assert!(!cold.same_model_reuse);
         assert!(cold.extra_vram_gb > 4.0);
         assert!(cold.extra_ram_gb >= 2.0);
 
         // Same model reuse: weights are already resident, so total need is much smaller than cold load
-        let reuse = compute_memory_need(6.0, 0.000015, false, 1.5, 32000, true, 6.0, false, false, 0, Some(2.0), 0.0);
+        let reuse = compute_memory_need(
+            6.0,
+            0.000015,
+            false,
+            1.5,
+            32000,
+            true,
+            6.0,
+            false,
+            false,
+            0,
+            Some(2.0),
+            0.0,
+        );
         assert!(reuse.same_model_reuse);
         assert!(reuse.total_need_gb < cold.total_need_gb);
 
         // Images add dedicated vision buffer overhead
-        let with_images = compute_memory_need(6.0, 0.000015, false, 1.5, 32000, false, 0.0, false, true, 3, Some(6.0), 0.0);
+        let with_images = compute_memory_need(
+            6.0,
+            0.000015,
+            false,
+            1.5,
+            32000,
+            false,
+            0.0,
+            false,
+            true,
+            3,
+            Some(6.0),
+            0.0,
+        );
         assert!(with_images.total_need_gb > cold.total_need_gb + 0.8);
 
         // CPU-only puts 0 on VRAM and all on RAM
-        let cpu = compute_memory_need(6.0, 0.000015, false, 1.5, 32000, false, 0.0, true, false, 0, Some(8.0), 0.0);
+        let cpu = compute_memory_need(
+            6.0,
+            0.000015,
+            false,
+            1.5,
+            32000,
+            false,
+            0.0,
+            true,
+            false,
+            0,
+            Some(8.0),
+            0.0,
+        );
         assert_eq!(cpu.extra_vram_gb, 0.0);
         assert!(cpu.extra_ram_gb >= 7.5);
     }

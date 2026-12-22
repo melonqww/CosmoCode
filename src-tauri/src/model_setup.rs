@@ -210,7 +210,8 @@ pub async fn start_model_download(
     Ok(())
 }
 async fn pull(app: &tauri::AppHandle, model: &str, cancel: Arc<Notify>) -> Result<(), String> {
-    let (repo, quant) = resolve_download_source(model).ok_or_else(|| "unknown_model".to_string())?;
+    let (repo, quant) =
+        resolve_download_source(model).ok_or_else(|| "unknown_model".to_string())?;
     let app_for_progress = app.clone();
     let model_name = model.to_string();
     crate::model_library::download_gguf_tag(

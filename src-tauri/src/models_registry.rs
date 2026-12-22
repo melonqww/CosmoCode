@@ -1,19 +1,21 @@
-#[cfg(test)]
-use serde_json::json;
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::{
     collections::HashMap,
     sync::{LazyLock, RwLock},
 };
 mod cache;
 mod catalog;
+pub(crate) mod image_params;
 mod modalities;
 mod refresh;
 
-use cache::{db, load_cached, load_cached_openrouter};
+use cache::{db, load_cached, load_cached_openrouter, load_cached_openrouter_images};
 #[cfg(test)]
 use cache::{now, prepare, store};
 use catalog::parse;
+use image_params::{
+    local_sd_image_capabilities, lookup_openrouter_image_params, merge_image_capabilities,
+};
 #[allow(unused_imports)]
 // Preserve the crate-facing parser API while implementations live below.
 pub(crate) use modalities::{extract_detailed_modalities, parse_modality_tokens};
@@ -23,7 +25,7 @@ pub use refresh::refresh;
 use std::time::{SystemTime, UNIX_EPOCH};
 const URL: &str = "https://models.dev/experimental/v2.0/api.json";
 const OPENROUTER_MODELS_URL: &str = "https://openrouter.ai/api/v1/models";
-const CACHE_SCHEMA_VERSION: u64 = 2;
+const CACHE_SCHEMA_VERSION: u64 = 3;
 const SNAPSHOT: &str = include_str!("models_dev_snapshot.json");
 const PROVIDERS: [(&str, &str); 5] = [
     ("openai", "https://api.openai.com/v1"),
@@ -65,6 +67,8 @@ static MODALITIES_INDEX: LazyLock<RwLock<HashMap<String, HashMap<String, Value>>
     LazyLock::new(|| RwLock::new(parse_modalities_catalog(SNAPSHOT).unwrap_or_default()));
 static OPENROUTER_FALLBACK: LazyLock<RwLock<HashMap<String, Value>>> =
     LazyLock::new(|| RwLock::new(HashMap::new()));
+static OPENROUTER_IMAGE_MODELS: LazyLock<RwLock<HashMap<String, Value>>> =
+    LazyLock::new(|| RwLock::new(HashMap::new()));
 fn canonical_base(raw: &str) -> &str {
     let trimmed = raw.trim_end_matches('/');
     if trimmed == "https://api.deepseek.com" {
@@ -87,6 +91,11 @@ pub fn load(app: &tauri::AppHandle) {
         if let Ok(Some((or_mods, _))) = load_cached_openrouter(&db) {
             if let Ok(mut cache) = OPENROUTER_FALLBACK.write() {
                 *cache = or_mods;
+            }
+        }
+        if let Ok(Some((or_img, _))) = load_cached_openrouter_images(&db) {
+            if let Ok(mut cache) = OPENROUTER_IMAGE_MODELS.write() {
+                *cache = or_img;
             }
         }
     }
@@ -181,6 +190,88 @@ pub fn models_dev_modalities(
         }
     }
     out
+}
+
+#[tauri::command]
+pub fn models_image_capabilities(base_url: String, model: String) -> Value {
+    let clean = canonical_base(&base_url);
+    let provider = PROVIDERS
+        .iter()
+        .find(|(_, url)| *url == clean)
+        .map(|(p, _)| *p)
+        .or_else(|| {
+            if clean == "https://generativelanguage.googleapis.com/v1beta" {
+                Some("google")
+            } else {
+                None
+            }
+        });
+
+    let entry = lookup(&base_url, &model).or_else(|| {
+        let models = MODELS.read().ok()?;
+        let p = provider?;
+        let map = models.get(p)?;
+        modalities::lookup_modality_in_map(map, &model)
+    });
+
+    let modalities_entry = {
+        let index = MODALITIES_INDEX.read().ok();
+        let or_guard = OPENROUTER_FALLBACK.read().ok();
+        let empty_or = HashMap::new();
+        let or_map = or_guard.as_deref().unwrap_or(&empty_or);
+        index
+            .as_deref()
+            .and_then(|idx| resolve_modality_for_id(provider, &model, idx, or_map))
+    };
+
+    let canonical_id = entry
+        .as_ref()
+        .and_then(|e| e["canonicalId"].as_str())
+        .or_else(|| {
+            modalities_entry
+                .as_ref()
+                .and_then(|m| m["canonicalId"].as_str())
+        });
+
+    let or_img = OPENROUTER_IMAGE_MODELS
+        .read()
+        .ok()
+        .and_then(|map| lookup_openrouter_image_params(&map, provider, &model, canonical_id));
+
+    merge_image_capabilities(
+        provider,
+        &model,
+        entry.as_ref(),
+        modalities_entry.as_ref(),
+        or_img.as_ref(),
+    )
+}
+
+#[tauri::command]
+pub async fn local_image_capabilities(
+    app: tauri::AppHandle,
+    model: String,
+) -> Result<Value, String> {
+    if let Ok(gguf) = crate::model_library::gguf(&app, &model).await {
+        if gguf.is_image_generator {
+            return Ok(local_sd_image_capabilities(true));
+        }
+    }
+    Ok(json!({
+        "isImageGenerator": false,
+        "isPureImageModel": false,
+        "supportsContext": true,
+        "supportsReasoning": false,
+        "supportsImageInput": false,
+        "apiProtocol": "unknown",
+        "aspectRatios": [],
+        "resolutions": [],
+        "sizes": [],
+        "qualities": [],
+        "outputFormats": [],
+        "supportsStreamingProgress": false,
+        "sources": [],
+    }))
 }
 #[tauri::command]
 pub fn models_dev_pricing(base_url: String) -> HashMap<String, Value> {

@@ -2,14 +2,14 @@ import {stat,realpath,readFile} from 'node:fs/promises';
 import {createReadStream} from 'node:fs';
 import {createHash} from 'node:crypto';
 import path from 'node:path';
-const mutations=new Set(['write_file','edit_file','create_directory','delete_path','create_document','edit_document','create_spreadsheet','edit_spreadsheet','convert_document']);
+const mutations=new Set(['write_file','edit_file','create_directory','delete_path','create_document','edit_document','create_spreadsheet','edit_spreadsheet','convert_document','place_saved_image']);
 async function hashFile(file){const hash=createHash('sha256');for await(const chunk of createReadStream(file))hash.update(chunk);return hash.digest('hex');}
 export async function verifyToolResult(input,result){
  if(input.action!=='execute'||!mutations.has(input.name)||result?.isError===true||result?.error!=null)return result;
  if(input.args?.dryRun===true)return {...result,verification:{status:'verified',kind:'preview',changed:false}};
  if(result?.pendingPdf===true)return result; // WebView2 verifies the finalized binary in Rust.
  try{
-  if(input.name==='create_document'||input.name==='edit_document'||input.name==='create_spreadsheet'||input.name==='edit_spreadsheet'||input.name==='convert_document'){
+  if(input.name==='place_saved_image'||input.name==='create_document'||input.name==='edit_document'||input.name==='create_spreadsheet'||input.name==='edit_spreadsheet'||input.name==='convert_document'){
    const artifact=result?.artifact;if(!artifact||!/^[0-9a-f-]{36}$/i.test(artifact.id)||!['docx','pptx','xlsx','csv','tsv'].includes(artifact.format))throw Error('Document did not return a valid artifact');
    const base=await realpath(input.documentDir),folder=await realpath(path.join(base,artifact.id));if(path.dirname(folder).toLowerCase()!==base.toLowerCase())throw Error('Document is outside its storage');
    const file=await realpath(path.join(folder,'document.'+artifact.format));if(path.dirname(file).toLowerCase()!==folder.toLowerCase())throw Error('Document file is outside its storage');

@@ -1,3 +1,5 @@
+import { ImageViewer } from "./chat/ImageViewer";
+import type { GeneratedImageRecord } from "../lib/imageGeneration";
 import { CloseIcon } from "./ui/CloseIcon";
 import { RecordDeleteDialog } from "./RecordDeleteDialog";
 import { LibraryRichField, type RichFormatter } from "./LibraryRichField";
@@ -29,6 +31,7 @@ type Chat = {
   }[];
 };
 type LibraryFile = {
+  image?: GeneratedImageRecord;
   id: string;
   name: string;
   size: number;
@@ -149,6 +152,8 @@ export function DocumentLibrary({
   historyReady?: boolean;
 }) {
   const { t } = useTranslation();
+  const [storedImages,setStoredImages]=useState<GeneratedImageRecord[]>([]),[imageViewer,setImageViewer]=useState<GeneratedImageRecord|null>(null);
+  useEffect(()=>{const refresh=()=>{void invoke<GeneratedImageRecord[]>("list_stored_images").then(setStoredImages).catch(()=>setError(t("Не удалось открыть библиотеку файлов.")));};refresh();window.addEventListener("stored-images-changed",refresh);return()=>window.removeEventListener("stored-images-changed",refresh);},[]);
   const [historyFiles, setHistoryFiles] = useState<LibraryFile[]>([]);
   const [uploads, setUploads] = useState<Upload[]>([]),
     [error, setError] = useState(""),
@@ -334,8 +339,10 @@ export function DocumentLibrary({
     };
   }, [historyReady]);
   useEffect(() => setVisibleCount(40), [query, origin, kind, order]);
+  const uploadedImages=useMemo<GeneratedImageRecord[]>(()=>uploads.filter(f=>/\.(png|jpe?g|webp|gif)$/i.test(f.name)).map(f=>({id:"upload-"+f.id,path:"library-upload:"+f.id,mimeType:/\.jpe?g$/i.test(f.name)?"image/jpeg":/\.webp$/i.test(f.name)?"image/webp":/\.gif$/i.test(f.name)?"image/gif":"image/png",format:f.name.split(".").pop()?.toUpperCase()??"PNG",model:"",prompt:f.name,createdAt:f.date,bytes:f.size})),[uploads]);
+  const allImages=useMemo(()=>[...storedImages,...uploadedImages],[storedImages,uploadedImages]);
   const groups = useMemo(() => {
-    const result: LibraryFile[] = [...historyFiles];
+    const result: LibraryFile[] = [...historyFiles,...storedImages.map(image=>({image,id:"image-"+image.path,name:image.path.split("/").pop()??image.id,size:image.bytes??0,date:image.createdAt,origin:image.editedByUser?"user" as const:"model" as const,groupId:"image-"+(image.originalPath??image.path)}))];
     let previous: Upload | undefined;
     let legacyGroup = "";
     for (const file of [...uploads].sort((a, b) => a.date - b.date)) {
@@ -345,6 +352,7 @@ export function DocumentLibrary({
         ...file,
         id: "upload-" + file.id,
         uploadId: file.id,
+        image: uploadedImages.find(i=>i.path==="library-upload:"+file.id),
         origin: "user",
         groupId: state.uploadGroups[file.id] ?? legacyGroup,
       });
@@ -434,7 +442,7 @@ export function DocumentLibrary({
       }));
     }
     return [...map.values()];
-  }, [chats, uploads, state, historyFiles]);
+  }, [chats, uploads, state, historyFiles, storedImages, uploadedImages]);
   const filtered = useMemo(() => {
     const term = query.trim().toLocaleLowerCase();
     return groups
@@ -524,6 +532,7 @@ export function DocumentLibrary({
   );
   async function open(file: LibraryFile) {
     try {
+      if (file.image) {setImageViewer(file.image);return;}
       if (file.documentId) {
         await invoke("open_document", { id: file.documentId });
         return;
@@ -538,6 +547,7 @@ export function DocumentLibrary({
   }
   async function download(file: LibraryFile) {
     try {
+      if(file.image){await invoke("export_stored_image_download",{path:file.image.path});return;}
       const destination = await save({ defaultPath: file.name, title: t("Сохранить как") });
       if (!destination) return;
       if (file.documentId) await invoke("export_document", { id: file.documentId, destination });
@@ -570,16 +580,16 @@ export function DocumentLibrary({
       if (!destination) return;
       await invoke("export_library_archive", {
         destination,
-        files: files.map((file) => {
+        files: await Promise.all(files.map(async (file) => {
           const reference = file.historyRef ?? historyFiles.find((item) => item.id === file.id)?.historyRef;
           return {
             name: file.name,
             documentId: file.documentId,
             uploadId: file.uploadId,
             historyRef: reference,
-            dataUrl: reference ? undefined : file.dataUrl,
+            dataUrl: file.image ? await invoke<string>("read_generated_image",{path:file.image.path}) : reference ? undefined : file.dataUrl,
           };
-        }),
+        })),
       });
     } catch (reason) {
       setError(t("Не удалось сохранить архив.") + " " + String(reason));
@@ -596,7 +606,7 @@ export function DocumentLibrary({
             <FileIcon />
           </span>
           <span className="library-file-info">
-            <strong>{file.name}</strong>
+            <strong>{file.name}</strong>{file.image&&<small>{file.image.editedByUser?t("Изменено пользователем"):t("Оригинал")}</small>}
             <small>
               {file.size >= 1048576
                 ? (file.size / 1048576).toFixed(1) + " MB"
@@ -606,8 +616,8 @@ export function DocumentLibrary({
         </button>
         <button
           className="library-download"
-          aria-label={t("Сохранить как")}
-          data-tooltip={t("Сохранить как")}
+          aria-label={file.image?t("Скачать фото в Загрузки"):t("Сохранить как")}
+          data-tooltip={file.image?t("Скачать фото в Загрузки"):t("Сохранить как")}
           onClick={() => void download(file)}
         >
           <ActionIcon kind="save" />
@@ -762,6 +772,8 @@ export function DocumentLibrary({
   }
 
   return (
+    <>
+      {imageViewer&&<ImageViewer images={allImages} initialIndex={Math.max(0,allImages.findIndex(i=>i.path===imageViewer.path))} onClose={()=>setImageViewer(null)}/>}
     <section
       {...drop.handlers}
       className={"personal-notes document-library " + (drop.hover ? "library-drop-active" : "")}
@@ -1332,5 +1344,6 @@ export function DocumentLibrary({
         />
       )}
     </section>
+    </>
   );
 }

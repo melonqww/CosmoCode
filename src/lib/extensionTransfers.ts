@@ -1,10 +1,11 @@
+import { t } from "../i18n";
 import {beginTransfer,updateTransfer,finishTransfer,resumeTransferRecord,type TransferRecord} from "./transferActivity";
 type Kind="skill"|"mcp";
 type Progress={phase:string;downloadedBytes:number;totalBytes:number};
 type Job={intent:"running"|"paused"|"cancelled";restart:boolean;stop:()=>Promise<unknown>;wake?:()=>void;promise:Promise<unknown>;receipt:string};
 const jobs=new Map<string,Job>();
 const key=(kind:Kind,id:string)=>kind+":"+id;
-export class InstallCancelled extends Error { constructor(){super("Установка отменена");this.name="InstallCancelled";} }
+export class InstallCancelled extends Error { constructor(){super(t("Установка отменена"));this.name="InstallCancelled";} }
 
 export function runExtensionInstall<T,P extends Progress>(options:{kind:Kind;id:string;name:string;operation?:"install"|"update";execute:(progress:(value:P)=>void)=>Promise<T>;stop:()=>Promise<unknown>;onProgress:(value:P)=>void}):Promise<T> {
   const id=key(options.kind,options.id),existing=jobs.get(id);

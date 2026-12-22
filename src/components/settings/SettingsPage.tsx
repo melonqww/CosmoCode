@@ -34,6 +34,7 @@ export function SettingsPage({
   modelSetup,
   openSearch = false,
   category,
+  onCategoryChange,
   advisor,
   assessment,
   hardwareWarningsEnabled,
@@ -49,6 +50,7 @@ export function SettingsPage({
   openSearch?: boolean;
   initialSpeech?: boolean;
   category: SettingsCategory;
+  onCategoryChange?: (category: SettingsCategory) => void;
   advisor: ReturnType<typeof useHardwareAdvisor>;
   assessment: Assessment;
   hardwareWarningsEnabled: boolean;
@@ -171,7 +173,12 @@ export function SettingsPage({
               <AdapterSettings />
             </>
           )}
-          {category === "catalog" && <ModelCatalog setup={modelSetup} />}
+          {category === "catalog" && (
+            <ModelCatalog
+              setup={modelSetup}
+              onOpenEngineSettings={() => onCategoryChange?.("model")}
+            />
+          )}
           {category === "tuning" && (
             <ModelTuning
               prompt={settings.prompt}

@@ -13,7 +13,7 @@ export const DEFAULT_API_PROVIDER: ApiProviderConfig = {
   enabled: false,
   preset: "openrouter",
   baseUrl: "https://openrouter.ai/api/v1",
-  apiKey: "",
+  hasCredential: false,
   model: "",
   models: [],
   providers: {},
@@ -29,10 +29,11 @@ export function validPreset(key: ApiPresetKey) { return !!API_PRESETS[key] || /^
 export function getEntry(config: ApiProviderConfig, preset: ApiPresetKey): ApiProviderEntry {
   const stored = config.providers?.[preset];
   if (stored) return stored;
-  if (config.preset === preset && (config.apiKey || config.model || config.models?.length)) {
+  if (config.preset === preset && (config.hasCredential || config.model || config.models?.length)) {
     return {
       baseUrl: config.baseUrl || (API_PRESETS[preset]?.baseUrl ?? ""),
-      apiKey: config.apiKey,
+      hasCredential: config.hasCredential,
+      credentialRevision: config.credentialRevision,
       model: config.model,
       speechModel: config.speechModel,
       models: config.models ?? [],
@@ -41,7 +42,7 @@ export function getEntry(config: ApiProviderConfig, preset: ApiPresetKey): ApiPr
   }
   return {
     baseUrl: (API_PRESETS[preset]?.baseUrl ?? ""),
-    apiKey: "",
+    hasCredential: false,
     model: "",
     speechModel: "",
     models: [],
@@ -95,7 +96,7 @@ export function getEnabledApiModels(
 
   for (const preset of apiPresetKeys(config)) {
     const entry = getEntry(config, preset);
-    if (!entry.baseUrl.trim() || (!entry.apiKey.trim() && preset !== "custom" && !preset.startsWith("custom-"))) continue;
+    if (!entry.baseUrl.trim() || (!entry.hasCredential && preset !== "custom" && !preset.startsWith("custom-"))) continue;
     const disabled = new Set(entry.disabledModels ?? []);
     const candidates = [
       ...(entry.model.trim() ? [entry.model.trim()] : []),

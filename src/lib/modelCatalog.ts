@@ -68,9 +68,9 @@ export function formatApiModelName(rawId: string): string {
     .join(" ");
 }
 
-const KNOWN_MODEL_FAMILIES = /^(?:qwen\d*(?:\.\d+)?|deepseek|llama\d*(?:\.\d+)?|gemma\d*(?:\.\d+)?|mistral|mixtral|phi\d*(?:\.\d+)?|glm\d*(?:\.\d+)?|kimi|nemotron|gpt|codellama|starcoder|yi|solar|command|granite|olmo|smollm|internlm|minimax|devstral|magistral|cogito|exaone)/i;
+const KNOWN_MODEL_FAMILIES = /^(?:qwen\d*(?:\.\d+)?|deepseek|llama\d*(?:\.\d+)?|gemma\d*(?:\.\d+)?|mistral|mixtral|phi\d*(?:\.\d+)?|glm\d*(?:\.\d+)?|kimi|nemotron|gpt|codellama|starcoder|yi|solar|command|granite|olmo|smollm|internlm|minimax|devstral|magistral|cogito|exaone|flux\d*|sdxl|sd3(?:\.\d+)?|chroma|lumina|auraflow|z[-_]?image)/i;
 
-const QUANT_OR_FORMAT_TOKEN = /^(?:gguf|mlx|awq|gptq|exl2|imatrix|qat|ud|fp\d+|bf\d+|f16|f32|i?q\d(?:_[a-z0-9]+)*|[234568]bit|k_[msl]|k_xl|iq\d|latest)$/i;
+const QUANT_OR_FORMAT_TOKEN = /^(?:gguf|safetensors|ckpt|mlx|awq|gptq|exl2|imatrix|qat|ud|fp\d+|bf\d+|f16|f32|i?q\d(?:_[a-z0-9]+)*|[234568]bit|k_[msl]|k_xl|iq\d|latest|step\d+)$/i;
 
 const BRAND_CASING: Record<string, string> = {
   qwen: "Qwen",
@@ -100,6 +100,14 @@ const BRAND_CASING: Record<string, string> = {
   devstral: "Devstral",
   magistral: "Magistral",
   olmo: "OLMo",
+  flux: "FLUX",
+  flux1: "FLUX.1",
+  flux2: "FLUX.2",
+  sdxl: "SDXL",
+  sd: "SD",
+  xl: "XL",
+  sd3: "SD3",
+  chroma: "Chroma",
 };
 
 function formatModelToken(part: string): string {
@@ -117,6 +125,23 @@ function formatModelToken(part: string): string {
 }
 
 export function modelDisplayName(tag: string): string {
+  if (tag.startsWith("local-image:") || tag.startsWith("local:")) {
+    const raw = tag.startsWith("local-image:") ? tag.slice("local-image:".length) : tag.slice("local:".length);
+    const leaf = raw.includes("/") ? (raw.split("/").filter(Boolean).pop() ?? raw) : raw;
+    const cleaned = leaf
+      .replace(/\.(?:gguf|safetensors|ckpt)$/i, "")
+      .replace(/[-_.]gguf$/i, "")
+      .replace(/[-_.](?:ud[-_.])?(?:i?q\d[\w.-]*|(?:bf|fp|f)(?:16|32|8))$/i, "")
+      .replace(/[-_.]step\d+$/i, "");
+    const tokens = cleaned
+      .split(/[-_]+/)
+      .filter(Boolean)
+      .filter((part) => !QUANT_OR_FORMAT_TOKEN.test(part));
+    if (tokens.length > 0) {
+      return tokens.map(formatModelToken).join(" ");
+    }
+    return leaf;
+  }
   if (tag.startsWith("gguf:")) return tag.split("/").pop()!.replace(/\.gguf$/i, "");
   if (tag.startsWith("api:")) {
     const rest = tag.slice(4);

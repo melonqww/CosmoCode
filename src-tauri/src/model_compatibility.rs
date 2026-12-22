@@ -218,6 +218,8 @@ fn store_evidence(
 }
 
 /// Learn from actual structured reasoning, never from phrases in the answer.
+// Preserve the established IPC/runtime argument contract; callers are regression-tested.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn observe_response(
     app: &tauri::AppHandle,
     model: &str,
@@ -240,8 +242,8 @@ pub(crate) fn observe_response(
     if !seen && !disabled && !unknown_default_answer {
         return;
     }
-    if seen || disabled {
-        if save_observation(
+    if (seen || disabled)
+        && save_observation(
             app,
             support,
             seen,
@@ -250,9 +252,8 @@ pub(crate) fn observe_response(
             false,
         )
         .is_err()
-        {
-            return;
-        }
+    {
+        return;
     }
     let probe_think = if seen
         && requested != false

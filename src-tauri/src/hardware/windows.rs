@@ -14,9 +14,9 @@ pub(super) fn computer_resources() -> Result<Value, String> {
         if unsafe { GlobalMemoryStatusEx(&mut status) } == 0 {
             return Err("Не удалось проверить память компьютера".into());
         }
-        return Ok(
+        Ok(
             serde_json::json!({"availableRAMGB":status.ullAvailPhys as f64 / 1024.0_f64.powi(3),"ramGB":status.ullTotalPhys as f64 / 1024.0_f64.powi(3),"capturedAt":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis() as u64}),
-        );
+        )
     }
     #[cfg(not(windows))]
     {

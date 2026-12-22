@@ -1,3 +1,4 @@
+import {existsSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
@@ -5,6 +6,11 @@ import {build} from 'esbuild';
 const catalog=JSON.parse(await readFile('tools/skill-catalog.json','utf8'));
 assert(catalog.length>0,'Reviewed skill catalogue must not be empty');
 assert.equal(new Set(catalog.map(skill=>skill.id)).size,catalog.length);
+if(!existsSync('tests/.skills-fixtures')) {
+ for(const skill of catalog){assert.match(skill.revision,/^[0-9a-f]{40}$/);assert(skill.files.some(f=>f.path==='SKILL.md'));assert(skill.files.every(f=>!f.path.split('/').includes('..')));}
+ if(process.env.CI||process.argv.includes('--fixtures-required'))throw Error('Pinned skill fixtures are required: run node tools/prepare-skill-fixtures.mjs before this integration check.');
+ console.log('PASS pinned skill catalogue metadata');console.log('SKIP skills integration: pinned external fixtures are absent. Run prepare-skill-fixtures and retry explicitly.');process.exit(0);
+}
 const english=JSON.parse(await readFile('src/i18n/en.json','utf8'));
 for(const skill of catalog){
   assert.match(skill.id,/^[a-z][a-z0-9-]{0,47}$/);

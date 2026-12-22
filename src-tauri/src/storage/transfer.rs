@@ -39,7 +39,7 @@ fn now() -> u64 {
 fn progress(channel: &Option<Channel<Value>>, phase: &str, done: u64, total: u64) {
     if let Some(channel) = channel {
         let _ = channel.send(
-            json!({"phase":phase,"percent":if total==0{0}else{done.saturating_mul(100)/total}}),
+            json!({"phase":phase,"percent":done.saturating_mul(100).checked_div(total).unwrap_or(0)}),
         );
     }
 }

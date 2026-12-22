@@ -176,6 +176,17 @@ export function resolveApiModelModalities(
 }
 
 export function resolveLocalModelModalities(model: LocalModel): ResolvedModalities {
+  const isImageGen = model.capabilities?.includes("image-generation") === true;
+  if (isImageGen) {
+    const input = uniqueModalities(model.inputModalities);
+    const output = uniqueModalities(model.outputModalities).filter((m) => m !== "text");
+    if (!output.includes("image")) output.push("image");
+    return {
+      input: input.length > 0 ? input : ["text", "image"],
+      output,
+      missingMmproj: false,
+    };
+  }
   const input = uniqueModalities(model.inputModalities);
   const output = uniqueModalities(model.outputModalities);
   if (input.length === 0) {

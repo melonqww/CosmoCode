@@ -176,6 +176,10 @@ pub async fn prepare_agent_tools(
         .as_array_mut()
         .ok_or("Нет списка инструментов")?
         .extend(crate::personal_notes::agent::definitions());
+    result["tools"]
+        .as_array_mut()
+        .ok_or("Missing tools")?
+        .extend(crate::image_inference::materials::definitions());
     if planning.unwrap_or(false) {
         result["tools"]
             .as_array_mut()
@@ -227,6 +231,8 @@ pub async fn prepare_agent_tools(
 static TOOL_EXEC_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 #[tauri::command]
+// Preserve the established IPC/runtime argument contract; callers are regression-tested.
+#[allow(clippy::too_many_arguments)]
 pub async fn execute_agent_tool(
     app: tauri::AppHandle,
     request_id: String,
@@ -269,6 +275,8 @@ pub async fn execute_agent_tool(
         active.insert(exec_key.clone(), cancel.clone());
     }
     let result=async {
+        if name=="list_image_materials" {return crate::image_inference::materials::list(&app);}
+        if name=="place_saved_image" {return crate::image_inference::materials::apply(&app,args.clone(),session.config.clone(),&request_id,cancel.clone()).await;}
         if crate::personal_notes::agent::is_tool(&name) {
             if !session.config.files&&args["attachments"].as_array().is_some_and(|items|items.iter().any(|item|item["path"].is_string())){return Err("Доступ к файлам отключён".into());}
             let policy=crate::personal_notes::agent::policy(&app,&name,&args,&session.roots,&session.mode)?;
@@ -307,7 +315,7 @@ pub async fn execute_agent_tool(
         }
         let reads=if matches!(name.as_str(),"read_document"|"read_text_file"|"read_multiple_files"){targets.iter().filter_map(|path|file_version(path).map(|version|(path.clone(),version))).collect::<Vec<_>>()}else{Vec::new()};
         let expected_versions=session.read_versions.lock().map_err(|_|"Недоступны версии файлов")?.clone();
-        let input=json!({"action":"execute","config":session.config,"roots":session.roots,"name":name,"args":args,"mode":session.mode,"approved":approved,"approvedPaths":approved_paths,"documentDir":crate::documents::document_dir(&app)?,"checkpointDir":checkpoint_dir(&app)?,"requestId":request_id,"expectedVersions":expected_versions,"toolSchema":session.schemas.get(&name)});
+        let input=json!({"action":"execute","config":session.config,"roots":session.roots,"name":name,"args":args,"mode":session.mode,"approved":approved,"approvedPaths":approved_paths,"documentDir":crate::documents::document_dir(&app)?,"imageDir":crate::image_inference::storage::media_root(&app)?,"libraryUploadDir":crate::storage::root(&app)?.join("library-uploads"),"checkpointDir":checkpoint_dir(&app)?,"requestId":request_id,"expectedVersions":expected_versions,"toolSchema":session.schemas.get(&name)});
         let result=if managed{state.development.request(&app,input,cancel).await}else{adapter(&app,input,cancel).await};
         if result.as_ref().is_ok_and(|value|value["isError"]!=true&&value["error"].is_null()){
             let mut versions=session.read_versions.lock().map_err(|_|"Недоступны версии файлов")?;
@@ -342,6 +350,11 @@ pub async fn agent_tool_policy(
         .cloned()
         .ok_or("Сессия инструментов завершена")?;
     policy::ensure_tool(&session, &name)?;
+    if name == "list_image_materials" || name == "place_saved_image" {
+        return Ok(
+            json!({"requiresApproval":session.mode=="confirm","reason":"Insert a saved image into the selected material","paths":[],"outsidePaths":[],"unconfinedCommand":false}),
+        );
+    }
     if crate::personal_notes::agent::is_tool(&name) {
         if !session.config.files
             && args["attachments"]
@@ -542,4 +555,8 @@ mod project_git_tests {
         assert_eq!(request["action"], "project_git");
         assert_eq!(request["operation"], "commit");
     }
+}
+
+pub(crate) fn current_config(app: &tauri::AppHandle) -> Result<AdapterConfig, String> {
+    config(app)
 }

@@ -49,6 +49,12 @@
   color: #4c9fff;
 }
 
+.app-update-pill.error {
+  padding: 0 9px;
+  border-color: #d89243;
+  color: var(--text);
+}
+
 .app-update-pill.downloading {
   padding: 0 9px;
   min-width: 58px;

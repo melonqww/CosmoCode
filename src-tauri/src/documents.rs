@@ -10,7 +10,10 @@ use tauri_plugin_opener::OpenerExt;
 pub fn document_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(crate::storage::root(app)?.join("documents"))
 }
-pub(crate) fn resolve_manifest(app: &tauri::AppHandle, id: &str) -> Result<(PathBuf, Value), String> {
+pub(crate) fn resolve_manifest(
+    app: &tauri::AppHandle,
+    id: &str,
+) -> Result<(PathBuf, Value), String> {
     resolve_manifest_at(document_dir(app)?, id)
 }
 fn resolve_manifest_at(directory: PathBuf, id: &str) -> Result<(PathBuf, Value), String> {
@@ -150,7 +153,10 @@ pub async fn extract_document_attachment(
     if (page.is_some() || view == Some(true)) && format != "pdf" {
         return Err("Page inspection requires a PDF attachment".into());
     }
-    if !matches!(format.as_str(), "pdf" | "docx" | "pptx" | "xlsx" | "csv" | "tsv") {
+    if !matches!(
+        format.as_str(),
+        "pdf" | "docx" | "pptx" | "xlsx" | "csv" | "tsv"
+    ) {
         return Err("Поддерживаются PDF, DOCX, PPTX, XLSX, CSV и TSV".into());
     }
     if data_url.len() > 36 * 1024 * 1024 {
@@ -205,11 +211,18 @@ mod conversion_tests {
     use super::*;
     #[test]
     fn pending_pdf_manifest_resolves_before_binary_exists() {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("Architecture/validation/native-pdf-regression");
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join("Architecture/validation/native-pdf-regression");
         let id = format!("00000000-0000-0000-0000-{:012x}", std::process::id());
         let folder = root.join(&id);
         fs::create_dir_all(&folder).unwrap();
-        fs::write(folder.join("manifest.json"), serde_json::to_vec(&serde_json::json!({"id":id,"format":"pdf","size":0})).unwrap()).unwrap();
+        fs::write(
+            folder.join("manifest.json"),
+            serde_json::to_vec(&serde_json::json!({"id":id,"format":"pdf","size":0})).unwrap(),
+        )
+        .unwrap();
         fs::write(folder.join("document.html"), "<p>Pending PDF</p>").unwrap();
         assert!(!folder.join("document.pdf").exists());
         let (resolved, manifest) = resolve_manifest_at(root.clone(), &id).unwrap();

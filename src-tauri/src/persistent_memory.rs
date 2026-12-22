@@ -76,8 +76,7 @@ fn read_text_if_exists(path: &Path) -> (bool, String) {
 
 fn write_atomic(path: &Path, content: &str) -> Result<(), String> {
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|e| format!("Не удалось создать папку памяти: {e}"))?;
+        fs::create_dir_all(parent).map_err(|e| format!("Не удалось создать папку памяти: {e}"))?;
     }
     let normalized = content.replace("\r\n", "\n").trim_end().to_string();
     let final_text = if normalized.is_empty() {
@@ -88,14 +87,15 @@ fn write_atomic(path: &Path, content: &str) -> Result<(), String> {
     let tmp = path.with_extension("md.tmp");
     fs::write(&tmp, final_text.as_bytes())
         .map_err(|e| format!("Не удалось записать файл памяти: {e}"))?;
-    fs::rename(&tmp, path).or_else(|_| {
-        let _ = fs::remove_file(path);
-        fs::rename(&tmp, path)
-    })
-    .map_err(|e| {
-        let _ = fs::remove_file(&tmp);
-        format!("Не удалось сохранить файл памяти: {e}")
-    })
+    fs::rename(&tmp, path)
+        .or_else(|_| {
+            let _ = fs::remove_file(path);
+            fs::rename(&tmp, path)
+        })
+        .map_err(|e| {
+            let _ = fs::remove_file(&tmp);
+            format!("Не удалось сохранить файл памяти: {e}")
+        })
 }
 
 fn collapse_blank_lines(text: &str) -> String {
@@ -216,11 +216,7 @@ fn resolve_scope_path(
     }
 }
 
-fn state_json(
-    root: &Path,
-    project_key: Option<&str>,
-    project_name: Option<&str>,
-) -> Value {
+fn state_json(root: &Path, project_key: Option<&str>, project_name: Option<&str>) -> Value {
     let mem_dir = memory_dir(root);
     let proj_dir = projects_memory_dir(root);
     let user_path = user_memory_path(root);
@@ -395,8 +391,8 @@ mod tests {
             .unwrap();
         assert_eq!(s2, s1);
 
-        let s3 = apply_memory_update(&s2, "add", Some("Primary OS: Windows 11"), None, 200)
-            .unwrap();
+        let s3 =
+            apply_memory_update(&s2, "add", Some("Primary OS: Windows 11"), None, 200).unwrap();
         assert!(s3.contains("Windows 11"));
 
         let s4 = apply_memory_update(

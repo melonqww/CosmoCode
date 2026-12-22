@@ -1,0 +1,113 @@
+.diffusion-engine-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.56);
+  backdrop-filter: blur(8px);
+}
+
+.diffusion-engine-dialog {
+  width: 100%;
+  max-width: 460px;
+  padding: 26px 26px 22px;
+  border-radius: 16px;
+  border: 1px solid var(--line-strong);
+  background: var(--menu);
+  color: var(--text);
+  box-shadow: 0 22px 58px rgba(0, 0, 0, 0.34);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+}
+
+.diffusion-engine-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--input);
+  border: 1px solid var(--line);
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.diffusion-engine-icon svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.diffusion-engine-dialog h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.diffusion-engine-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.diffusion-engine-status {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 520;
+  color: var(--subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.diffusion-engine-error {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--danger);
+}
+
+.diffusion-engine-actions {
+  margin-top: 6px;
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.diffusion-engine-actions button {
+  min-width: 120px;
+  padding: 9px 16px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--raised);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.diffusion-engine-actions button:hover {
+  background: var(--hover);
+  border-color: var(--line-strong);
+}
+
+.diffusion-engine-actions button.primary {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--main);
+}
+
+.diffusion-engine-actions button.primary:hover {
+  opacity: 0.9;
+}

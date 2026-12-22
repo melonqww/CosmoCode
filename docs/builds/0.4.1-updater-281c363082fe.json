@@ -1,0 +1,88 @@
+{
+  "version": "0.4.1",
+  "platform": "windows-x64",
+  "profile": "release",
+  "configuration": "src-tauri/tauri.release.conf.json",
+  "baseCommit": "77d4a4b8daabbc3d21d8083d216b370dbaac0ec3",
+  "dirty": true,
+  "localBuild": true,
+  "published": false,
+  "committed": false,
+  "pushed": false,
+  "builtAtUtc": "2026-12-21T14:07:29.3956960Z",
+  "signed": false,
+  "commands": [
+    "npm run tauri -- build --no-bundle --config src-tauri/tauri.release.conf.json -- --offline"
+  ],
+  "artifacts": [
+    {
+      "file": "src-tauri/target/release/CosmoCode.exe",
+      "sha256": "281c363082feb78ca040236fb042e92c40a9bfaa7f4f493b0ee9d7975505fbb1",
+      "bytes": 29479936,
+      "requiresAdjacentResources": true
+    }
+  ],
+  "resources": "src-tauri/resources",
+  "adapterSha256": "379c0aa5a8d673621072039ffc051076627318e8eb696624d0c77a1cf0219d22",
+  "verification": [
+    "195 locked offline Rust library tests passed; 14 opt-in ignored",
+    "10 updater Rust tests passed; both opt-in live GitHub discovery/checksum tests passed separately",
+    "GitHub live check: current 0.3.0 discovers 0.4.1-beta and matching published checksum",
+    "5 updater frontend groups passed, including mounted component retry clicks for check/download/install errors",
+    "2729 matching RU/EN translation keys and runtime localization passed",
+    "5 module boundary checks, publish tree and diff whitespace checks passed",
+    "Final EXE with current adjacent resources: isolated adapter catalog 26 tools and completed real Qwen 3.5 2B reply; tested EXE SHA-256 matched build"
+  ],
+  "limitations": [
+    "Unsigned local executable; no new installer or release asset created",
+    "User application not replaced; silent installation not exercised",
+    "Component tests use DOM/native fixtures; no visual inspection of a running desktop window",
+    "61-suite full offline regression grid was not rerun; focused updater, localization and boundaries plus all native tests were run"
+  ],
+  "sourceHashes": [
+    {
+      "path": "CHANGELOG.md",
+      "sha256": "7551c643331b8fd5d2d66610e7a9b9ab9d602d8a5ef8751eb8cfd7a4f46c1a15"
+    },
+    {
+      "path": "package.json",
+      "sha256": "777a3289b918fab8c0620601069ba71b1a0c02e9ec185abb79b2f9381573c43f"
+    },
+    {
+      "path": "src-tauri/src/app_updater.rs",
+      "sha256": "2e6d862a0b9b1ceb5e64097c09f4f39cadfd64f40ed89eaf8a80685187ab3ee7"
+    },
+    {
+      "path": "src-tauri/src/app_updater/discovery.rs",
+      "sha256": "a75e6c4af3418c8d6e1448056e77ae61c57ab9d18dbf3d77dbfa7e9b72c3e547"
+    },
+    {
+      "path": "src/components/AppUpdatePill.css",
+      "sha256": "be86371a45c77987a34ce5eedfbf3651b68acfd46ee9d610089ca5891bc5de10"
+    },
+    {
+      "path": "src/components/AppUpdatePill.tsx",
+      "sha256": "f8ca8d4bda77474144e8504cd670c2281cf7a7927d4e7a316ed9d6b1898bf7f3"
+    },
+    {
+      "path": "src/i18n/en.json",
+      "sha256": "34b4ac05bc26d7a4530b2a1e4b2cd179903a5cec013ac99544fcd00ceb9e1d5d"
+    },
+    {
+      "path": "src/i18n/ru.json",
+      "sha256": "2d26fea141787942c60ae8bf1a8262ae7f116d90cea8adb7d7f1eff66afae139"
+    },
+    {
+      "path": "src/lib/appUpdater.ts",
+      "sha256": "6bc5b39f357bb9b5e2357a952e95469b677cb8d071d94823f58a0fc16b5497de"
+    },
+    {
+      "path": "tools/checks/check-app-updater.mjs",
+      "sha256": "6a2d2960cf434c41070f50ea8c3129ce293c2feaf43044662da2ce9226e7bedf"
+    },
+    {
+      "path": "tools/checks/check-regression-suite.mjs",
+      "sha256": "59a2a73298ecb33771631b4799fa297ff243ade70e8f11baa4c7da733417a7b4"
+    }
+  ]
+}

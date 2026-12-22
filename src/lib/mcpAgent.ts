@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { t } from "../i18n";
 import type { ToolDefinition } from "./taskTools";
 import type { McpCatalog } from "./mcp";
 export type McpEntry = {
@@ -55,7 +56,7 @@ export function findMcpEntries(entries: McpEntry[], query: string) {
 export async function mcpDefinition(entry: McpEntry): Promise<ToolDefinition> {
   const catalog = await invoke<McpCatalog>("mcp_catalog", { id: entry.serverId });
   const tool = catalog.tools.find((tool) => tool.name === entry.name);
-  if (!tool) throw Error("Инструмент MCP отключён или отсутствует в каталоге");
+  if (!tool) throw Error(t("Инструмент MCP отключён или отсутствует в каталоге"));
   return {
     type: "function",
     function: {

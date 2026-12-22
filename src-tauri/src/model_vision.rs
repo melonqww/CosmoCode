@@ -32,7 +32,8 @@ impl ImageSupport {
     }
 }
 type ProviderKey = (String, String, String);
-static PROVIDER: LazyLock<Mutex<HashMap<ProviderKey, (Instant, Option<bool>, bool)>>> =
+type ProviderObservations = HashMap<ProviderKey, (Instant, Option<bool>, bool)>;
+static PROVIDER: LazyLock<Mutex<ProviderObservations>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 fn key(base: &str, api_key: &str, model: &str) -> ProviderKey {
     (
@@ -45,7 +46,14 @@ fn is_known_modality_token(raw: &str) -> bool {
     let lower = raw.to_ascii_lowercase();
     matches!(
         lower.as_str(),
-        "text" | "image" | "images" | "audio" | "speech" | "video" | "file" | "pdf"
+        "text"
+            | "image"
+            | "images"
+            | "audio"
+            | "speech"
+            | "video"
+            | "file"
+            | "pdf"
             | "application/pdf"
             | "embedding"
             | "decision"
@@ -169,10 +177,17 @@ pub async fn model_image_support(
     app: tauri::AppHandle,
     model: String,
     base_url: Option<String>,
-    api_key: Option<String>,
+    provider_id: Option<String>,
 ) -> ImageSupport {
     if let Some(base) = base_url {
-        return api_support(&base, api_key.as_deref().unwrap_or(""), &model);
+        return match crate::storage::provider_credential(
+            &app,
+            provider_id.as_deref().unwrap_or(""),
+            &base,
+        ) {
+            Ok(key) => api_support(&base, &key, &model),
+            Err(_) => ImageSupport::from(None, "provider_unconfigured"),
+        };
     }
     match crate::model_library::gguf(&app, &model).await {
         Ok(m) => local_support(&m.details()),
@@ -198,7 +213,9 @@ mod tests {
             Some(true)
         );
         assert_eq!(
-            metadata_image_input(&json!({"modalities":{"input":["text","image/png","image/jpeg","audio/wav","video/mp4","application/pdf"]}})),
+            metadata_image_input(
+                &json!({"modalities":{"input":["text","image/png","image/jpeg","audio/wav","video/mp4","application/pdf"]}})
+            ),
             Some(true)
         );
         assert_eq!(
@@ -296,7 +313,7 @@ mod tests {
             write!(socket,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",body.len(),body).unwrap();
         });
         let result =
-            crate::api_inference::api_test_connection(base.clone(), "fixture-token".into())
+            crate::api_inference::test_connection_inner(base.clone(), "fixture-token".into())
                 .await
                 .unwrap();
         assert_eq!(result.models.len(), 3);

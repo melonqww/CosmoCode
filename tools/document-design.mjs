@@ -22,6 +22,6 @@ Object.assign(designSchema.properties, {
 });
 Object.assign(slidesSchema.items.properties, {
     notes: { type: 'string', maxLength: 8000, description: 'Speaker notes, preserved separately from visible slide text.' },
-    image: { type: 'object', description: 'For image layout: image={source:"path.png",alt:"Description",caption:"Optional"}. Local project PNG/JPEG; no cropping.', properties: { source: { type: 'string', maxLength: 2000 }, alt: { type: 'string', maxLength: 2000 }, caption: { type: 'string', maxLength: 300 } }, required: ['source', 'alt'], additionalProperties: false },
+    image: { type: 'object', description: 'For image layout: image={source:"path.png",alt:"Description",caption:"Optional"}. Local project PNG/JPEG; no cropping.', properties: { width:{type:'integer',minimum:80,maximum:1200}, source: { type: 'string', maxLength: 2000 }, alt: { type: 'string', maxLength: 2000 }, caption: { type: 'string', maxLength: 300 } }, required: ['source', 'alt'], additionalProperties: false },
     steps: { type: 'array', minItems: 2, maxItems: 6, description: 'For process layout: ordered editable steps.', items: { type: 'object', properties: { title: { type: 'string', maxLength: 80 }, body: { type: 'string', maxLength: 240 } }, required: ['title'], additionalProperties: false } }
 });

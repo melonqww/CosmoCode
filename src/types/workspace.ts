@@ -14,6 +14,7 @@ import type { SkillTextRange } from "../components/SkillComposerHighlight";
 import type { TaskMemory } from "../lib/taskMemory";
 import type { TokenUsage } from "../lib/tokenUsage";
 import type { UserQuestion } from "../lib/userQuestions";
+import type { GeneratedImageRecord, ImageGenerationState } from "../lib/imageGeneration/types";
 
 export type Attachment = {
   docxSource?: import('../../tools/docx-contract.mjs').DocxSource;
@@ -62,6 +63,8 @@ export type Message = {
   recoveryOptions?: import("../lib/inferenceRecovery").RecoveryOptions;
   model?: string;
   activity?: AgentEvent[];
+  generatedImages?: GeneratedImageRecord[];
+  imageGeneration?: ImageGenerationState;
 };
 
 export type SubagentStatus = "queued" | "running" | "completed" | "failed" | "stopped";
@@ -89,6 +92,7 @@ export type SubagentMeta = {
   error?: string;
   messagesToParent?: SubagentParentMessage[];
   artifacts?: import("../lib/chatLifecycle").DocumentArtifact[];
+  generatedImages?: GeneratedImageRecord[];
   createdAt: number;
   finishedAt?: number;
 };
@@ -180,7 +184,8 @@ export type ApiModelOverride = {
 export type ApiProviderEntry = {
   label?: string;
   baseUrl: string;
-  apiKey: string;
+  hasCredential?: boolean;
+  credentialRevision?: string;
   model: string;
   speechModel?: string;
   models?: string[];
@@ -197,7 +202,8 @@ export type ApiProviderConfig = {
   speechUseApi?: boolean;
   preset: ApiPresetKey;
   baseUrl: string;
-  apiKey: string;
+  hasCredential?: boolean;
+  credentialRevision?: string;
   model: string;
   speechModel?: string;
   models?: string[];

@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { ModelSetupState } from "../../lib/modelSetup";
+import { useSdRuntimeStatus } from "../../lib/sdEngine";
 import { t } from "../../i18n";
 
 type InstallProgress = {
@@ -20,6 +21,8 @@ export function ModelSetup({ setup }: { setup: ModelSetupState }) {
   const [error, setError] = useState("");
   const [installing, setInstalling] = useState(false);
   const [progress, setProgress] = useState<InstallProgress | null>(null);
+  const sd = useSdRuntimeStatus();
+  const [sdManualError, setSdManualError] = useState("");
 
   useEffect(() => {
     let disposed = false;
@@ -202,6 +205,79 @@ export function ModelSetup({ setup }: { setup: ModelSetupState }) {
       {(error || setup.error || (!setup.connected && setup.runtimeState === "invalid" && setup.runtimeError)) && (
         <p role="alert" className="setup-model-error">
           {error || (setup.error ? t(setup.error) : setup.runtimeError)}
+        </p>
+      )}
+      <div className="runtime-connection-divider" style={{ margin: "16px 0", borderTop: "1px solid var(--line)" }} />
+      <div className="runtime-connection-top">
+        <div className="runtime-identity">
+          <span className="runtime-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <rect x="3" y="4" width="18" height="16" rx="3" />
+              <circle cx="9" cy="10" r="1.6" />
+              <path d="m4 17 5-5 4 4 3-3 4 4" />
+            </svg>
+          </span>
+          <div>
+            <h2>{t("Диффузионный движок")}</h2>
+            <p>{t("Универсальный движок для локальных моделей изображений (stable-diffusion.cpp)")}</p>
+          </div>
+        </div>
+        <span className={"runtime-status " + (sd.status.installed ? "connected" : "")} role="status">
+          <i />
+          {sd.installing
+            ? sd.percent !== null
+              ? t("Скачивание… {{percent}}%", { percent: sd.percent })
+              : t("Скачивание…")
+            : sd.loading
+              ? t("Проверяем…")
+              : sd.status.installed
+                ? t("Установлен")
+                : t("Не найден")}
+        </span>
+      </div>
+      <div className="runtime-connection-bottom">
+        <span title={sd.status.path ?? undefined}>
+          {sd.status.installed
+            ? sd.status.backend
+              ? t("stable-diffusion.cpp · {{backend}}", { backend: sd.status.backend.toUpperCase() })
+              : "stable-diffusion.cpp"
+            : t("Нужен только для локальной генерации изображений")}
+        </span>
+        <div>
+          {!sd.loading && (
+            sd.installing ? (
+              <span className="runtime-download-inline" role="status">
+                {sd.percent !== null
+                  ? t("Скачивание… {{percent}}%", { percent: sd.percent })
+                  : t("Скачивание…")}
+              </span>
+            ) : (
+              <>
+                <button type="button" onClick={() => void sd.install()}>
+                  {t(sd.status.installed ? "Обновить движок" : "Установить движок")}
+                </button>
+                {!sd.status.installed && (
+                  <button
+                    type="button"
+                    className="runtime-launch"
+                    onClick={() => {
+                      setSdManualError("");
+                      void openUrl("https://github.com/leejet/stable-diffusion.cpp/releases").catch(() =>
+                        setSdManualError(t("Не удалось открыть сайт")),
+                      );
+                    }}
+                  >
+                    {t("Скачать вручную")}
+                  </button>
+                )}
+              </>
+            )
+          )}
+        </div>
+      </div>
+      {(sd.error || sdManualError) && (
+        <p role="alert" className="setup-model-error">
+          {sd.error || sdManualError}
         </p>
       )}
     </section>

@@ -63,7 +63,7 @@ CosmoCode includes a Hugging Face GGUF catalog that evaluates models against you
 
 - **Local and cloud in one place** — switch freely between local GGUF models and API providers (OpenRouter, Google Gemini, OpenAI, DeepSeek, xAI Grok, or any OpenAI-compatible endpoint).
 - **Structured organization** — group chats into folders and multi-folder projects, branch conversations into forks, and jump across long threads with the message rail.
-- **Documents and personal notes** — keep important files in a central document library alongside rich personal notes, ready to reference in any conversation.
+- **Documents and personal notes** — keep important files in a central document and image library alongside rich personal notes, ready to reference in any conversation.
 
 <p align="center">
   <img src="assets/screenshots/library-en.png" alt="CosmoCode document library, personal notes, and Obsidian tabs" width="100%">
@@ -111,27 +111,27 @@ Connect your local Obsidian vault directly inside CosmoCode:
 
 ## Quick start (Windows x64 Beta)
 
-CosmoCode is currently in **beta (`0.4.1`)** and targets **Windows x64**.
+CosmoCode is currently in **beta (`0.5.0`)** and targets **Windows x64**.
 
 1. **Download the installer** — get the `-setup.exe` from [GitHub Releases](https://github.com/melonqww/CosmoCode/releases) and verify its SHA-256 checksum against `SHA256SUMS.txt` from the same release. *(GitHub source archives contain source code only.)*
 2. **Install** — setup includes bundled adapters and runtime resources. If WebView2 or the x64 Microsoft Visual C++ Runtime are missing or outdated, setup downloads hash-verified packages from Microsoft (requires Internet access and may require Windows administrator approval). You can choose whether CosmoCode starts at Windows sign-in.
 3. **Connect a model**:
    - *Local:* install a compatible llama.cpp runtime from the application when prompted, then download a GGUF model from the built-in catalog. Existing compatible weights in a local Ollama store can also be reused without starting Ollama.
-   - *Cloud API:* open **Settings → Model settings**, enter your provider URL and API key, and enable the models you want to use.
+   - *Cloud API:* open **Settings → Model settings**, enter your provider URL, save the API key using the write-only field, and enable the models you want to use.
 4. **Add a project folder** (optional) — attach one or more folders when you want the assistant to search or edit files. Review your access mode first and start with a test folder or a Git-tracked repository.
 
 > **Beta notes:** Current beta installers may be unsigned; check the release notes for signing status and do not bypass Windows security warnings for unverified files. Export important chats and back up project files before testing new builds.
 
 ---
 
-## What's new in 0.4.1
+## What's new in 0.5.0
 
-- Model memory retention presets in Model settings (**Unload immediately (0s)**, **60s**, **5 min**, **30 min**), immediate unload when `keep_alive = 0`, and staged local model handoff when switching models mid-chat or returning from a local subagent.
-- Smarter OOM and context failure recovery: memory/context errors no longer trigger pointless retry loops, and interrupted turns offer inline recovery actions to adjust context or switch to a lighter model without losing progress.
-- Background task status pill, restart/budget pause labels, crash recovery checks for interrupted tools and pending paid API requests, missed-automation review banners with duplicate-run prevention, combined main + subagent token/cost totals with provider-confirmed vs estimated billing separation, and per-chat API spend limits with confirmation prompts.
-- Local runtime improvements: accurate resident memory estimation for MoE models (enabling 35B MoE launches on 32 GB machines), removed the legacy 8K context step in favor of 16K/32K floors, fixed always-thinking model finalization and context planning (`deepseek-r1:8b`), fixed server-switch VRAM race and Whisper wait spin, and set parameter-based local output limits (12K for `< 12B`, 30K for `>= 12B`).
+- **Image generation in chat and subagents** through compatible API providers or separately installed stable-diffusion.cpp and local weights, with capability-driven controls, progress, cancellation, and API budget gates.
+- **An in-app image gallery and mini-editor** with navigation, zoom, crop/resize, color adjustments, undo/redo, basic color-based cutout and erase/restore masks, separate versions, and Downloads export. Originals are preserved; basic cutout is not AI subject segmentation.
+- **Reusable image materials** in the library, personal notes, Word documents, and PowerPoint slides, with source links and embedded document snapshots. English model guidance is simplified for models up to 4B parameters.
+- **Safer credentials, downloads, and updates**: native-only stored API keys, pinned runtime assets with SHA-256 verification, bounded archive/provider processing, and visible update-check/retry errors.
 
-See [release notes](docs/release-notes/0.4.1.md) for changes, checks and limitations.
+See [release notes](docs/release-notes/0.5.0.md) and the [image workflow](docs/images.md) for supported operations, checks, and limitations.
 
 ## Supported platforms and models
 
@@ -148,7 +148,7 @@ Model capabilities — including tool calling, reasoning controls, and context l
 
 ## Privacy, data, and security boundaries
 
-- **Local-first storage:** Chats, notes, preferences, and checkpoints are stored locally in `%LOCALAPPDATA%/CosmoCode/UserData` (SQLite). API keys are protected using Windows DPAPI tied to your Windows account. Portable profile exports intentionally omit API keys.
+- **Local-first storage:** Chats, notes, preferences, and checkpoints are stored locally in `%LOCALAPPDATA%/CosmoCode/UserData` (SQLite). API keys are protected using Windows DPAPI tied to your Windows account and selected by provider identifier in native code rather than returned to the interface. Portable profile exports intentionally omit API keys.
 - **External network access:** Cloud API requests can include your conversation, attachments, project files, and retrieved Obsidian notes. Web search, Hugging Face catalog queries, model downloads, and external integrations also contact network services even when chat inference runs locally.
 - **Not an OS sandbox:** Tool access modes control confirmation prompts, not operating-system isolation. Approved shell commands, LSP servers, and MCP servers run with your Windows user account's privileges. Review unfamiliar skills, MCP servers, documents, and web content before granting access.
 

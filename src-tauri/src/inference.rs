@@ -893,7 +893,7 @@ async fn stream_chat(
                 if value["done"]==true&&monitor&&clipped&&value["done_reason"]=="length"{value["done_reason"]=json!("context_limit");}
                 if emit_value(value,channel,&mut transcript,&mut meter)?{return Ok(transcript)}
                 emitted+=1;
-                if monitor&&emitted%64==0{
+                if monitor&&emitted.is_multiple_of(64){
                     // Tokenizer calls during generation may queue behind the slot.
                     // The hard per-request output cap enforces the actual bound.
                     transcript.context_tokens=(input_count.tokens+emitted).min(threshold);
@@ -1043,10 +1043,7 @@ pub async fn suspend_model_task(
     };
     let mut unloaded = false;
     if unload.unwrap_or(true) && !model.starts_with("api:") && !kept_by_other {
-        unloaded = app
-            .state::<Engine>()
-            .unload_if_unused(&app, &model)
-            .await;
+        unloaded = app.state::<Engine>().unload_if_unused(&app, &model).await;
     }
     crate::resource_scheduler::notify_changed(&app);
     Ok(json!({
@@ -1068,9 +1065,10 @@ pub async fn resume_model_task(
     {
         let mut tasks = state.0.lock().await;
         if let Some(prev) = tasks.suspended.remove(&request_id) {
-            tasks
-                .active
-                .insert(request_id, model.filter(|m| !m.trim().is_empty()).unwrap_or(prev));
+            tasks.active.insert(
+                request_id,
+                model.filter(|m| !m.trim().is_empty()).unwrap_or(prev),
+            );
         } else if let Some(m) = model.filter(|m| !m.trim().is_empty()) {
             tasks.active.entry(request_id).or_insert(m);
         }
@@ -1083,11 +1081,12 @@ pub async fn unload_idle_model(
     app: tauri::AppHandle,
     model: Option<String>,
 ) -> Result<bool, String> {
-    let unloaded = if let Some(name) = model.filter(|m| !m.trim().is_empty() && !m.starts_with("api:")) {
-        app.state::<Engine>().unload_if_unused(&app, &name).await
-    } else {
-        app.state::<Engine>().relieve_async(&app).await
-    };
+    let unloaded =
+        if let Some(name) = model.filter(|m| !m.trim().is_empty() && !m.starts_with("api:")) {
+            app.state::<Engine>().unload_if_unused(&app, &name).await
+        } else {
+            app.state::<Engine>().relieve_async(&app).await
+        };
     if unloaded {
         crate::resource_scheduler::notify_changed(&app);
     }
@@ -1142,8 +1141,14 @@ mod residency_tests {
         // Suspend parent-1 for subagent handoff
         let model = map.active.remove("parent-1").unwrap();
         map.suspended.insert("parent-1".into(), model);
-        assert!(!map.is_active("qwen4:35b"), "suspended parent must not block unload");
-        assert!(map.contains_model_ignore_case("qwen4:35b"), "suspended parent must remain protected from model deletion");
+        assert!(
+            !map.is_active("qwen4:35b"),
+            "suspended parent must not block unload"
+        );
+        assert!(
+            map.contains_model_ignore_case("qwen4:35b"),
+            "suspended parent must remain protected from model deletion"
+        );
 
         // Another active chat on the same model still prevents unload
         map.active.insert("other-chat".into(), "qwen4:35b".into());

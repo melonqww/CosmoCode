@@ -85,9 +85,178 @@ pub(super) fn clear_api_keys(value: &mut Value) {
     }
 }
 
+// Only native code may decrypt keys. IPC receives metadata, never protected/plaintext values.
+pub(super) fn public_settings(value: &mut Value) {
+    fn redact(entry: &mut Value) {
+        if let Some(fields) = entry.as_object_mut() {
+            let has = fields
+                .get("apiKey")
+                .and_then(Value::as_str)
+                .is_some_and(|s| !s.is_empty());
+            fields.remove("apiKey");
+            fields.insert("hasCredential".into(), json!(has));
+            fields.remove("credentialBaseUrl");
+        }
+    }
+    if let Some(provider) = value.get_mut("apiProvider") {
+        redact(provider);
+        if let Some(entries) = provider.get_mut("providers").and_then(Value::as_object_mut) {
+            for entry in entries.values_mut() {
+                redact(entry);
+            }
+        }
+    }
+}
+pub(super) fn bind_legacy_keys(value: &mut Value) {
+    fn bind(entry: &mut Value) {
+        if entry["apiKey"].as_str().is_some_and(|s| !s.is_empty())
+            && !entry["credentialBaseUrl"].is_string()
+        {
+            entry["credentialBaseUrl"] = entry["baseUrl"].clone();
+        }
+    }
+    if let Some(provider) = value.get_mut("apiProvider") {
+        bind(provider);
+        let root_key = provider["apiKey"].clone();
+        let root_url = provider["baseUrl"].clone();
+        let preset = provider["preset"].as_str().unwrap_or("").to_owned();
+        if let Some(entries) = provider.get_mut("providers").and_then(Value::as_object_mut) {
+            if let Some(entry) = entries.get_mut(&preset) {
+                if entry.get("apiKey").is_none()
+                    && root_key.as_str().is_some_and(|s| !s.is_empty())
+                    && entry["baseUrl"] == root_url
+                {
+                    entry["apiKey"] = root_key;
+                }
+            }
+            for entry in entries.values_mut() {
+                bind(entry);
+            }
+        }
+    }
+}
+pub(super) fn merge_public_settings(value: &mut Value, old: &Value) -> Result<(), String> {
+    fn merge(entry: &mut Value, old: &Value) -> Result<(), String> {
+        if entry.get("apiKey").is_some() || entry.get("credentialBaseUrl").is_some() {
+            return Err("CREDENTIAL_WRITE_ONLY".into());
+        }
+        if let Some(fields) = entry.as_object_mut() {
+            fields.remove("hasCredential");
+            for key in ["apiKey", "credentialBaseUrl", "credentialRevision"] {
+                if let Some(v) = old.get(key) {
+                    fields.insert(key.into(), v.clone());
+                }
+            }
+        }
+        Ok(())
+    }
+    if let Some(provider) = value.get_mut("apiProvider") {
+        // Root duplicates the selected provider; never copy the previous preset's key.
+        let preset = provider["preset"].as_str().unwrap_or("").to_owned();
+        let old_provider = &old["apiProvider"];
+        let source = if old_provider["preset"] == preset {
+            old_provider
+        } else {
+            &old_provider["providers"][&preset]
+        };
+        merge(provider, source)?;
+        if let Some(entries) = provider.get_mut("providers").and_then(Value::as_object_mut) {
+            for (id, entry) in entries {
+                let source = old_provider["providers"]
+                    .get(id)
+                    .or_else(|| (old_provider["preset"] == id.as_str()).then_some(old_provider))
+                    .unwrap_or(&Value::Null);
+                merge(entry, source)?;
+            }
+        }
+    }
+    Ok(())
+}
+pub(super) fn credential_from_settings(
+    settings: &Value,
+    provider_id: &str,
+    base_url: &str,
+) -> Result<String, String> {
+    let provider = &settings["apiProvider"];
+    let entry = provider["providers"]
+        .get(provider_id)
+        .or_else(|| (provider["preset"] == provider_id).then_some(provider))
+        .ok_or("CREDENTIAL_PROVIDER_MISSING")?;
+    let canonical = |raw: &str| -> Result<String, String> {
+        let mut url = reqwest::Url::parse(raw.trim()).map_err(|_| "CREDENTIAL_ENDPOINT_INVALID")?;
+        if !matches!(url.scheme(), "https" | "http")
+            || !url.username().is_empty()
+            || url.password().is_some()
+            || url.query().is_some()
+            || url.fragment().is_some()
+        {
+            return Err("CREDENTIAL_ENDPOINT_INVALID".into());
+        }
+        url.set_path(url.path().trim_end_matches('/').to_owned().as_str());
+        Ok(url.to_string())
+    };
+    let requested = canonical(base_url)?;
+    if canonical(entry["baseUrl"].as_str().unwrap_or(""))? != requested {
+        return Err("CREDENTIAL_ENDPOINT_CHANGED".into());
+    }
+    let key = entry["apiKey"].as_str().unwrap_or("");
+    if !key.is_empty() && canonical(entry["credentialBaseUrl"].as_str().unwrap_or(""))? != requested
+    {
+        return Err("CREDENTIAL_ENDPOINT_CHANGED".into());
+    }
+    Ok(key.to_owned())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn public_projection_and_merge_never_return_or_erase_stored_credentials() {
+        let mut raw = json!({"apiProvider":{"preset":"openai","baseUrl":"https://api.openai.com/v1","apiKey":"synthetic-key","providers":{"openai":{"baseUrl":"https://api.openai.com/v1","apiKey":"synthetic-key","model":"m"},"custom":{"baseUrl":"http://localhost:1234/v1","apiKey":""}}}});
+        bind_legacy_keys(&mut raw);
+        let mut public = raw.clone();
+        public_settings(&mut public);
+        assert!(!public.to_string().contains("synthetic-key"));
+        assert!(public["apiProvider"]["providers"]["openai"]["hasCredential"] == true);
+        public["apiProvider"]["providers"]["openai"]["model"] = json!("m2");
+        merge_public_settings(&mut public, &raw).unwrap();
+        assert_eq!(
+            credential_from_settings(&public, "openai", "https://api.openai.com/v1/").unwrap(),
+            "synthetic-key"
+        );
+        assert!(credential_from_settings(&public, "openai", "https://example.invalid/v1").is_err());
+        assert!(
+            credential_from_settings(&public, "openai", "https://api.openai.com/v1?key=bad")
+                .is_err()
+        );
+        public["apiProvider"]["providers"]["openai"]["baseUrl"] =
+            json!("https://example.invalid/v1");
+        assert!(credential_from_settings(&public, "openai", "https://example.invalid/v1").is_err());
+        let mut tampered = json!({"apiProvider":{"preset":"openai","apiKey":"new-plaintext"}});
+        assert!(merge_public_settings(&mut tampered, &raw).is_err());
+        assert_eq!(
+            credential_from_settings(&raw, "custom", "http://localhost:1234/v1").unwrap(),
+            ""
+        );
+        assert!(credential_from_settings(&raw, "missing", "http://localhost:1234/v1").is_err());
+    }
+
+    #[test]
+    fn materializing_legacy_root_provider_does_not_drop_its_key() {
+        let mut old = json!({"apiProvider":{"preset":"openai","baseUrl":"https://api.openai.com/v1","apiKey":"legacy-synthetic"}});
+        bind_legacy_keys(&mut old);
+        let mut public = old.clone();
+        public_settings(&mut public);
+        public["apiProvider"]["providers"] = json!({"openai":{"baseUrl":"https://api.openai.com/v1","model":"m","hasCredential":true}});
+        merge_public_settings(&mut public, &old).unwrap();
+        assert_eq!(
+            credential_from_settings(&public, "openai", "https://api.openai.com/v1").unwrap(),
+            "legacy-synthetic"
+        );
+        public_settings(&mut public);
+        assert!(!public.to_string().contains("legacy-synthetic"));
+    }
 
     #[test]
     fn export_redacts_primary_and_custom_keys_without_changing_settings() {

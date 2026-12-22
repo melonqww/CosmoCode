@@ -24,19 +24,33 @@ fn database(app: &tauri::AppHandle) -> Result<Connection, String> {
 }
 
 fn pdf_sources(db: &Connection, chat_id: &str, query: &str) -> Result<Vec<Value>, String> {
-    let mut statement = db.prepare("SELECT id,data FROM messages WHERE chat_id=?1 AND role='user' ORDER BY position")
+    let mut statement = db
+        .prepare("SELECT id,data FROM messages WHERE chat_id=?1 AND role='user' ORDER BY position")
         .map_err(|error| error.to_string())?;
-    let rows = statement.query_map([chat_id], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))
+    let rows = statement
+        .query_map([chat_id], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })
         .map_err(|error| error.to_string())?;
     let mut sources = Vec::new();
     for row in rows {
         let (message_id, data) = row.map_err(|error| error.to_string())?;
         let message: Value = serde_json::from_str(&data).map_err(|error| error.to_string())?;
-        for (index, attachment) in message["attachments"].as_array().into_iter().flatten().enumerate() {
-            let source_key = if attachment["pdfSource"]["version"] == 1 { "pdfSource" }
-                else if attachment["docxSource"]["version"] == 1 { "docxSource" }
-                else if attachment["xlsxSource"]["version"] == 1 { "xlsxSource" }
-                else { continue; };
+        for (index, attachment) in message["attachments"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .enumerate()
+        {
+            let source_key = if attachment["pdfSource"]["version"] == 1 {
+                "pdfSource"
+            } else if attachment["docxSource"]["version"] == 1 {
+                "docxSource"
+            } else if attachment["xlsxSource"]["version"] == 1 {
+                "xlsxSource"
+            } else {
+                continue;
+            };
             sources.push(json!({
                 "name": unpack(db, attachment["name"].clone())?,
                 (source_key): attachment[source_key].clone(),
@@ -46,31 +60,62 @@ fn pdf_sources(db: &Connection, chat_id: &str, query: &str) -> Result<Vec<Value>
     }
     sources.reverse();
     let query = query.to_lowercase();
-    sources.sort_by_key(|source| !query.contains(&source["name"].as_str().unwrap_or("").to_lowercase()));
+    sources.sort_by_key(|source| {
+        !query.contains(&source["name"].as_str().unwrap_or("").to_lowercase())
+    });
     let mut seen = std::collections::HashSet::new();
-    sources.retain(|source| seen.insert(source["pdfSource"]["id"].as_str().or_else(||source["docxSource"]["id"].as_str()).or_else(||source["xlsxSource"]["id"].as_str()).unwrap_or("").to_owned()));
+    sources.retain(|source| {
+        seen.insert(
+            source["pdfSource"]["id"]
+                .as_str()
+                .or_else(|| source["docxSource"]["id"].as_str())
+                .or_else(|| source["xlsxSource"]["id"].as_str())
+                .unwrap_or("")
+                .to_owned(),
+        )
+    });
     sources.truncate(8);
     for source in &mut sources {
-        let key = if source.get("xlsxSource").is_some() { "xlsxSource" } else if source.get("docxSource").is_some() { "docxSource" } else { "pdfSource" };
+        let key = if source.get("xlsxSource").is_some() {
+            "xlsxSource"
+        } else if source.get("docxSource").is_some() {
+            "docxSource"
+        } else {
+            "pdfSource"
+        };
         source[key] = unpack(db, source[key].take())?;
     }
     Ok(sources)
 }
 
 #[tauri::command]
-pub async fn load_history_pdf_sources(app: tauri::AppHandle, chat_id: String, query: Option<String>) -> Result<Vec<Value>, String> {
-    tauri::async_runtime::spawn_blocking(move || pdf_sources(&database(&app)?, &chat_id, query.as_deref().unwrap_or("")))
-        .await.map_err(|error| error.to_string())?
+pub async fn load_history_pdf_sources(
+    app: tauri::AppHandle,
+    chat_id: String,
+    query: Option<String>,
+) -> Result<Vec<Value>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        pdf_sources(&database(&app)?, &chat_id, query.as_deref().unwrap_or(""))
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
 pub async fn read_history_pdf_attachment(
-    app: tauri::AppHandle, chat_id: String, message_id: String, attachment_index: usize,
-    page: u32, view: bool,
+    app: tauri::AppHandle,
+    chat_id: String,
+    message_id: String,
+    attachment_index: usize,
+    page: u32,
+    view: bool,
 ) -> Result<Value, String> {
     let reader_app = app.clone();
-    let (name, data) = tauri::async_runtime::spawn_blocking(move || library_attachment(&reader_app, &chat_id, &message_id, attachment_index))
-        .await.map_err(|error| error.to_string())??;
+    let (name, data) = tauri::async_runtime::spawn_blocking(move || {
+        library_attachment(&reader_app, &chat_id, &message_id, attachment_index)
+    })
+    .await
+    .map_err(|error| error.to_string())??;
     crate::documents::extract_document_attachment(app, name, data, Some(page), Some(view)).await
 }
 // Large strings are stored once, shared by tool history and its visible activity.
@@ -530,7 +575,11 @@ mod audit_tests {
     #[test]
     fn xlsx_sources_restore_typed_cells_without_unpacking_the_binary() {
         let db = fixture();
-        db.execute("INSERT INTO chats(id,position,data) VALUES('xlsx-chat',0,'{}')", []).unwrap();
+        db.execute(
+            "INSERT INTO chats(id,position,data) VALUES('xlsx-chat',0,'{}')",
+            [],
+        )
+        .unwrap();
         let source = json!({"version":1,"id":"xlsx-fixture","documentId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","sha256":"fixture-hash","sheets":[{"name":"Data","cells":[{"cell":"A1","type":"string","value":"0012"},{"cell":"B1","type":"formula","formula":"=SUM(A2:A3)","value":6000,"calculated":true}]}]});
         let message = json!({"attachments":[{"name":"book.xlsx","dataUrl":"original binary".repeat(1000),"xlsxSource":source}]});
         let data = encoded(&db, &message, "message:xlsx-chat:0").unwrap();
@@ -544,7 +593,11 @@ mod audit_tests {
     #[test]
     fn docx_sources_restore_blocks_and_images_only_from_the_selected_chat() {
         let db = fixture();
-        db.execute("INSERT INTO chats(id,position,data) VALUES('docx-chat',0,'{}')", []).unwrap();
+        db.execute(
+            "INSERT INTO chats(id,position,data) VALUES('docx-chat',0,'{}')",
+            [],
+        )
+        .unwrap();
         let source = json!({"version":1,"id":"docx-fixture","blocks":[{"block":1,"text":"tail evidence".repeat(1000)}],"images":[{"image":1,"dataUrl":"data:image/jpeg;base64,".to_owned()+&"A".repeat(5000)}]});
         let message = json!({"attachments":[{"name":"notes.docx","dataUrl":"original file".repeat(1000),"docxSource":source}]});
         let data = encoded(&db, &message, "message:docx-chat:0").unwrap();
@@ -559,7 +612,11 @@ mod audit_tests {
     fn pdf_sources_restore_indexes_without_unpacking_file_data_and_stay_in_chat() {
         let db = fixture();
         for chat in ["pdf-chat", "other-chat"] {
-            db.execute("INSERT INTO chats(id,position,data) VALUES(?1,0,'{}')", [chat]).unwrap();
+            db.execute(
+                "INSERT INTO chats(id,position,data) VALUES(?1,0,'{}')",
+                [chat],
+            )
+            .unwrap();
             for position in 0..10 {
                 let message = json!({"attachments":[{"name":format!("document-{position}.pdf"),
                     "dataUrl":"pdf-binary-data".repeat(1000),
@@ -568,14 +625,25 @@ mod audit_tests {
                 db.execute("INSERT INTO messages(chat_id,position,id,role,data) VALUES(?1,?2,?3,'user',?4)",params![chat,position,format!("message-{position}"),data]).unwrap();
             }
         }
-        let binary_hash = format!("{:x}", Sha256::digest("pdf-binary-data".repeat(1000).as_bytes()));
-        db.execute("DELETE FROM blob_refs WHERE hash=?1", [&binary_hash]).unwrap();
-        db.execute("DELETE FROM blobs WHERE hash=?1", [&binary_hash]).unwrap();
+        let binary_hash = format!(
+            "{:x}",
+            Sha256::digest("pdf-binary-data".repeat(1000).as_bytes())
+        );
+        db.execute("DELETE FROM blob_refs WHERE hash=?1", [&binary_hash])
+            .unwrap();
+        db.execute("DELETE FROM blobs WHERE hash=?1", [&binary_hash])
+            .unwrap();
         let sources = pdf_sources(&db, "pdf-chat", "Read document-0.pdf").unwrap();
         assert_eq!(sources.len(), 8);
         assert_eq!(sources[0]["name"], "document-0.pdf");
-        assert!(sources.iter().all(|source| source["historyPdf"]["chatId"] == "pdf-chat" && source.get("dataUrl").is_none()));
-        assert_eq!(sources[0]["pdfSource"]["pages"][0]["text"], "source text".repeat(1000));
+        assert!(sources
+            .iter()
+            .all(|source| source["historyPdf"]["chatId"] == "pdf-chat"
+                && source.get("dataUrl").is_none()));
+        assert_eq!(
+            sources[0]["pdfSource"]["pages"][0]["text"],
+            "source text".repeat(1000)
+        );
         assert!(pdf_sources(&db, "missing-chat", "").unwrap().is_empty());
     }
     #[test]
@@ -932,10 +1000,10 @@ fn search_saved_context(
                     value[key] = unpack(&tx, field)?;
                 }
             }
-            crate::source_index::index_message(&tx, &chat_id, position as usize, &value)?;
+            crate::source_index::index_message(&tx, chat_id, position as usize, &value)?;
         }
     }
-    let result = crate::source_index::search(&tx, &chat_id, &query, before_position)?;
+    let result = crate::source_index::search(&tx, chat_id, query, before_position)?;
     tx.commit().map_err(|e| e.to_string())?;
     Ok(result)
 }

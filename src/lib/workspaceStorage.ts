@@ -47,17 +47,10 @@ export async function initializeWorkspace() {
     const raw = localStorage.getItem("photon-workspace-settings-v1");
     if (raw) {
       const saved = JSON.parse(raw);
-      const nativeSettings = cache["photon-workspace-settings-v1"] as {apiProvider?: typeof saved.apiProvider} | undefined;
-      const nativeProvider = nativeSettings?.apiProvider;
-      const credentialsMatch = (a: unknown, b: unknown) => !a || a === b;
-      const legacyProviders = Object.entries(saved?.apiProvider?.providers ?? {});
-      const safeToClear = saved?.apiProvider && nativeProvider &&
-        credentialsMatch(saved.apiProvider.apiKey, nativeProvider.apiKey) &&
-        legacyProviders.every(([id, entry]) => credentialsMatch((entry as {apiKey?:string})?.apiKey, nativeProvider.providers?.[id]?.apiKey));
-      if (safeToClear) {
-        if ("apiKey" in saved.apiProvider) saved.apiProvider.apiKey = "";
+      if (cache.__legacyCredentialsDurable === true && saved?.apiProvider) {
+        delete saved.apiProvider.apiKey;
         for (const provider of Object.values(saved.apiProvider.providers ?? {})) {
-          if (provider && typeof provider === "object" && "apiKey" in provider) (provider as {apiKey:string}).apiKey = "";
+          if (provider && typeof provider === "object") delete (provider as {apiKey?:string}).apiKey;
         }
         localStorage.setItem("photon-workspace-settings-v1", JSON.stringify(saved));
       }

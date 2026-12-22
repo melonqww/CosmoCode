@@ -36,6 +36,8 @@ Prepare the pinned skill fixtures once with Internet access, then run the local 
 ```powershell
 node tools/prepare-skill-fixtures.mjs
 npm run test:regression
+cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+cargo clippy --locked --manifest-path src-tauri/Cargo.toml --offline --lib -- -D warnings
 cargo test --manifest-path src-tauri/Cargo.toml --offline --lib
 npm run check:publish
 ```

@@ -36,9 +36,17 @@ PDF attachments use `tools/pdf-source.mjs` for indexing, OCR, and bounded page r
 
 Search attribution is retained in tool results and source displays. The native bridge gives the adapter an application-owned metadata cache so Stack Exchange cache and backoff state can survive separate adapter processes. API keys are passed only to the selected keyed provider.
 
+## Images and provider credentials
+
+`src/lib/imageGeneration/` and `src-tauri/src/image_inference/` route image requests to declared API protocols or a separate stable-diffusion.cpp CLI. The gallery/viewer/editor stay inside the application, support both themes, and keep edits as separate raster versions with source and recipe metadata. Basic cutout uses color similarity and user mask strokes, not a downloaded segmentation model. `tools/saved-images.mjs` and `tools/image-materials.mjs` confine saved-image references and embed snapshots into Word/PowerPoint; notes use native file blocks. See [image support](images.md).
+
+Stored API credentials remain DPAPI-protected in native preferences. Bootstrap returns credential-presence/revision metadata, not keys. Chat, image, speech, and provider-metadata commands select credentials by provider identifier and validate their configured endpoint. New key input is write-only; portable exports omit keys. Legacy preference migration preserves saved credentials and rejects incomplete decryption atomically.
+
+`runtime_install.rs` shares bounded verified transfers, ZIP parsing, and owned staging between SD and llama installers. Executable releases are pinned by asset size and SHA-256; Hugging Face model components use immutable repository revisions and LFS digests. Updates require native release metadata, matching downloaded contents, and an integrity receipt before installer launch. These checks do not establish an independent audit or protect against a compromised Windows account.
+
 ## Application identity and builds
 
-The current application version is 0.4.1. Persistent user/project memory is shared through `src/lib/persistentMemory.ts` and native `persistent_memory.rs`. `/goal` uses the agent loop to continue multi-step work. Scheduled automations are stored through workspace preferences and dispatched by the running React application; they are not a standalone Windows scheduling service. Native `app_updater.rs` checks and downloads the project's GitHub releases.
+The current application version is 0.5.0. Persistent user/project memory is shared through `src/lib/persistentMemory.ts` and native `persistent_memory.rs`. `/goal` uses the agent loop to continue multi-step work. Scheduled automations are stored through workspace preferences and dispatched by the running React application; they are not a standalone Windows scheduling service. Native `app_updater.rs` checks and downloads the project's GitHub releases.
 
 The active bundle ID is `io.github.melonqww.cosmocode`, with CosmoCode as the Windows publisher. The shared profile remains at `%LOCALAPPDATA%/CosmoCode/UserData`. Old bundle IDs and preference-key names remain only where needed for data compatibility. Renaming them blindly would disconnect existing settings and conversations.
 

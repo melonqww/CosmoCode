@@ -77,6 +77,7 @@ import {
   reliabilityInstruction,
   selectTaskTools,
   toolProfile,
+  imageMaterialInstruction,
   isPlainConversation,
 } from "../taskTools";
 import {
@@ -100,11 +101,11 @@ async function runWithToolsInternal(options: AgentRunOptions) {
   const messages = options.messages,
     guard = options.guard ?? new ToolLoopGuard();
   let profile = toolProfile(options.profile ?? options.model);
-  if (!options.model.startsWith("api:") && !options.profile) {
+  if (!options.model.startsWith("api:")) {
     try {
       const installed = await invoke<{ models: { name: string; details?: { parameter_size?: string } }[] }>("local_models");
       const size = installed.models.find(item => item.name === options.model)?.details?.parameter_size;
-      if (size) profile = toolProfile(`${options.model}/${size}`);
+      if (size) profile = toolProfile(`${size}/${options.profile ?? options.model}`);
     } catch { /* Keep the moderate fallback when engine metadata is unavailable. */ }
   }
   const query =
@@ -376,6 +377,7 @@ async function runWithToolsInternal(options: AgentRunOptions) {
           (options.planning
             ? planningModeInstruction
             : reliabilityInstruction(profile) +
+              (active.some(t=>t.function.name==="place_saved_image")?imageMaterialInstruction(profile):"") +
               scenarioInstructions(
                 active.map((tool) => tool.function.name),
                 options.noteFiles,
@@ -637,7 +639,7 @@ async function runWithToolsInternal(options: AgentRunOptions) {
     emptyFinalRetries = 0;
     forceTextSummary = false;
     if (toolsStopped && response.toolCalls.some((call) => call.function.name !== "update_plan"))
-      throw Error("Предел действий достигнут. История выполненной работы сохранена.");
+      throw Error(t("Предел действий достигнут. История выполненной работы сохранена."));
     if (response.content.trim())
       options.onActivity({
         id: crypto.randomUUID(),
@@ -1090,8 +1092,8 @@ async function runWithToolsInternal(options: AgentRunOptions) {
                   if (ev.subagent.name) {
                     ev.title =
                       status === "running"
-                        ? `Субагент работает: ${ev.subagent.name}`
-                        : `Субагент создан: ${ev.subagent.name}`;
+                        ? t("Субагент работает: {{name}}", { name: ev.subagent.name })
+                        : t("Субагент создан: {{name}}", { name: ev.subagent.name });
                   }
                   ev.detail = JSON.stringify(
                     {
@@ -1228,6 +1230,9 @@ async function runWithToolsInternal(options: AgentRunOptions) {
                     : r.error || `Subagent '${r.name}' ${r.status}`,
               };
               if (r.artifacts.length === 1) ev.artifact = r.artifacts[0];
+              if (r.generatedImages?.length && ev.subagent) {
+                ev.subagent = { ...ev.subagent, generatedImages: r.generatedImages };
+              }
               // Return a compact English summary so parent chat context stays clean even with 40+ subagents.
               out = JSON.stringify(
                 {
@@ -1240,6 +1245,18 @@ async function runWithToolsInternal(options: AgentRunOptions) {
                   filesModified: r.filesModified,
                   toolErrors: r.toolErrors,
                   messagesToParent: r.messagesToParent.map((m) => ({ status: m.status, text: m.text })),
+                  ...(r.generatedImages?.length
+                    ? {
+                        generatedImages: r.generatedImages.map((img) => ({
+                          id: img.id,
+                          path: img.path,
+                          format: img.format,
+                          width: img.width,
+                          height: img.height,
+                          aspectRatio: img.aspectRatio,
+                        })),
+                      }
+                    : {}),
                   summary: r.answer,
                   ...(r.error ? { error: r.error } : {}),
                   note: r.note,
@@ -1369,13 +1386,13 @@ async function runWithToolsInternal(options: AgentRunOptions) {
           );
         if (name !== "update_plan" && toolsStopped) {
           failureKind = "limit";
-          throw Error("Достигнут предел действий задачи. Уже выполненная работа сохранена.");
+          throw Error(t("Достигнут предел действий задачи. Уже выполненная работа сохранена."));
         }
         if (name !== "update_plan" && !["ask_user", "wait_for_user"].includes(name)) {
           if (!options.goalMode && (!guard.consume(profile.actions) || !guard.consumeCompletionAction())) {
             toolsStopped = true;
             failureKind = "limit";
-            throw Error("Достигнут предел действий задачи. Уже выполненная работа сохранена.");
+            throw Error(t("Достигнут предел действий задачи. Уже выполненная работа сохранена."));
           }
           goalIdleTurns = 0;
         }
@@ -1470,6 +1487,7 @@ async function runWithToolsInternal(options: AgentRunOptions) {
             "delete_path",
             "run_command",
             "create_personal_note",
+            "place_saved_image",
           ].includes(name) ||
             mcpCandidates.has(name) || obsidianWrites.has(name) || ["memory_update", "create_automation", "spawn_subagent"].includes(name))
         ) {
@@ -1614,7 +1632,7 @@ async function runWithToolsInternal(options: AgentRunOptions) {
           event.title = "Автоматизация создана";
         } else if (name === "create_skill") {
           if (!managedIntegrations) throw Error("Managed skill creation is unavailable in this chat.");
-          if (options.planning) throw Error("Создание скиллов недоступно в режиме планирования");
+          if (options.planning) throw Error(t("Создание скиллов недоступно в режиме планирования"));
           const policy = await invoke<{ requiresApproval: boolean }>("skills_create_policy", {
             requestId: options.requestId,
           });
@@ -1692,7 +1710,7 @@ async function runWithToolsInternal(options: AgentRunOptions) {
           for (const requested of requestedNames) {
             if (!byName.has(requested)) {
               const entry = mcpCandidates.get(requested);
-              if (!entry) throw Error("Инструмент недоступен: " + requested);
+              if (!entry) throw Error(t("Инструмент недоступен: {{name}}", { name: requested }));
               const definition = await mcpDefinition(entry);
               all.push(definition);
               byName.set(requested, definition);
@@ -1716,7 +1734,7 @@ async function runWithToolsInternal(options: AgentRunOptions) {
             const key = mcpFunctionName(entry),
               old = mcpCandidates.get(key);
             if (old && (old.serverId !== entry.serverId || old.name !== entry.name))
-              throw Error("Конфликт имён инструментов MCP");
+              throw Error(t("Конфликт имён инструментов MCP"));
             mcpCandidates.set(key, entry);
           }
           event.actionState = "verified";
@@ -1854,7 +1872,7 @@ async function runWithToolsInternal(options: AgentRunOptions) {
       }
       if (loopStopped) {
         if (name === "ask_user" || name === "wait_for_user") {
-          throw Error("Обнаружены повторные заблокированные вопросы. Уже полученные ответы и выполненная работа сохранены.");
+          throw Error(t("Обнаружены повторные заблокированные вопросы. Уже полученные ответы и выполненная работа сохранены."));
         }
         for (const remaining of calls.slice(index + 1))
           messages.push({

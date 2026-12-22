@@ -22,6 +22,7 @@ pub(super) fn is_read_only(name: &str) -> bool {
             | "read_word_document"
             | "read_spreadsheet"
             | "list_note_folders"
+            | "list_image_materials"
             | "read_web_page"
             | "web_search"
             | "news_search"

@@ -174,6 +174,7 @@ export function listSubagentModels(params: {
       hardware,
       reserveRAMGB,
     });
+    const isImageGenerator = m.capabilities?.includes("image-generation") === true;
     options.push({
       id: m.name,
       displayName: modelDisplayName(m.name),
@@ -181,6 +182,7 @@ export function listSubagentModels(params: {
       sizeGB: m.size !== undefined && m.size > 0 ? Math.round((m.size / GiB) * 10) / 10 : undefined,
       maxContext,
       fitsNow: fit.fits,
+      isImageGenerator,
       fitNote:
         m.name === parentModel
           ? "resident (same as parent)"
@@ -193,8 +195,25 @@ export function listSubagentModels(params: {
   }
 
   for (const item of getEnabledApiModels(apiConfig)) {
-    options.push({ id: item.apiId, displayName: formatApiModelName(item.modelId), kind: "api",
-      providerLabel: item.presetLabel, maxContext: getApiModelContextWindow(apiConfig, item.apiId) ?? 128000, fitsNow: true });
+    const entry = apiConfig?.providers?.[item.preset];
+    const outOverride = entry?.modelOverrides?.[item.modelId]?.outputModalities;
+    const outDiscovered = entry?.modelModalities?.[item.modelId]?.output;
+    const isImageGenerator = Boolean(
+      outOverride?.includes("image") ||
+        outDiscovered?.includes("image") ||
+        /(?:^|\/)(?:gpt-image|imagen|grok-imagine|flux|sdxl|sd3|seedream|gemini-[^/]*-image|gemini-nano-banana)/i.test(
+          item.modelId,
+        ),
+    );
+    options.push({
+      id: item.apiId,
+      displayName: formatApiModelName(item.modelId),
+      kind: "api",
+      providerLabel: item.presetLabel,
+      maxContext: getApiModelContextWindow(apiConfig, item.apiId) ?? 128000,
+      fitsNow: true,
+      isImageGenerator,
+    });
   }
 
   return options;

@@ -48,6 +48,7 @@ export type AgentEvent = {
     status: "queued" | "running" | "completed" | "failed" | "stopped";
     messagesToParent?: { id: string; text: string; status?: string; sentAt: number }[];
     artifacts?: DocumentArtifact[];
+    generatedImages?: import("./imageGeneration/types").GeneratedImageRecord[];
     stepCount?: number;
   };
   id?: string;

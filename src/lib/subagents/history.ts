@@ -1,4 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
+import { t } from "../../i18n";
 import type { Chat } from "../../types/workspace";
 
 export function renameSubagentChat(
@@ -26,7 +27,7 @@ export function renameSubagentChat(
                   ...m,
                   activity: m.activity.map((e) =>
                     e.subagent?.id === subagentId
-                      ? { ...e, title: `Субагент создан: ${clean}`, subagent: { ...e.subagent, name: clean } }
+                      ? { ...e, title: t("Субагент создан: {{name}}", { name: clean }), subagent: { ...e.subagent, name: clean } }
                       : e,
                   ),
                 }

@@ -751,7 +751,7 @@ export function ObsidianWorkspace({
       const dataUrl = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result ?? ""));
-        reader.onerror = () => reject(new Error("Не удалось прочитать изображение"));
+        reader.onerror = () => reject(new Error(t("Не удалось прочитать изображение")));
         reader.readAsDataURL(file);
       });
       const assetPath = await invoke<string>("obsidian_save_asset", {

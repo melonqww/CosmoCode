@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { t } from "../i18n";
 import reviewed from "../../tools/mcp-catalog.json";
 import { localSkills, skillsChanged, type Skill } from "./skills";
 import { localMcp, type McpProgress } from "./mcp";
@@ -90,7 +91,9 @@ export function refreshCatalogs(force = false, cachedOnly = false): Promise<void
         finishTransfer(
           transfer,
           "failed",
-          `Не удалось проверить источников: ${sources.errors.length}. Подробности — в настройках обновлений.`,
+          t("Не удалось проверить источников: {{count}}. Подробности — в настройках обновлений.", {
+            count: sources.errors.length,
+          }),
         );
       else finishTransfer(transfer, "completed");
     } catch (error) {

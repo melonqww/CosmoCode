@@ -5,6 +5,8 @@ import { useTranslation } from "react-i18next";
 import { t } from "../../i18n";
 import { hfRepo, localHfModels, useHfCatalog, useHfFacets, type HfModel } from "../../lib/huggingFace";
 import { HfModelCard } from "./HfModelCard";
+import { LocalModelsFolderCard } from "./LocalModelsFolderCard";
+import { useSdRuntimeStatus } from "../../lib/sdEngine";
 import type { ModelSetupState } from "../../lib/modelSetup";
 import { DeleteConfirmation } from "../DeleteConfirmation";
 import { SnapSlider } from "../ui/SnapSlider";
@@ -92,8 +94,16 @@ function PageArrow({ back = false }: { back?: boolean }) {
   );
 }
 
-export function ModelCatalog({ setup }: { setup: ModelSetupState }) {
+export function ModelCatalog({
+  setup,
+  onOpenEngineSettings,
+}: {
+  setup: ModelSetupState;
+  onOpenEngineSettings?: () => void;
+}) {
   useTranslation();
+  const sd = useSdRuntimeStatus();
+  const hasLocalImageModels = setup.models.some((m) => m.capabilities?.includes("image-generation"));
   const filterId = useId();
   const [query, setQuery] = useState(""),
     [availability, setAvailability] = useState("all");
@@ -376,6 +386,7 @@ export function ModelCatalog({ setup }: { setup: ModelSetupState }) {
             onChange={(event) => setQuery(event.target.value)}
           />
         </label>
+        <LocalModelsFolderCard onRefresh={() => setup.refresh(true)} refreshing={setup.loading} />
         <button
           type="button"
           className="catalog-filter-toggle"
@@ -431,6 +442,24 @@ export function ModelCatalog({ setup }: { setup: ModelSetupState }) {
             <p className="catalog-local-count" role="status">
               {t("Найдено моделей: {{count}}", { count: rows.length })}
             </p>
+          )}
+          {!sd.loading && !sd.status.installed && (hasLocalImageModels || task === "text-to-image") && (
+            <div className="catalog-download-note" role="status" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+              <span>
+                {t(
+                  "Для запуска локальных моделей генерации изображений нужен универсальный диффузионный движок.",
+                )}
+              </span>
+              {onOpenEngineSettings && (
+                <button
+                  type="button"
+                  className="catalog-inline-action"
+                  onClick={onOpenEngineSettings}
+                >
+                  {t("Установить движок")}
+                </button>
+              )}
+            </div>
           )}
           {setup.error && (
             <p className="catalog-error" role="alert">

@@ -52,6 +52,8 @@ import { useTranslation } from "react-i18next";
 import { SettingsSidebar, type SettingsCategory } from "./components/SettingsSidebar";
 import { modelDisplayName, contextChoices } from "./lib/modelCatalog";
 import { useModelSetup } from "./lib/modelSetup";
+import { useSdRuntimeStatus } from "./lib/sdEngine";
+import { DiffusionEngineModal } from "./components/models/DiffusionEngineModal";
 import { modelLinkLimit } from "./lib/messageLinks";
 import { LinkHelpModal } from "./components/chat/MessageLinkUI";
 import { enableChatNotifications, notifyChatFinished } from "./lib/notifications";
@@ -287,6 +289,20 @@ function App() {
   useEffect(() => {
     if (modelSetup.connected || modelSetup.models.some(m => m.name.startsWith("gguf:"))) void advisor.refresh();
   }, [modelSetup.connected, modelSetup.models, advisor.refresh]);
+  const sdEngine = useSdRuntimeStatus();
+  const [sdModalDismissed, setSdModalDismissed] = useState(false);
+  const hasLocalImageModel = modelSetup.models.some((m) =>
+    m.capabilities?.includes("image-generation"),
+  );
+  const showDiffusionModal =
+    hasLocalImageModel && !sdEngine.loading && !sdEngine.status.installed && !sdModalDismissed;
+  useEffect(() => {
+    const onFocus = () => {
+      void modelSetup.refresh(false);
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [modelSetup.refresh]);
   const shownSearchNotices = useRef(new Set<string>());
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [planningEnabled, setPlanningEnabled] = useState(false);
@@ -451,13 +467,14 @@ function App() {
     requestId: string;
     spentUSD: number;
     limitUSD: number;
+    costIncomplete?: boolean;
     model: string;
     chatTitle: string;
   } | null>(null);
   const budgetQueue = useRef<
     {
       requestId: string;
-      info: { requestId: string; spentUSD: number; limitUSD: number; model: string; chatTitle: string };
+      info: { requestId: string; spentUSD: number; limitUSD: number; costIncomplete?: boolean; model: string; chatTitle: string };
       resolve: (allowed: boolean) => void;
     }[]
   >([]);
@@ -474,6 +491,7 @@ function App() {
     requestId?: string;
     spentUSD: number;
     limitUSD: number;
+    costIncomplete?: boolean;
     model: string;
     chatTitle: string;
   }) {
@@ -959,7 +977,7 @@ function App() {
     const target=isActiveApiModel?resolveApiTarget(activeModelId):null;
     const command=isActiveApiModel?"api_model_thinking_support":"model_thinking_support";
     if((isActiveApiModel&&!target)||(!isActiveApiModel&&!modelSetup.connected&&!activeModelId.startsWith("gguf:")))return;
-    const args=target?{baseUrl:target.baseUrl,apiKey:target.apiKey,model:target.modelId}:{model:activeModelId};
+    const args=target?{baseUrl:target.baseUrl,providerId:target.providerId,model:target.modelId}:{model:activeModelId};
     void invoke<{mode:string;values:(string|boolean)[];default?:string|boolean}>(command,args)
       .then(controls=>{if(alive)setActiveThinking({model:activeModelId,...controls});})
       .catch(()=>{});
@@ -2184,10 +2202,12 @@ function App() {
         createPortal(
           <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={t("Лимит расходов API")}>
             <div className="modal-card budget-modal-card">
-              <h3>{t("Достигнут лимит расходов API")}</h3>
+              <h3>{t(budgetPrompt.costIncomplete ? "Стоимость генерации неизвестна" : "Достигнут лимит расходов API")}</h3>
               <p>
                 {t(
-                  "В чате «{{chat}}» уже израсходовано ≈ ${{spent}} (лимит: ${{limit}}). Продолжить работу с моделью {{model}}?",
+                  budgetPrompt.costIncomplete
+                    ? "В чате «{{chat}}» часть стоимости изображений неизвестна. Подтверждённые или оценённые расходы: ≈ ${{spent}}, лимит: ${{limit}}. Продолжить работу с моделью {{model}}?"
+                    : "В чате «{{chat}}» уже израсходовано ≈ ${{spent}} (лимит: ${{limit}}). Продолжить работу с моделью {{model}}?",
                   {
                     chat: budgetPrompt.chatTitle,
                     spent: budgetPrompt.spentUSD.toFixed(budgetPrompt.spentUSD < 0.01 ? 4 : 2),
@@ -2240,6 +2260,7 @@ function App() {
             }}
             openSearch={openSearchSettings}
             category={settingsCategory}
+            onCategoryChange={setSettingsCategory}
             advisor={advisor}
             assessment={assessHardware(
               advisor.hardware,
@@ -2587,7 +2608,7 @@ function App() {
                       ...settings.apiProvider,
                       preset: settings.apiProvider?.preset ?? "openrouter",
                       baseUrl: settings.apiProvider?.baseUrl ?? "https://openrouter.ai/api/v1",
-                      apiKey: settings.apiProvider?.apiKey ?? "",
+                      hasCredential: settings.apiProvider?.hasCredential ?? false,
                       model: settings.apiProvider?.model ?? "",
                       models: settings.apiProvider?.models ?? [],
                       enabled: true,
@@ -2813,6 +2834,14 @@ function App() {
           onSubmit={addProject}
         />
       )}
+      <DiffusionEngineModal
+        open={showDiffusionModal}
+        installing={sdEngine.installing}
+        percent={sdEngine.percent}
+        error={sdEngine.error}
+        onInstall={() => sdEngine.install()}
+        onClose={() => setSdModalDismissed(true)}
+      />
       </div>
     </div>
   );

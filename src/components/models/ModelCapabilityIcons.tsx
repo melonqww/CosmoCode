@@ -10,8 +10,10 @@ type CapItem = {
 
 function buildCapabilityItems(modalities: ResolvedModalities): CapItem[] {
   const items: CapItem[] = [];
-  const hasText = modalities.input.includes("text") || modalities.output.includes("text");
-  if (hasText) {
+  const hasTextOutput = modalities.output.includes("text");
+  const hasTextInput = modalities.input.includes("text");
+  const isPureImageGen = !hasTextOutput && modalities.output.includes("image");
+  if (hasTextOutput || (hasTextInput && !isPureImageGen)) {
     items.push({
       id: "text",
       kind: "input",

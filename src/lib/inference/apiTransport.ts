@@ -20,7 +20,7 @@ export function apiTransport(target: ApiTarget | null): InferenceTransport {
       return invokeStream("api_stream_chat", {
         requestId: request.requestId,
         baseUrl: target.baseUrl,
-        apiKey: target.apiKey,
+        providerId: target.providerId,
         model: target.modelId,
         messages: toOpenAiMessages(request.messages, preserveReasoning),
         tools: override?.supportsTools !== false && request.tools.length > 0 ? request.tools : undefined,
