@@ -15,6 +15,11 @@ pub(super) fn is_read_only(name: &str) -> bool {
             | "read_multiple_files"
             | "list_directory"
             | "search_files"
+            | "test_env_list"
+            | "test_env_read"
+            | "test_env_programs"
+            | "agent_browser_current"
+            | "agent_browser_logs"
             | "get_file_info"
             | "code_search"
             | "code_intelligence"
@@ -94,7 +99,11 @@ mod tests {
             config: Default::default(),
             names: vec!["read_text_file".into()],
             schemas: HashMap::new(),
+            file_scope: None,
+            allowed_documents: Default::default(),
+            allowed_images: Vec::new(),
             read_versions: Arc::new(Mutex::new(HashMap::new())),
+            test_environment: None,
         };
         assert!(ensure_tool(&session, "read_text_file").is_ok());
         for name in ["read_text_file_extra", "READ_TEXT_FILE", "write_file", ""] {

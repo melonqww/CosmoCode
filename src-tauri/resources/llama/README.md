@@ -1,4 +1,4 @@
-# llama.cpp runtime for CosmoCode 0.5.1
+# llama.cpp runtime for CosmoCode 0.6.0
 
 Local text and image-input inference uses a compatible Windows x64 llama-server executable and its matching backend DLLs. A running Ollama service is not required. Model weights are downloaded separately.
 
@@ -19,3 +19,5 @@ The executable SHA-256 forms part of its runtime identity. The current implement
 The active backend produces text and can accept images when both the runtime and the model have the required support and projector files. EngineCapabilities describes these abilities. Image creation uses a separate stable-diffusion.cpp backend, not this text runtime. Audio and video generation are not implemented by this backend; modality identifiers alone do not establish support.
 
 No llama.cpp binaries are committed in this directory. See [architecture](../../../docs/architecture.md) and [release checks](../../../docs/releases.md) for packaging and validation.
+
+Vision projectors are optional companions, not universal family-wide files. The catalog pins known supported exact Qwen3.5 2B/4B/9B GGUF sources and validates projector identity, metadata and integrity; other sources require a declared compatible match. The interface must not report confirmed image input if the file or runtime support is missing. Actual image inference requires suitable local hardware, weights and projector.

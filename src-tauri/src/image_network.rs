@@ -63,7 +63,7 @@ fn public_ip(ip: IpAddr) -> bool {
         }
     }
 }
-fn public_url(raw: &str) -> Result<Url, String> {
+pub(crate) fn public_url(raw: &str) -> Result<Url, String> {
     if raw.len() > 8192 {
         return Err("IMAGE_URL_BLOCKED".into());
     }
@@ -97,7 +97,7 @@ fn public_url(raw: &str) -> Result<Url, String> {
     }
     Ok(url)
 }
-fn validated_addresses(addrs: Vec<SocketAddr>) -> Result<Vec<SocketAddr>, String> {
+pub(crate) fn validated_addresses(addrs: Vec<SocketAddr>) -> Result<Vec<SocketAddr>, String> {
     if addrs.is_empty()
         || addrs.len() > 64
         || addrs.iter().any(|a| a.port() != 443 || !public_ip(a.ip()))

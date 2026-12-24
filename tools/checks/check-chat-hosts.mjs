@@ -37,7 +37,7 @@ const storage=new Map();const localStorage={getItem:k=>storage.get(k)??null,setI
 Object.assign(globalThis,{window,document:window.document,HTMLElement:window.HTMLElement,Element:window.Element,Node:window.Node,localStorage,IS_REACT_ACT_ENVIRONMENT:true});
 Object.assign(window,{localStorage,setTimeout,clearTimeout,setInterval:trackedSetInterval,clearInterval});
 globalThis.requestAnimationFrame=()=>0;globalThis.cancelAnimationFrame=()=>{};
-const nativeCalls=[];globalThis.hostIPC=async(name,args)=>{nativeCalls.push({name,args});if(name==='count_local_tokens')return {tokens:100,estimated:true};if(name==='prepare_agent_tools')return {tools:[],status:[]};if(name==='read_project_directory')return [];if(name==='persistent_memory_get')return {entries:[]};if(name==='model_thinking_support')return {mode:'configurable',values:[true,false]};if(name==='skills_list')return {installed:[],custom:[],damaged:[]};if(name==='mcp_index')return [];return {};};
+const nativeCalls=[];globalThis.hostIPC=async(name,args)=>{nativeCalls.push({name,args});if(name==='test_environment_status')return {exists:false};if(name==='obsidian_scoped_materials')return {items:[]};if(name==='obsidian_storage_revision')return 'fixture-storage-revision';if(name==='obsidian_agent_recall')return {vaultName:'Fixture',totalNotes:2,notes:[{relativePath:'allowed/source.md',excerpt:'Fixture knowledge fragment',startLine:4,endLine:7,relatedPaths:['allowed/related.md']}]};if(name==='count_local_tokens')return {tokens:100,estimated:true};if(name==='prepare_agent_tools')return {tools:[],status:[]};if(name==='read_project_directory')return [];if(name==='persistent_memory_get')return {entries:[]};if(name==='model_thinking_support')return {mode:'configurable',values:[true,false]};if(name==='skills_list')return {installed:[],custom:[],damaged:[]};if(name==='mcp_index')return [];return {};};
 const {ObsidianMiniChat}=await import(pathToFileURL(path.join(directory,'mini.mjs')).href);
 const {runChatSend,runSubagentTask,SubagentExecutionQueue}=await import(pathToFileURL(path.join(directory,'hosts.mjs')).href);
 const done={content:'fixture reply',thinking:'',done:true,promptTokens:10,outputTokens:2,doneReason:'stop',stage:'answer',resetContent:false,contextTokens:12};
@@ -57,7 +57,7 @@ globalThis.hostLoop=args=>{captured=args;ready.resolve();return gate.promise;};
 await draft('Read this vault only');let running;
 await act(async()=>{running=hostView.handleSend();await ready.promise;});
 assert.equal(captured.obsidianVaultPath,props.vaultPath);assert.equal(captured.obsidianPrimary,true);
-assert.equal(captured.managedIntegrations,false);
+assert.equal(captured.managedIntegrations,false);assert(JSON.stringify(captured.messages).includes('allowed/related.md'));assert(captured.messages.some(m=>typeof m.content==='string'&&m.content.includes('"startLine":4')));
 assert(!captured.roots?.includes('D:/other-vault'));
 await act(async()=>root.render(React.createElement(ObsidianMiniChat,{...props,hidden:true})));
 assert.equal(captured.canceled(),false);assert(!nativeCalls.some(x=>x.name==='cancel_local_chat'));
@@ -79,11 +79,28 @@ const trace={role:'tool',tool_name:'read_text_file',content:'Actual read marker'
 globalThis.hostLoop=async args=>{captured=args;assert.equal(args.obsidianVaultPath,props.vaultPath);if(++attempts===1){args.messages.push(trace);return {...done,doneReason:'context_limit',content:'partial'};}return done;};
 globalThis.hostCompact=async args=>{compactInput=args;return {summary:'{"goal":"fixture prior task"}',historyStart:0};};
 await draft('Continue after context limit');await act(async()=>hostView.handleSend());
-assert.equal(attempts,2);assert(compactInput.interrupted.reasoning.includes('Actual read marker'));
+assert.equal(attempts,2);assert(compactInput.interrupted.reasoning.includes('Actual read marker'));assert(JSON.stringify(compactInput.referenceMessages).includes('allowed/related.md'));assert(JSON.stringify(captured.messages).includes('allowed/source.md'));
 assertResidency(captured.requestId);
 for(const old of before)assert.deepEqual(hostView.stored.messages.find(x=>x.id===old.id),old);
 assert.equal(hostView.stored.messages.at(-1).run.status,'completed');
 console.log('PASS actual vault context-limit recovery passes tool provenance to compaction and preserves original saved messages');
+const beforeRevision=structuredClone(hostView.stored.messages),originalRevisionIPC=globalThis.hostIPC;
+globalThis.hostIPC=async(name,args)=>name==='obsidian_storage_revision'?'updated-storage-visibility':originalRevisionIPC(name,args);
+globalThis.hostLoop=async args=>{assert(args.obsidianStorageScope.allowUploads);const prompt=JSON.stringify(args.messages);assert(!prompt.includes('Actual read marker'));assert(!prompt.includes('fixture prior task'));return done;};
+await draft('Find another file in Storage');await act(async()=>hostView.handleSend());
+for(const old of beforeRevision)assert.deepEqual(hostView.stored.messages.find(item=>item.id===old.id),old);
+globalThis.hostIPC=originalRevisionIPC;
+console.log('PASS actual mini-chat send drops stale Storage context after native visibility revision changes');
+const previousMini=structuredClone(hostView.stored.messages);
+await act(async()=>root.render(React.createElement(ObsidianMiniChat,{...props,agentExclusions:['D:/selected-vault/note.md']})));
+globalThis.hostLoop=async args=>{
+ assert.equal(args.restrictedScope,true);assert.deepEqual(args.obsidianExclusions,['D:/selected-vault/note.md']);
+ const modelInput=JSON.stringify(args.messages);assert(!modelInput.includes('Actual read marker'));assert(!modelInput.includes('The user currently has this note open: note.md'));
+ return done;
+};
+await draft('Find permitted notes');await act(async()=>hostView.handleSend());
+for(const old of previousMini)assert.deepEqual(hostView.stored.messages.find(item=>item.id===old.id),old);
+console.log('PASS actual mini-chat host drops revoked prior context and excluded note metadata while preserving visible messages');
 const residencyBeforeApi=nativeCalls.filter(x=>['begin_model_task','finish_model_task'].includes(x.name)).length;
 await act(async()=>root.render(React.createElement(ObsidianMiniChat,{...props,vaultPath:'D:/api-vault',defaultModel:'api:openai:fixture',localModels:[],apiProvider:{enabled:true,preset:'openai',baseUrl:'https://example.invalid/v1',hasCredential: true,model:'fixture',models:['fixture'],providers:{}}})));
 globalThis.hostLoop=async args=>{assert(args.model.startsWith('api:'));assert.equal(args.managedIntegrations,false);return done;};
@@ -98,28 +115,47 @@ const host={parentChatId:'parent',parentChatTitle:'Parent',parentMessageId:'turn
 for(const failure of [false,true,"cancel"]){
  const childQueue=new SubagentExecutionQueue();
  const result=await runSubagentTask({host,args:{name:'Host fixture',task:'Read selected project only',model:'fixture-model'},parentCanceled:()=>false,onParentEventUpdate(){},queue:childQueue,executeLoop:async input=>{assert.deepEqual(input.roots,['D:/selected-project']);assert.equal(await input.approve({name:'run_command',args:{},reason:'fixture'}),false);if(failure==='cancel'){childQueue.stop(chats.at(-1).id);assert.equal(input.canceled(),true);throw Error('fixture stopped');}if(failure)throw Error('fixture unavailable');return done;}});
- assert.equal(prepared.mode,'auto');assert.equal(result.status,failure==='cancel'?'stopped':failure?'failed':'completed',JSON.stringify(result));assert.equal(result.completed,!failure);
+ assert.equal(prepared.mode,'auto');assert.equal(prepared.testEnvironmentOwner.chatId,chats.at(-1).id);assert.equal(prepared.testEnvironmentOwner.projectId,'p');assert.equal(result.status,failure==='cancel'?'stopped':failure?'failed':'completed',JSON.stringify(result));assert.equal(result.completed,!failure);
 }
 console.log('PASS actual subagent execution preserves project roots, denied confirmations, failure and cancellation status');
 
 const noop=()=>{};
-for(const projectMode of [false,true])for(const outcome of ["done","error","cancel","context","stalled_context"]){
+for(const projectMode of [false,true])for(const outcome of ["done","error","cancel","context","stalled_context","restricted","memory_off","hybrid","test_env_deleted"]){
  let mainChats=[{id:'main-chat',title:'Main fixture',projectId:projectMode?'project':null,localModel:'fixture-model',messages:[{id:'old-user',role:'user',text:'Earlier request'},{id:'old-assistant',role:'assistant',text:'Earlier answer',toolTrace:[{role:'tool',tool_name:'read_text_file',content:'Saved original trace'}]}]}];
- const selected=mainChats[0];const originalMessages=structuredClone(selected.messages);let modelRequests=0,mainCompact;const notices=[];
+ const selected=mainChats[0];if(outcome==="test_env_deleted"){selected.testEnvironmentUsed=true;selected.testEnvironmentId="env-fixture-old";selected.testEnvironmentRevision="stale-revision";selected.testEnvironmentProjectId=projectMode?"project":null;selected.contextSummary="SECRET_TEST_ENV_SUMMARY";}if(outcome==="restricted"||outcome==="memory_off"){selected.agentAccess={obsidian:projectMode,attachments:false,materials:false};selected.contextSummary="SECRET_SUMMARY";selected.restoredFiles=["D:/selected-project/private/secret.txt"];}const originalMessages=structuredClone(selected.messages);let modelRequests=0,mainCompact;const notices=[];
  globalThis.hostCompact=async args=>{mainCompact=args;return {id:'fixture-version',summary:JSON.stringify({goal:'Earlier goal',requirements:[],decisions:[],facts:[],artifacts:[],pending_tasks:[],open_questions:[],uncertainties:[]}),historyStart:0,sourceMessageIds:[],retainedTokens:100,summaryTokens:20,createdAt:Date.now(),model:'fixture-model'};};
  const mainIPC=globalThis.hostIPC;
  globalThis.hostIPC=async(name,args)=>{if(name==='load_history_pdf_sources'||name==='load_task_memory_sources')return [];if(name==='search_context_fragments')return {fragments:[],pendingMessages:0};if(name==='project_rules')return '';if(name==='project_repo_map')return {mapText:''};if(name==='persistent_memory_get')return {entries:[]};return mainIPC(name,args);};
- globalThis.hostLoop=async args=>{modelRequests++;if(modelRequests>6)throw Error('Unbounded context retry');assert.deepEqual(prepared.roots,projectMode?['D:/selected-project']:[]);assert.deepEqual(args.subagentHost?.project.folderPaths??[],projectMode?['D:/selected-project']:[]);assert.equal(args.obsidianVaultPath,undefined);if(outcome==='error')throw Error('fixture unavailable');if(outcome==='cancel'){ctx.activeInference.current.get(selected.id).cancel=true;throw Error('fixture stopped');}if(outcome==='stalled_context')return {...done,content:'partial',doneReason:'context_limit'};if(outcome==='context'&&modelRequests===1){args.messages.push({role:'tool',tool_name:'read_text_file',content:'Main recovery marker'});args.onHistory?.();return {...done,content:'partial',doneReason:'context_limit'};}return done;};
+ globalThis.hostLoop=async args=>{modelRequests++;if(modelRequests>6)throw Error('Unbounded context retry');assert.deepEqual(prepared.roots,projectMode?['D:/selected-project']:[]);assert.equal(prepared.testEnvironmentOwner.chatId,'main-chat');assert.equal(prepared.testEnvironmentOwner.projectId,projectMode?'project':null);if(outcome==='test_env_deleted'){assert(!args.restrictedScope);assert(args.managedIntegrations);const prompt=JSON.stringify(args.messages);for(const old of ['Saved original trace','SECRET_TEST_ENV_SUMMARY','Earlier request'])assert(!prompt.includes(old));}if(outcome==='restricted'||outcome==='memory_off'){
+   assert.equal(args.restrictedScope,true);assert.equal(args.managedIntegrations,false);assert.equal(args.subagentHost,undefined);assert.equal(args.obsidianVaultPath,null);
+   assert.equal(args.pdfAttachments.length,0);const input=JSON.stringify(args.messages);
+   for(const secret of ['SECRET_SUMMARY','Saved original trace','Earlier request','private/secret.txt'])assert(!input.includes(secret),secret);
+ }else{assert.deepEqual(args.subagentHost?.project.folderPaths??[],projectMode?['D:/selected-project']:[]);assert.equal(args.obsidianVaultPath,outcome==='hybrid'?'D:/vault':undefined);if(outcome==='hybrid'){assert(JSON.stringify(args.messages).includes('allowed/source.md'));assert(JSON.stringify(args.messages).includes('allowed/related.md'));}}if(outcome==='error')throw Error('fixture unavailable');if(outcome==='cancel'){ctx.activeInference.current.get(selected.id).cancel=true;throw Error('fixture stopped');}if(outcome==='stalled_context')return {...done,content:'partial',doneReason:'context_limit'};if(outcome==='context'&&modelRequests===1){args.messages.push({role:'tool',tool_name:'read_text_file',content:'Main recovery marker'});args.onHistory?.();return {...done,content:'partial',doneReason:'context_limit'};}return done;};
  const ctx={speechBusy:false,isAppExiting:()=>false,selectedChat:selected,selectedChatId:selected.id,selectedProject:projectMode?{id:'project',name:'Selected project',folderPaths:['D:/selected-project']}:null,pendingChat:null,settings:{localModel:'fixture-model',model:'fixture-model',effort:'Среднее'},draft:'Explain this task',setDraft:noop,pendingLinks:[],setPendingLinks:noop,files:[],setFiles:noop,composerMode:'send',isCurrentChatRunning:false,fileLimit:4,linkLimit:4,draftsReady:true,historyReady:true,resourceScheduler:{ready:true},modelSetup:{connected:true,models:[{name:'fixture-model'}],refresh:async()=>{}},sending:{current:new Set()},activeInference:{current:new Map()},contextLimit:32000,contextUsed:0,hardwareAssessment:{warn:false,recommendedContext:32000},hardwareWarningsEnabled:false,hardwareWarningsHidden:{},hardwareAcknowledged:{current:new Set()},advisor:{hardware:null},shownSearchNotices:{current:new Set()},setMessageEdit:noop,setRevisionSelection:noop,setDiffTarget:noop,setProjectTab:noop,planningEnabled:false,accessMode:'auto',setChats:update=>{mainChats=typeof update==='function'?update(mainChats):update;},setSelectedChatId:noop,selectedChatRef:{current:selected.id},visibleChatRef:{current:selected.id},notificationChats:{current:mainChats},questionSessions:{current:new Map()},usageListener:{current:Promise.resolve()},loadHistoryRange:async(chat,start,end)=>chat.messages.slice(start,end),flushHistory:async()=>{},requestToolApproval:async()=>false,resolveToolApproval:noop,announceChatFinished:noop,setNotice:x=>notices.push(x)};
+ if(outcome==='hybrid')ctx.settings.obsidianVaultPath='D:/vault';
+ if(outcome==='restricted'||outcome==='memory_off'){
+   ctx.settings.obsidianVaultPath='D:/vault';
+   if(outcome==='memory_off'){ctx.settings.obsidianMemoryEnabled=false;selected.agentAccess={};}
+   if(projectMode&&outcome==='restricted'){ctx.selectedProject.agentAccess={obsidian:false};ctx.selectedProject.agentExcludedPaths=['D:/selected-project/private'];}
+ }
+ const callsBefore=nativeCalls.length;
  await runChatSend(ctx,undefined,true);
+ if(outcome==='restricted'||outcome==='memory_off'){
+   const recent=nativeCalls.slice(callsBefore);
+   assert(!recent.some(item=>['obsidian_agent_recall','load_task_memory_sources','load_history_pdf_sources','project_repo_map','project_rules','search_context_fragments'].includes(item.name)));
+   const scope=recent.find(item=>item.name==='prepare_agent_tools')?.args;assert.equal(scope.restrictedScope,true);assert.equal(scope.allowExistingMaterials,outcome==='memory_off');assert.equal(scope.allowAttachments,outcome==='memory_off');if(outcome==='memory_off')assert.equal(scope.vaultFileBoundary,'D:/vault');
+ }
  assert.equal(modelRequests,outcome==='stalled_context'?3:outcome==='context'?2:1,JSON.stringify({outcome,mainChats,notices}));
  assert.equal(mainChats[0].messages.at(-1).run.status,['error','cancel','stalled_context'].includes(outcome)?'interrupted':'completed',JSON.stringify({outcome,mainChats}));
  for(const old of originalMessages)assert.deepEqual(mainChats[0].messages.find(m=>m.id===old.id),old);
- if(outcome==='context')assert(mainCompact.interrupted.reasoning.includes('Main recovery marker'));
+ if(outcome==='context')assert(mainCompact.interrupted.reasoning.includes('Main recovery marker'));if(outcome==='test_env_deleted'){const recent=nativeCalls.slice(callsBefore);assert(recent.some(item=>item.name==='test_environment_status'));assert(!recent.some(item=>['load_task_memory_sources','load_history_pdf_sources','search_context_fragments'].includes(item.name)));}
  assert.equal(ctx.activeInference.current.size,0);assert.equal(ctx.sending.current.size,0);
  globalThis.hostIPC=mainIPC;
 }
 console.log('PASS actual main/project callbacks preserve roots and saved traces across completion, failure, cancel and context recovery');
+console.log('PASS actual main/project scoped sends reject prior summary, trace and source retrieval and do not provide subagent or unconfined host');
+console.log('PASS main/project/subagent host pins test environment owner and withholds deleted workspace history without turning off ordinary project tools');
+console.log('PASS mini, normal and project hosts retain exact allowed graph/source lines, global memory disable suppresses prior context and leaves other categories independent');
 await writeFile(path.join(directory,'coverage.json'),JSON.stringify({fixtureOnly:true,loopIsStubbed:true,compactionIsStubbed:true,renderReplaced:true,covered:['actual vault callback hidden/error/cancel/context-limit','actual subagent roots/approval/failure/cancellation','actual main/project completion, roots, errors, cancellation and context-limit recovery'],notCovered:['native model generation','rendered UI']},null,2));
 
 

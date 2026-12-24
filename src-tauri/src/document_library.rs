@@ -457,3 +457,90 @@ pub(crate) fn image_upload_path(app: &tauri::AppHandle, id: &str) -> Result<Path
     }
     Ok(path)
 }
+
+pub(crate) fn scoped_upload_metadata(
+    app: &tauri::AppHandle,
+    id: &str,
+) -> Result<serde_json::Value, String> {
+    if id.is_empty() || id.len() > 40 || !id.chars().all(|v| v.is_ascii_digit()) {
+        return Err("Material not found.".into());
+    }
+    let raw_dir = root(app)?.join(id);
+    if fs::symlink_metadata(&raw_dir)
+        .map(|meta| !meta.is_dir() || crate::agent_file_scope::is_reparse(&meta))
+        .unwrap_or(true)
+    {
+        return Err("Material not found.".into());
+    }
+    let dir = folder(app, id)?;
+    let meta = dir.join("metadata.json");
+    let content = dir.join("content");
+    for path in [&meta, &content] {
+        let info = fs::symlink_metadata(path).map_err(|_| "Material not found.")?;
+        if !info.is_file()
+            || crate::agent_file_scope::is_reparse(&info)
+            || path.canonicalize().ok().as_ref().and_then(|p| p.parent()) != Some(dir.as_path())
+        {
+            return Err("Material not found.".into());
+        }
+    }
+    if fs::metadata(&meta)
+        .map_err(|_| "Material not found.")?
+        .len()
+        > 16 * 1024
+    {
+        return Err("Material not found.".into());
+    }
+    let data: LibraryUpload =
+        serde_json::from_slice(&fs::read(meta).map_err(|_| "Material not found.")?)
+            .map_err(|_| "Material not found.")?;
+    if data.id != id
+        || data.size > 25 * 1024 * 1024
+        || fs::metadata(&content)
+            .map_err(|_| "Material not found.")?
+            .len()
+            != data.size
+    {
+        return Err("Material not found.".into());
+    }
+    serde_json::to_value(data).map_err(|e| e.to_string())
+}
+pub(crate) fn scoped_upload_content(
+    app: &tauri::AppHandle,
+    id: &str,
+) -> Result<(String, Vec<u8>), String> {
+    use std::io::Read;
+    let item = scoped_upload_metadata(app, id)?;
+    let path = folder(app, id)?.join("content");
+    let mut bytes = Vec::new();
+    fs::File::open(path)
+        .map_err(|_| "Material not found.")?
+        .take(25 * 1024 * 1024 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| "Material not found.")?;
+    if bytes.len() as u64 != item["size"].as_u64().unwrap_or(u64::MAX) {
+        return Err("Material not found.".into());
+    }
+    Ok((
+        item["name"].as_str().unwrap_or("file.txt").to_owned(),
+        bytes,
+    ))
+}
+pub(crate) fn scoped_upload_ids(app: &tauri::AppHandle) -> Result<Vec<String>, String> {
+    let directory = root(app)?;
+    if !directory.is_dir() {
+        return Ok(vec![]);
+    }
+    let mut ids = fs::read_dir(directory)
+        .map_err(|e| e.to_string())?
+        .flatten()
+        .filter_map(|entry| {
+            let key = entry.file_name().to_string_lossy().into_owned();
+            (!key.is_empty() && key.len() <= 40 && key.chars().all(|c| c.is_ascii_digit()))
+                .then_some(key)
+        })
+        .take(2001)
+        .collect::<Vec<_>>();
+    ids.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| b.cmp(a)));
+    Ok(ids)
+}

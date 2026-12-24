@@ -184,13 +184,13 @@ export function outcome(name, result) {
         return { status: 'failed', reason: 'Tool returned no structured result' };
     if (result.error != null || result.isError === true || result.timedOut === true || result.verification?.status === 'failed')
         return { status: 'failed', reason: result.error && typeof result.error === 'object' ? [result.error.code,result.error.message].filter(Boolean).join(': ') || 'Tool failed' : String(result.error ?? 'Tool failed') };
-    if (name === 'run_command' && (!Number.isInteger(result.exitCode) || result.exitCode !== 0))
+    if (['run_command','test_env_run','test_env_run_program'].includes(name) && (!Number.isInteger(result.exitCode) || result.exitCode !== 0))
         return { status: 'failed', reason: 'Command did not report a successful exit code' };
     if (name === 'process_session' && ['failed', 'timed_out'].includes(result.status))
         return { status: 'failed', reason: result.error ?? 'Background command failed or timed out' };
     if (name === 'process_session' && result.status === 'exited' && result.exitCode !== 0)
         return { status: 'failed', reason: 'Background command exited with code ' + result.exitCode };
-    if (['write_file', 'edit_file', 'apply_patch', 'create_directory', 'delete_path', 'convert_document', 'create_document', 'edit_document', 'create_spreadsheet', 'edit_spreadsheet', 'create_personal_note', 'place_saved_image'].includes(name) && result.verification?.status !== 'verified')
+    if (['test_env_create','test_env_write','test_env_copy','test_env_delete_file','test_env_fetch','write_file', 'edit_file', 'apply_patch', 'create_directory', 'delete_path', 'convert_document', 'create_document', 'edit_document', 'create_spreadsheet', 'edit_spreadsheet', 'create_personal_note', 'place_saved_image'].includes(name) && result.verification?.status !== 'verified')
         return { status: 'unverified', reason: 'Action returned, but its result was not verified. Do not repeat the mutation automatically.' };
     if (name === 'process_session' && ['running', 'starting'].includes(result.status))
         return { status: 'verified', reason: 'Session state observed; command result is not yet known. Poll before claiming success.' };

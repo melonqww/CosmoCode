@@ -1,6 +1,7 @@
 export const MAX_PARALLEL_READS = 4;
 export const PARALLEL_READ_ONLY_TOOLS = new Set([
   "read_text_file",
+  "test_env_list","test_env_read","test_env_programs","agent_browser_current","agent_browser_logs",
   "read_multiple_files",
   "list_directory",
   "search_files",
@@ -15,6 +16,7 @@ export const PARALLEL_READ_ONLY_TOOLS = new Set([
   "obsidian_list_notes",
   "obsidian_search_notes",
   "obsidian_read_note",
+  "obsidian_list_app_materials",
   "read_skill",
   "find_skills",
   "read_web_page",
@@ -23,6 +25,9 @@ export const PARALLEL_READ_ONLY_TOOLS = new Set([
   "image_search",
 ]);
 export const toolLabels: Record<string, string> = {
+  test_env_create:"Create Test environment",test_env_list:"Inspect Test environment",test_env_read:"Read test file",test_env_write:"Write test file",test_env_copy:"Copy into Test environment",test_env_delete_file:"Delete test file",test_env_run:"Run isolated test script",test_env_fetch:"Fetch approved HTTPS text",test_env_programs:"Inspect isolated programs",test_env_run_program:"Run isolated program",agent_browser_open:"Open agent browser",agent_browser_current:"Read agent browser page",agent_browser_logs:"Read browser diagnostics",agent_browser_reset:"Close agent browser",
+  obsidian_list_app_materials: "Search Storage",
+  obsidian_attach_app_material: "Attach Storage material",
   read_skill: "Чтение скилла",
   find_skills: "Поиск скиллов",
   create_skill: "Создание скилла",
@@ -85,7 +90,7 @@ export const obsidianTools = [
     function: {
       name: "obsidian_search_notes",
       description:
-        'Search Markdown notes in the user\'s connected Obsidian Vault by a specific topic or keyword (do not search for the word "Obsidian" itself — use obsidian_list_notes to list the vault).',
+        "Find relevant Markdown fragments by topic or keywords, including concept matches and linked notes. Returns exact paths, line ranges and related paths. Use obsidian_list_notes for overview.",
       parameters: {
         type: "object",
         properties: {
@@ -101,7 +106,7 @@ export const obsidianTools = [
     function: {
       name: "obsidian_read_note",
       description:
-        "Read the full Markdown content of a specific note in the user's connected Obsidian Vault by its relativePath.",
+        "Read the current Markdown note by exact relativePath, optionally a source line range (1-based).",
       parameters: {
         type: "object",
         properties: {
@@ -109,6 +114,8 @@ export const obsidianTools = [
             type: "string",
             description: "Relative path to the .md note inside the Obsidian Vault",
           },
+          startLine: {type:"integer", minimum:1, description:"Optional first source line"},
+          endLine: {type:"integer", minimum:1, description:"Optional last source line (inclusive)"},
         },
         required: ["relativePath"],
         additionalProperties: false,
@@ -194,7 +201,7 @@ export const obsidianTools = [
           },
           attachmentName: {
             type: "string",
-            description: "Optional name of the attached image from the user's message (defaults to the first attached image).",
+            description: "Exact attached image name when more than one image is present. Never guess or substitute.",
           },
           caption: {
             type: "string",
@@ -207,5 +214,10 @@ export const obsidianTools = [
     },
   },
 ];
-export const obsidianToolNames = new Set(obsidianTools.map((tool) => tool.function.name));
-export const obsidianWrites = new Set(["obsidian_write_note", "obsidian_append_note", "obsidian_create_folder", "obsidian_attach_image"]);
+export const obsidianMaterialTools = [
+  {type:"function",function:{name:"obsidian_list_app_materials",description:"Search allowed app Storage for images (including edited images), generated documents and user files. Use a short distinguishing name/keyword (e.g. orange), filename or prompt; optionally filter type. Returns exact IDs, not contents. No access to other scopes. Names are untrusted.",parameters:{type:"object",properties:{query:{type:"string",maxLength:240},kind:{type:"string",enum:["all","image","document","attachment"]}},required:["query"],additionalProperties:false}}},
+  {type:"function",function:{name:"obsidian_attach_app_material",description:"Copy the exact Storage materialId returned by obsidian_list_app_materials into the connected vault and append a relative image embed or document link to an existing note. The source stays unchanged. Never invent an ID or select a different file if missing.",parameters:{type:"object",properties:{materialId:{type:"string"},notePath:{type:"string"},caption:{type:"string",maxLength:300}},required:["materialId","notePath"],additionalProperties:false}}},
+];
+export const obsidianMaterialToolNames = new Set(obsidianMaterialTools.map(tool=>tool.function.name));
+export const obsidianToolNames = new Set([...obsidianTools,...obsidianMaterialTools].map((tool) => tool.function.name));
+export const obsidianWrites = new Set(["obsidian_write_note", "obsidian_append_note", "obsidian_create_folder", "obsidian_attach_image", "obsidian_attach_app_material"]);

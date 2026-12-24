@@ -1,3 +1,4 @@
+import {isScopeExcluded, normalizedScopePath, pathWithinScope,type ScopedMaterialChat} from "../lib/agentAccess";
 import type { HotkeyMap } from "../lib/hotkeys";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -99,6 +100,11 @@ function nextUntitledPath(entries: ObsidianEntry[], folderPrefix: string): strin
 
 type ObsidianWorkspaceProps = {
   active?: boolean;
+  materialChats?: ScopedMaterialChat[];
+  agentExclusions?:string[];
+  onAgentExclusionsChange?:(paths:string[])=>void;
+  accessBusy?:boolean;
+  onAccessBusyChange?:(busy:boolean)=>void;
   vaultPath?: string | null;
   onVaultChange: (path: string | null) => void;
   localModels?: LocalModel[];
@@ -112,6 +118,8 @@ type ObsidianWorkspaceProps = {
 
 export function ObsidianWorkspace({
   active = true,
+  materialChats = [],
+  agentExclusions=[],onAgentExclusionsChange,accessBusy=false,onAccessBusyChange,
   vaultPath,
   onVaultChange,
   localModels = [],
@@ -137,6 +145,9 @@ export function ObsidianWorkspace({
   const [editorVault,setEditorVault] = useState(vaultPath);
   const [conflict, setConflict] = useState<{path:string;fresh:string}|null>(null);
   const [chatVaults, setChatVaults] = useState<Record<string,string>>({});
+  const [miniBusy,setMiniBusy]=useState<Record<string,boolean>>({});
+  const anyMiniBusy=Object.values(miniBusy).some(Boolean);
+  useEffect(()=>onAccessBusyChange?.(anyMiniBusy),[anyMiniBusy,onAccessBusyChange]);
   useEffect(() => { if(vaultPath) setChatVaults(current => current[vaultPath]===vaultName ? current : {...current,[vaultPath]:vaultName}); }, [vaultPath,vaultName]);
   const [saving, setSaving] = useState(false);
   const [mode, setMode] = useState<"edit" | "preview">("edit");
@@ -485,9 +496,16 @@ export function ObsidianWorkspace({
     return path;
   }
 
+  function remapAgentExclusions(from:string,to:string){
+    if(!vaultPath||!onAgentExclusionsChange)return;
+    const root=vaultPath.replace(/[\\/]+$/,"");const oldPath=root+"/"+from;const nextPath=root+"/"+to;
+    const updated=agentExclusions.map(path=>pathWithinScope(oldPath,path)?nextPath+path.replace(/\\/g,"/").slice(oldPath.replace(/\\/g,"/").length):path);
+    if(isScopeExcluded(oldPath,agentExclusions)&&!isScopeExcluded(nextPath,updated))updated.push(nextPath);
+    if(updated.some((path,i)=>path!==agentExclusions[i])||updated.length!==agentExclusions.length)onAgentExclusionsChange(updated);
+  }
   async function commitRename(oldPath: string, isDir: boolean) {
     setRenamingPath(null);
-    if (!vaultPath) return;
+    if (!vaultPath || ((accessBusy||anyMiniBusy)&&agentExclusions.length)) return;
     const trimmed = renameDraft.trim().replace(/[\\/]/g, "");
     if (!trimmed) return;
     const parts = oldPath.split("/");
@@ -503,6 +521,7 @@ export function ObsidianWorkspace({
         fromPath: oldPath,
         toPath: nextPath,
       });
+      remapAgentExclusions(oldPath,moved);
       if (selectedPath) {
         const remapped = remapPathAfterMove(selectedPath, oldPath, moved);
         if (remapped !== selectedPath) setSelectedPath(remapped);
@@ -516,7 +535,7 @@ export function ObsidianWorkspace({
 
   const moveEntryToFolder = useCallback(
     async (entryPath: string, targetFolder: string) => {
-      if (!vaultPath) return;
+      if (!vaultPath || ((accessBusy||anyMiniBusy)&&agentExclusions.length)) return;
       if (targetFolder === entryPath || targetFolder.startsWith(`${entryPath}/`)) return;
       const parts = entryPath.split("/");
       const baseName = parts[parts.length - 1] ?? entryPath;
@@ -530,6 +549,7 @@ export function ObsidianWorkspace({
           fromPath: entryPath,
           toPath: nextPath,
         });
+        remapAgentExclusions(entryPath,moved);
         if (selectedPath) {
           const remapped = remapPathAfterMove(selectedPath, entryPath, moved);
           if (remapped !== selectedPath) setSelectedPath(remapped);
@@ -541,7 +561,7 @@ export function ObsidianWorkspace({
         setError(String(reason));
       }
     },
-    [vaultPath, flushPendingSave, selectedPath, updatePinned, loadVault],
+    [vaultPath, flushPendingSave, selectedPath, updatePinned, loadVault,agentExclusions,onAgentExclusionsChange,accessBusy,anyMiniBusy],
   );
 
   useEffect(() => {
@@ -817,6 +837,7 @@ export function ObsidianWorkspace({
   const renderNodes = (nodes: TreeNode[], depth: number): React.ReactNode =>
     nodes.map((node) => {
       const isPinned = pinnedSet.has(node.relativePath);
+      const excluded=!!vaultPath&&isScopeExcluded(vaultPath+"/"+node.relativePath,agentExclusions);
       const isRenaming = renamingPath === node.relativePath;
       const isDraggingSelf = pointerDrag?.active && pointerDrag.path === node.relativePath;
 
@@ -873,6 +894,7 @@ export function ObsidianWorkspace({
                 ) : (
                   <span>{node.name}</span>
                 )}
+                {excluded&&!isRenaming&&<small className="obsidian-agent-denied" title={t("Excluded from agent")} aria-label={t("Excluded from agent")}>&#8856;</small>}
                 {isPinned && !isRenaming && (
                   <svg className="obsidian-pin-icon" viewBox="0 0 16 16" aria-label={t("Закреплено")}>
                     <path d="M8 1.6 9.9 5.5l4.3.6-3.1 3 .7 4.3L8 11.4l-3.8 2 .7-4.3-3.1-3 4.3-.6Z" />
@@ -939,6 +961,7 @@ export function ObsidianWorkspace({
           ) : (
             <span title={`${node.relativePath} · ${t("Двойной клик — переименовать")}`}>{node.name}</span>
           )}
+          {excluded&&!isRenaming&&<small className="obsidian-agent-denied" title={t("Excluded from agent")} aria-label={t("Excluded from agent")}>&#8856;</small>}
           {isPinned && !isRenaming && (
             <svg className="obsidian-pin-icon" viewBox="0 0 16 16" aria-label={t("Закреплено")}>
               <path d="M8 1.6 9.9 5.5l4.3.6-3.1 3 .7 4.3L8 11.4l-3.8 2 .7-4.3-3.1-3 4.3-.6Z" />
@@ -1028,6 +1051,10 @@ export function ObsidianWorkspace({
           />
         </div>
 
+        {agentExclusions.length>0&&onAgentExclusionsChange&&<details className="obsidian-agent-exclusions">
+          <summary>{t("Agent exclusions")} ({agentExclusions.length})</summary>
+          {agentExclusions.map(path=><div key={path}><span title={path}>{pathWithinScope(vaultPath??"",path)?path.replace(/\\/g,"/").slice((vaultPath??"").replace(/\\/g,"/").length+1):path}</span><button type="button" disabled={accessBusy||anyMiniBusy} aria-label={t("Remove exclusion")} data-tooltip={t("Remove exclusion")} onClick={()=>onAgentExclusionsChange(agentExclusions.filter(item=>item!==path))}>&#215;</button></div>)}
+        </details>}
         {creatingFolder && (
           <form className="obsidian-new-form" onSubmit={(event) => void createFolder(event)}>
             <input
@@ -1232,6 +1259,9 @@ export function ObsidianWorkspace({
         key={path}
         vaultPath={path}
         vaultName={name}
+        materialChats={materialChats}
+        agentExclusions={agentExclusions}
+        onRunningChange={running=>setMiniBusy(current=>current[path]===running?current:{...current,[path]:running})}
         activeNotePath={path===vaultPath ? selectedPath : null}
         localModels={localModels}
         apiProvider={apiProvider}
@@ -1249,6 +1279,7 @@ export function ObsidianWorkspace({
           role="menu"
           onClick={(event) => event.stopPropagation()}
         >
+          {vaultPath&&onAgentExclusionsChange&&(()=>{const target=vaultPath.replace(/[\\/]+$/,"")+"/"+contextMenu.relativePath;const direct=agentExclusions.find(path=>normalizedScopePath(path)===normalizedScopePath(target));const inherited=!direct&&isScopeExcluded(target,agentExclusions);return <button type="button" role="menuitem" disabled={accessBusy||anyMiniBusy||inherited} onClick={()=>{onAgentExclusionsChange(direct?agentExclusions.filter(path=>path!==direct):[...agentExclusions,target]);setContextMenu(null);}}>{t(direct?"Remove agent exclusion":inherited?"Excluded by parent folder":"Exclude from agent")}</button>;})()}
           {contextMenu.isDirectory && (
             <>
               <button

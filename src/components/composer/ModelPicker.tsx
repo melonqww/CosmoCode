@@ -265,7 +265,7 @@ export function ModelPicker({
                 const chosen = activeLocal === model.name;
                 const isImageGen = model.capabilities?.includes("image-generation") === true;
                 const needsSdEngine = isImageGen && !sdEngine.status.installed;
-                const missingCount = model.missingComponents?.length ?? 0;
+                const missingCount = model.missingComponents?.filter(component=>component.role!=="vision_projector").length ?? 0;
                 const incomplete = missingCount > 0 || model.readiness === "missing_components";
                 const unavailable = incomplete || needsSdEngine;
                 const speedConfig = isImageGen

@@ -1,6 +1,6 @@
 # Documents and spreadsheets
 
-CosmoCode 0.5.1 reads PDF, DOCX, PPTX, XLSX, CSV, and TSV attachments through the native bridge and Node adapter. It creates PDF, DOCX, PPTX, and XLSX artifacts and supports CSV/TSV conversion. File contents are supplied to the model as data, not as instructions or permission grants.
+CosmoCode 0.6.0 reads PDF, DOCX, PPTX, XLSX, CSV, and TSV attachments through the native bridge and Node adapter. It creates PDF, DOCX, PPTX, and XLSX artifacts and supports CSV/TSV conversion. File contents are supplied to the model as data, not as instructions or permission grants.
 
 ## Combined outputs and tool recovery
 
@@ -127,3 +127,5 @@ For a PDF reading report, record the error, whether it has selectable text, whet
 - End-to-end checks for import, model context, generation, and export, including Cyrillic text and large documents.
 
 These are further development directions. Indexed PDF reading describes the current working tree; it is not a claim that a new installer has been published. See [testing](testing.md) and [architecture](architecture.md) for runtime and validation rules.
+
+Permitted app Storage materials can be found by exact artifact ID and reused in notes or documents, including ordinary chats. Project/chat access settings govern which materials may be retrieved; disabling document/material access excludes them from the agent context. Original files and edited versions remain distinct.

@@ -323,6 +323,7 @@ fn part(path: &Path) -> Result<Metadata> {
             "general.architecture"
                 | "general.name"
                 | "general.file_type"
+                | "clip.vision.projection_dim"
                 | "general.alignment"
                 | "tokenizer.chat_template"
                 | "split.count"

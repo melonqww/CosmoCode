@@ -1,8 +1,11 @@
+#[path = "obsidian_retrieval.rs"]
+mod retrieval;
+use crate::agent_file_scope::{is_reparse, AgentFileScope};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::Serialize;
 use std::{
     fs,
-    io::Write,
+    io::{Read, Write},
     path::{Path, PathBuf},
     process::Command,
     time::UNIX_EPOCH,
@@ -86,14 +89,23 @@ fn should_skip_dir(name: &str) -> bool {
     )
 }
 
-fn walk_vault(root: &Path, dir: &Path, entries: &mut Vec<ObsidianEntry>, limit: usize) {
-    if entries.len() >= limit {
+fn walk_vault(
+    root: &Path,
+    dir: &Path,
+    entries: &mut Vec<ObsidianEntry>,
+    limit: usize,
+    scope: Option<&AgentFileScope>,
+) {
+    if entries.len() >= limit || scope.is_some_and(|guard| !guard.allows(dir)) {
         return;
     }
     let Ok(read) = fs::read_dir(dir) else {
         return;
     };
-    let mut items: Vec<PathBuf> = read.filter_map(|e| e.ok().map(|v| v.path())).collect();
+    let mut items: Vec<PathBuf> = read
+        .filter_map(|e| e.ok().map(|v| v.path()))
+        .filter(|p| scope.is_none_or(|guard| guard.allows(p)))
+        .collect();
     items.sort_by(|a, b| {
         let ad = a.is_dir();
         let bd = b.is_dir();
@@ -106,7 +118,7 @@ fn walk_vault(root: &Path, dir: &Path, entries: &mut Vec<ObsidianEntry>, limit: 
         let Ok(meta) = fs::symlink_metadata(&path) else {
             continue;
         };
-        if meta.file_type().is_symlink() {
+        if is_reparse(&meta) {
             continue;
         }
         let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
@@ -126,7 +138,7 @@ fn walk_vault(root: &Path, dir: &Path, entries: &mut Vec<ObsidianEntry>, limit: 
                 is_directory: true,
                 modified: 0,
             });
-            walk_vault(root, &path, entries, limit);
+            walk_vault(root, &path, entries, limit, scope);
         } else if name.to_lowercase().ends_with(".md") {
             let Ok(rel) = path.strip_prefix(root) else {
                 continue;
@@ -149,6 +161,12 @@ fn walk_vault(root: &Path, dir: &Path, entries: &mut Vec<ObsidianEntry>, limit: 
 
 #[tauri::command]
 pub fn obsidian_list_vault(root: String) -> Result<ObsidianVaultListing, String> {
+    list_vault_filtered(root, None)
+}
+fn list_vault_filtered(
+    root: String,
+    scope: Option<&AgentFileScope>,
+) -> Result<ObsidianVaultListing, String> {
     let canonical = canonical_root(&root)?;
     let vault_name = canonical
         .file_name()
@@ -156,7 +174,7 @@ pub fn obsidian_list_vault(root: String) -> Result<ObsidianVaultListing, String>
         .unwrap_or("Obsidian Vault")
         .to_owned();
     let mut entries = Vec::new();
-    walk_vault(&canonical, &canonical, &mut entries, 2000);
+    walk_vault(&canonical, &canonical, &mut entries, 2000, scope);
     Ok(ObsidianVaultListing {
         vault_name,
         entries,
@@ -641,13 +659,20 @@ pub fn obsidian_search_vault(
     root: String,
     query: String,
 ) -> Result<Vec<ObsidianSearchHit>, String> {
+    search_vault_filtered(root, query, None)
+}
+fn search_vault_filtered(
+    root: String,
+    query: String,
+    scope: Option<&AgentFileScope>,
+) -> Result<Vec<ObsidianSearchHit>, String> {
     let canonical = canonical_root(&root)?;
     let needle = query.trim().to_lowercase();
     if needle.is_empty() {
         return Ok(Vec::new());
     }
     let mut entries = Vec::new();
-    walk_vault(&canonical, &canonical, &mut entries, 2000);
+    walk_vault(&canonical, &canonical, &mut entries, 2000, scope);
     let mut hits = Vec::new();
     for entry in entries {
         if entry.is_directory {
@@ -656,6 +681,9 @@ pub fn obsidian_search_vault(
         let name_match = entry.name.to_lowercase().contains(&needle)
             || entry.relative_path.to_lowercase().contains(&needle);
         let full_path = canonical.join(&entry.relative_path);
+        if scope.is_some_and(|guard| !guard.allows(&full_path)) {
+            continue;
+        }
         let content = fs::read_to_string(&full_path).unwrap_or_default();
         let body_match = content.to_lowercase().contains(&needle);
         if name_match || body_match {
@@ -679,6 +707,9 @@ pub struct ObsidianRecallNote {
     relative_path: String,
     excerpt: String,
     score: u32,
+    start_line: usize,
+    end_line: usize,
+    related_paths: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -799,89 +830,6 @@ fn has_explicit_obsidian_trigger(query_lower: &str) -> bool {
     TRIGGERS.iter().any(|t| query_lower.contains(t))
 }
 
-fn extract_wikilinks(content: &str) -> Vec<String> {
-    let mut links = Vec::new();
-    let mut rest = content;
-    while let Some(start) = rest.find("[[") {
-        let after = &rest[start + 2..];
-        let Some(end) = after.find("]]") else {
-            break;
-        };
-        let raw = &after[..end];
-        let target = raw
-            .split('|')
-            .next()
-            .unwrap_or(raw)
-            .split('#')
-            .next()
-            .unwrap_or(raw)
-            .trim()
-            .to_lowercase();
-        if !target.is_empty() && !links.iter().any(|x| x == &target) {
-            links.push(target);
-            if links.len() >= 12 {
-                break;
-            }
-        }
-        rest = &after[end + 2..];
-    }
-    links
-}
-
-fn build_note_excerpt(content: &str, keywords: &[String], budget: usize) -> String {
-    let trimmed = content.trim();
-    if trimmed.chars().count() <= budget {
-        return trimmed.to_owned();
-    }
-    // Split by markdown paragraphs/sections and pick the most relevant ones
-    let blocks: Vec<&str> = trimmed
-        .split("\n\n")
-        .map(|b| b.trim())
-        .filter(|b| !b.is_empty())
-        .collect();
-    if blocks.len() <= 1 {
-        let slice: String = trimmed.chars().take(budget).collect();
-        return format!("{}…", slice.trim());
-    }
-    let mut ranked: Vec<(usize, u32, &str)> = blocks
-        .iter()
-        .enumerate()
-        .map(|(idx, block)| {
-            let low = block.to_lowercase();
-            let mut s: u32 = if idx == 0 { 2 } else { 0 };
-            for kw in keywords {
-                if low.contains(kw.as_str()) {
-                    s += if block.starts_with('#') { 6 } else { 4 };
-                }
-            }
-            (idx, s, *block)
-        })
-        .collect();
-    ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-
-    let mut chosen: Vec<(usize, &str)> = Vec::new();
-    let mut used = 0usize;
-    for (idx, _, block) in ranked {
-        let len = block.chars().count();
-        if used + len + 4 <= budget {
-            chosen.push((idx, block));
-            used += len + 4;
-        } else if chosen.is_empty() {
-            let cut: String = block.chars().take(budget).collect();
-            return format!("{}…", cut.trim());
-        }
-        if used + 120 >= budget {
-            break;
-        }
-    }
-    chosen.sort_by_key(|(idx, _)| *idx);
-    chosen
-        .into_iter()
-        .map(|(_, b)| b)
-        .collect::<Vec<_>>()
-        .join("\n\n")
-}
-
 #[tauri::command]
 pub fn obsidian_recall_context(
     root: String,
@@ -889,138 +837,7 @@ pub fn obsidian_recall_context(
     max_notes: Option<usize>,
     max_chars: Option<usize>,
 ) -> Result<ObsidianRecallResult, String> {
-    let canonical = canonical_root(&root)?;
-    let vault_name = canonical
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("Obsidian Vault")
-        .to_owned();
-    let query_lower = query.trim().to_lowercase();
-    let explicit = has_explicit_obsidian_trigger(&query_lower);
-    let keywords = extract_keywords(&query);
-
-    let mut entries = Vec::new();
-    walk_vault(&canonical, &canonical, &mut entries, 1500);
-    let md_entries: Vec<ObsidianEntry> = entries.into_iter().filter(|e| !e.is_directory).collect();
-    let total_notes = md_entries.len();
-    let all_notes: Vec<String> = if explicit {
-        md_entries
-            .iter()
-            .take(60)
-            .map(|e| e.relative_path.clone())
-            .collect()
-    } else {
-        Vec::new()
-    };
-
-    if md_entries.is_empty() || (keywords.is_empty() && !explicit) {
-        return Ok(ObsidianRecallResult {
-            vault_name,
-            total_notes,
-            all_notes,
-            notes: Vec::new(),
-        });
-    }
-
-    let limit_notes = max_notes.unwrap_or(4).clamp(1, 10);
-    let total_budget = max_chars.unwrap_or(5000).clamp(600, 18000);
-    let per_note_budget = (total_budget / limit_notes).max(600);
-
-    let mut scored: Vec<(u32, u64, ObsidianEntry, String)> = Vec::new();
-    for entry in md_entries {
-        let stem_lower = entry.name.to_lowercase().trim_end_matches(".md").to_owned();
-        let path_lower = entry.relative_path.to_lowercase();
-        let full_path = canonical.join(&entry.relative_path);
-        let content = fs::read_to_string(&full_path).unwrap_or_default();
-        let content_lower = content.to_lowercase();
-
-        let mut score: u32 = 0;
-        let mut matched_keywords = 0u32;
-        for kw in &keywords {
-            let mut hit = false;
-            if stem_lower.contains(kw.as_str()) {
-                score += 10;
-                hit = true;
-            } else if path_lower.contains(kw.as_str()) {
-                score += 7;
-                hit = true;
-            }
-            if content_lower.contains(&format!("#{kw}")) {
-                score += 7;
-                hit = true;
-            }
-            if content_lower
-                .lines()
-                .any(|l| l.starts_with('#') && l.contains(kw.as_str()))
-            {
-                score += 6;
-                hit = true;
-            }
-            if content_lower.contains(kw.as_str()) {
-                score += 3;
-                hit = true;
-            }
-            if hit {
-                matched_keywords += 1;
-            }
-        }
-        if matched_keywords >= 2 {
-            score += matched_keywords * 2;
-        }
-
-        if score > 0 {
-            scored.push((score, entry.modified, entry, content));
-        } else if explicit {
-            scored.push((1, entry.modified, entry, content));
-        }
-    }
-
-    // Wikilink graph boost: if top notes link to another note via [[Title]], boost that target
-    scored.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
-    let top_links: Vec<String> = scored
-        .iter()
-        .take(2)
-        .filter(|(s, _, _, _)| *s >= 8)
-        .flat_map(|(_, _, _, content)| extract_wikilinks(content))
-        .collect();
-    if !top_links.is_empty() {
-        for (score, _, entry, _) in &mut scored {
-            let stem = entry.name.to_lowercase().trim_end_matches(".md").to_owned();
-            if top_links.iter().any(|link| link == &stem) {
-                *score += 6;
-            }
-        }
-        scored.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
-    }
-
-    let min_score = if explicit { 1 } else { 8 };
-    let mut notes = Vec::new();
-    let mut used_chars = 0usize;
-    for (score, _, entry, content) in scored {
-        if score < min_score || notes.len() >= limit_notes || used_chars >= total_budget {
-            break;
-        }
-        let remaining = total_budget.saturating_sub(used_chars);
-        let budget = per_note_budget.min(remaining);
-        if budget < 140 {
-            break;
-        }
-        let excerpt = build_note_excerpt(&content, &keywords, budget);
-        used_chars += excerpt.chars().count();
-        notes.push(ObsidianRecallNote {
-            name: entry.name,
-            relative_path: entry.relative_path,
-            excerpt,
-            score,
-        });
-    }
-
-    Ok(ObsidianRecallResult {
-        vault_name,
-        total_notes,
-        all_notes,
-        notes,
-    })
+    retrieval::recall(&root, &query, max_notes, max_chars, None)
 }
 
 #[cfg(test)]
@@ -1133,4 +950,606 @@ mod write_safety_tests {
         assert!(obsidian_move_entry(root, "Folder".into(), "folder/sub".into()).is_err());
         let _ = fs::remove_dir_all(base);
     }
+}
+
+#[tauri::command]
+pub async fn obsidian_scoped_materials(
+    app: tauri::AppHandle,
+    chat_id: String,
+    query: String,
+    allow_attachments: Option<bool>,
+    allow_materials: Option<bool>,
+) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::history::scoped_chat_materials(
+            &app,
+            &chat_id,
+            &query,
+            false,
+            allow_attachments.unwrap_or(true),
+            allow_materials.unwrap_or(true),
+        )
+        .map(|items| serde_json::json!({"items":items,"limit":20,"scope":"selected chat only"}))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn write_unique_scoped_asset(
+    root: &Path,
+    filename: &str,
+    bytes: &[u8],
+    scope: Option<&AgentFileScope>,
+) -> Result<String, String> {
+    let safe = filename
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or("file")
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || matches!(c, '.' | '-' | '_' | ' ') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect::<String>();
+    let safe = safe.trim().trim_matches('.');
+    if safe.is_empty() || safe.contains("..") || safe.len() > 240 {
+        return Err("Invalid asset name".into());
+    }
+    let ext = Path::new(safe)
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if ![
+        "png", "jpg", "jpeg", "webp", "gif", "pdf", "docx", "pptx", "xlsx", "csv", "tsv", "md",
+        "txt",
+    ]
+    .contains(&ext.as_str())
+    {
+        return Err("Unsupported attachment type".into());
+    }
+    if bytes.is_empty() || bytes.len() > 25 * 1024 * 1024 {
+        return Err("Material exceeds 25 MiB limit or is empty".into());
+    }
+    let folder = root.join("attachments");
+    if let Some(guard) = scope {
+        guard.check(&folder.to_string_lossy())?;
+    }
+    fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let canonical = folder.canonicalize().map_err(|e| e.to_string())?;
+    if canonical.parent() != Some(root) {
+        return Err("Unsafe attachments directory".into());
+    }
+    let meta = fs::symlink_metadata(&folder).map_err(|e| e.to_string())?;
+    if meta.is_symlink() {
+        return Err("Unsafe attachments directory".into());
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if meta.file_attributes() & 0x400 != 0 {
+            return Err("Unsafe attachments directory".into());
+        }
+    }
+    let stem = Path::new(safe)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("file");
+    for n in 1..1000 {
+        let name = if n == 1 {
+            safe.to_owned()
+        } else {
+            format!("{stem}-{n}.{ext}")
+        };
+        let target = canonical.join(&name);
+        if let Some(guard) = scope {
+            guard.check(&target.to_string_lossy())?;
+        }
+        match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&target)
+        {
+            Ok(mut opened) => {
+                opened
+                    .write_all(bytes)
+                    .and_then(|_| opened.sync_all())
+                    .map_err(|e| e.to_string())?;
+                return Ok(format!("attachments/{name}"));
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    Err("No unused attachment name found".into())
+}
+
+#[cfg(debug_assertions)]
+#[allow(clippy::too_many_arguments)]
+pub async fn obsidian_attach_scoped_material(
+    app: tauri::AppHandle,
+    root: String,
+    chat_id: String,
+    material_id: String,
+    note_path: String,
+    caption: String,
+    exclusions: Option<Vec<String>>,
+    allow_attachments: Option<bool>,
+    allow_materials: Option<bool>,
+) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let allowed = crate::history::scoped_chat_materials(
+            &app,
+            &chat_id,
+            &material_id,
+            true,
+            allow_attachments.unwrap_or(true),
+            allow_materials.unwrap_or(true),
+        )?;
+        let item = allowed
+            .first()
+            .ok_or("Material not found in the selected chat")?;
+        let vault = canonical_root(&root)?;
+        let scope = AgentFileScope::for_vault(&vault, &exclusions.unwrap_or_default())?;
+        if !check_agent_note(&scope, &note_path)?.is_file() {
+            return Err("File or folder not found.".into());
+        }
+        scope.check("attachments")?;
+        let note = safe_note_path(&vault, &note_path, true)?;
+        let (filename, bytes) = if let Some(id) = material_id.strip_prefix("image:") {
+            let source = crate::image_inference::library::resolve(&app, id)?;
+            let meta = fs::metadata(&source).map_err(|e| e.to_string())?;
+            if meta.len() > 25 * 1024 * 1024 {
+                return Err("Image exceeds 25 MiB limit".into());
+            }
+            let mut bytes = Vec::new();
+            std::io::Read::take(
+                fs::File::open(&source).map_err(|e| e.to_string())?,
+                25 * 1024 * 1024 + 1,
+            )
+            .read_to_end(&mut bytes)
+            .map_err(|e| e.to_string())?;
+            (
+                item["filename"].as_str().unwrap_or("image.png").to_owned(),
+                bytes,
+            )
+        } else if let Some(id) = material_id.strip_prefix("document:") {
+            let (source, metadata) = crate::documents::resolve(&app, id)?;
+            let mut bytes = Vec::new();
+            std::io::Read::take(
+                fs::File::open(source).map_err(|e| e.to_string())?,
+                25 * 1024 * 1024 + 1,
+            )
+            .read_to_end(&mut bytes)
+            .map_err(|e| e.to_string())?;
+            (
+                metadata["name"]
+                    .as_str()
+                    .or_else(|| item["filename"].as_str())
+                    .unwrap_or("document.docx")
+                    .to_owned(),
+                bytes,
+            )
+        } else if let Some(rest) = material_id.strip_prefix("attachment:") {
+            let (message, index) = rest.rsplit_once(':').ok_or("Invalid attachment ID")?;
+            let index = index
+                .parse::<usize>()
+                .map_err(|_| "Invalid attachment index")?;
+            let (name, data) = crate::history::library_attachment(&app, &chat_id, message, index)?;
+            if data.len() > 36 * 1024 * 1024 {
+                return Err("Attachment exceeds 25 MiB limit".into());
+            }
+            let bytes = STANDARD
+                .decode(data.split_once(',').map(|(_, s)| s).unwrap_or(&data))
+                .map_err(|_| "Invalid attachment bytes")?;
+            (name, bytes)
+        } else {
+            return Err("Invalid material ID".into());
+        };
+        save_agent_material(
+            &vault,
+            &scope,
+            &note,
+            &filename,
+            &bytes,
+            &caption,
+            Some(&material_id),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn check_agent_note(scope: &AgentFileScope, path: &str) -> Result<PathBuf, String> {
+    let path = path.replace('\\', "/");
+    if Path::new(&path).is_absolute() || path.is_empty() {
+        return Err("File or folder not found.".into());
+    }
+    let relative = if path.to_lowercase().ends_with(".md") {
+        path
+    } else {
+        format!("{path}.md")
+    };
+    scope.check(&relative)
+}
+
+/// Agent-only vault entry point. The host, not the model, provides exclusions.
+#[tauri::command]
+pub fn obsidian_agent_vault(
+    root: String,
+    exclusions: Vec<String>,
+    action: String,
+    args: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let canonical = canonical_root(&root)?;
+    let scope = AgentFileScope::for_vault(&canonical, &exclusions)?;
+    scope.check(".")?;
+    use serde_json::json;
+    let path = args["relativePath"].as_str().unwrap_or("").to_owned();
+    match action.as_str() {
+        "list" => serde_json::to_value(list_vault_filtered(root, Some(&scope))?)
+            .map_err(|e| e.to_string()),
+        "search" => serde_json::to_value(
+            retrieval::recall(
+                &root,
+                args["query"].as_str().unwrap_or(""),
+                Some(10),
+                Some(9000),
+                Some(&scope),
+            )?
+            .notes,
+        )
+        .map_err(|e| e.to_string()),
+        "read" => {
+            let target = check_agent_note(&scope, &path)?;
+            if !target.is_file() {
+                return Err("File or folder not found.".into());
+            }
+            Ok(json!(retrieval::read_view(
+                &canonical,
+                &target,
+                &scope,
+                args["startLine"]
+                    .as_u64()
+                    .and_then(|v| usize::try_from(v).ok()),
+                args["endLine"]
+                    .as_u64()
+                    .and_then(|v| usize::try_from(v).ok())
+            )?))
+        }
+        "write" => {
+            let target = check_agent_note(&scope, &path)?;
+            if scope.has_exclusions()
+                && target.is_file()
+                && retrieval::read_view(&canonical, &target, &scope, None, None)?
+                    != fs::read_to_string(&target)
+                        .map_err(|_| String::from("File or folder not found."))?
+            {
+                return Err(
+                    "Cannot safely replace this note. Append instead or edit it manually.".into(),
+                );
+            }
+            Ok(json!(obsidian_write_note(
+                root,
+                path,
+                args["content"].as_str().unwrap_or("").to_owned()
+            )?))
+        }
+        "append" => {
+            check_agent_note(&scope, &path)?;
+            Ok(json!(obsidian_append_note(
+                root,
+                path,
+                args["addition"].as_str().unwrap_or("").to_owned()
+            )?))
+        }
+        "mkdir" => {
+            if path.is_empty() || Path::new(&path).is_absolute() {
+                return Err("File or folder not found.".into());
+            }
+            scope.check(&path)?;
+            Ok(json!(obsidian_create_folder(root, path)?))
+        }
+        _ => Err("Unknown scoped vault action".into()),
+    }
+}
+#[tauri::command]
+pub fn obsidian_agent_recall(
+    root: String,
+    exclusions: Vec<String>,
+    query: String,
+    max_notes: Option<usize>,
+    max_chars: Option<usize>,
+) -> Result<ObsidianRecallResult, String> {
+    let canonical = canonical_root(&root)?;
+    let scope = AgentFileScope::for_vault(&canonical, &exclusions)?;
+    scope.check(".")?;
+    retrieval::recall(&root, &query, max_notes, max_chars, Some(&scope))
+}
+
+fn save_agent_material(
+    vault: &Path,
+    scope: &AgentFileScope,
+    note: &Path,
+    filename: &str,
+    bytes: &[u8],
+    caption: &str,
+    material_id: Option<&str>,
+) -> Result<serde_json::Value, String> {
+    let image = matches!(
+        Path::new(filename)
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase()
+            .as_str(),
+        "png" | "jpg" | "jpeg" | "webp" | "gif"
+    );
+    if image && crate::image_inference::storage::sniff_dimensions(bytes).is_none() {
+        return Err("Invalid raster image".into());
+    }
+    let relative = write_unique_scoped_asset(vault, filename, bytes, Some(scope))?;
+    // Append through a non-truncating handle to preserve existing manually edited bytes.
+    let mut options = fs::OpenOptions::new();
+    options.append(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.custom_flags(0x0020_0000);
+    }
+    let mut opened = options
+        .open(note)
+        .map_err(|_| format!("Asset saved as {relative}; note could not be opened"))?;
+    let metadata = opened.metadata().map_err(|e| e.to_string())?;
+    if !metadata.is_file() {
+        return Err(format!("Asset saved as {relative}; note not updated"));
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if metadata.file_attributes() & 0x400 != 0 {
+            return Err(format!("Asset saved as {relative}; unsafe note path"));
+        }
+    }
+    let caption = caption.chars().take(300).collect::<String>();
+    let embed = format!(
+        "\n\n{}{}[[{}]]\n",
+        if caption.trim().is_empty() {
+            String::new()
+        } else {
+            format!("{}\n", caption.trim())
+        },
+        if image { "!" } else { "" },
+        relative
+    );
+    opened
+        .write_all(embed.as_bytes())
+        .and_then(|_| opened.sync_all())
+        .map_err(|_| format!("Asset saved as {relative}; note append not verified"))?;
+    Ok(
+        serde_json::json!({"attached":true,"assetPath":relative,"notePath":note.strip_prefix(vault).map_err(|e|e.to_string())?.to_string_lossy().replace('\\',"/"),"materialId":material_id,"bytes":bytes.len(),"verification":{"status":"verified"}}),
+    )
+}
+
+#[tauri::command]
+pub async fn obsidian_attach_inline_agent(
+    root: String,
+    exclusions: Vec<String>,
+    note_path: String,
+    filename: String,
+    data_base64: String,
+    caption: String,
+) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let vault = canonical_root(&root)?;
+        let scope = AgentFileScope::for_vault(&vault, &exclusions)?;
+        check_agent_note(&scope, &note_path)?;
+        scope.check("attachments")?;
+        let note = safe_note_path(&vault, &note_path, true)?;
+        if data_base64.len() > 36 * 1024 * 1024 {
+            return Err("Attachment exceeds 25 MiB limit".into());
+        }
+        let data = STANDARD
+            .decode(
+                data_base64
+                    .split_once(',')
+                    .map(|(_, s)| s)
+                    .unwrap_or(&data_base64),
+            )
+            .map_err(|_| "Invalid attachment bytes")?;
+        save_agent_material(&vault, &scope, &note, &filename, &data, &caption, None)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod agent_scope_tests {
+    use super::*;
+    #[test]
+    fn filtered_vault_and_material_copy_preserve_manual_access_and_original_bytes() {
+        let base =
+            std::env::temp_dir().join(format!("cosmocode-agent-vault-{}", std::process::id()));
+        fs::create_dir_all(base.join("private")).unwrap();
+        fs::write(base.join("private/secret.md"), "orange SECRET FIXTURE").unwrap();
+        fs::write(base.join("visible.md"), "orange manual text").unwrap();
+        let root = base.to_string_lossy().into_owned();
+        let excludes = vec!["private".to_owned()];
+        let list = obsidian_agent_vault(
+            root.clone(),
+            excludes.clone(),
+            "list".into(),
+            serde_json::json!({}),
+        )
+        .unwrap()
+        .to_string();
+        assert!(list.contains("visible.md"));
+        assert!(!list.contains("private"));
+        let search = obsidian_agent_vault(
+            root.clone(),
+            excludes.clone(),
+            "search".into(),
+            serde_json::json!({"query":"orange"}),
+        )
+        .unwrap()
+        .to_string();
+        assert!(search.contains("visible.md"));
+        assert!(!search.contains("secret"));
+        let recall = obsidian_agent_recall(
+            root.clone(),
+            excludes.clone(),
+            "orange".into(),
+            Some(5),
+            Some(3000),
+        )
+        .unwrap();
+        let recall = serde_json::to_string(&recall).unwrap();
+        assert!(!recall.contains("secret") && !recall.contains("SECRET"));
+        for action in ["read", "write", "append"] {
+            assert!(obsidian_agent_vault(root.clone(),excludes.clone(),action.into(),serde_json::json!({"relativePath":"private/secret.md","content":"bad","addition":"bad"})).is_err());
+        }
+        let denied = obsidian_agent_vault(
+            root.clone(),
+            excludes.clone(),
+            "read".into(),
+            serde_json::json!({"relativePath":"private/secret.md"}),
+        )
+        .unwrap_err();
+        let absent = obsidian_agent_vault(
+            root.clone(),
+            excludes.clone(),
+            "read".into(),
+            serde_json::json!({"relativePath":"absent.md"}),
+        )
+        .unwrap_err();
+        assert_eq!(denied, absent);
+        assert_eq!(denied, "File or folder not found.");
+        let unmatched = obsidian_agent_vault(
+            root.clone(),
+            excludes.clone(),
+            "search".into(),
+            serde_json::json!({"query":"SECRET"}),
+        )
+        .unwrap();
+        assert!(unmatched.as_array().unwrap().is_empty());
+        assert_eq!(
+            obsidian_read_note(root.clone(), "private/secret.md".into()).unwrap(),
+            "orange SECRET FIXTURE"
+        );
+        let vault = canonical_root(&root).unwrap();
+        let scope = AgentFileScope::for_vault(&vault, &excludes).unwrap();
+        let note = safe_note_path(&vault, "visible.md", true).unwrap();
+        let png=STANDARD.decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/n2sAAAAASUVORK5CYII=").unwrap();
+        let copied = save_agent_material(
+            &vault,
+            &scope,
+            &note,
+            "orange.png",
+            &png,
+            "Original orange",
+            Some("image:fixture/orange.png"),
+        )
+        .unwrap();
+        assert_eq!(copied["assetPath"], "attachments/orange.png");
+        assert_eq!(fs::read(vault.join("attachments/orange.png")).unwrap(), png);
+        let second =
+            save_agent_material(&vault, &scope, &note, "orange.png", &png, "", None).unwrap();
+        assert_eq!(second["assetPath"], "attachments/orange-2.png");
+        let doc = save_agent_material(
+            &vault,
+            &scope,
+            &note,
+            "report.txt",
+            b"fixture document",
+            "",
+            None,
+        )
+        .unwrap();
+        assert_eq!(doc["assetPath"], "attachments/report.txt");
+        let content = fs::read_to_string(&note).unwrap();
+        assert!(content.starts_with("orange manual text"));
+        assert!(content.contains("![[attachments/orange.png]]"));
+        assert!(content.contains("[[attachments/report.txt]]"));
+        assert_eq!(
+            fs::read(vault.join("attachments/report.txt")).unwrap(),
+            b"fixture document"
+        );
+        let deny = AgentFileScope::for_vault(&vault, &["attachments".into()]).unwrap();
+        assert!(save_agent_material(&vault, &deny, &note, "denied.png", &png, "", None).is_err());
+        assert!(
+            save_agent_material(&vault, &scope, &note, "unsafe.exe", b"bytes", "", None).is_err()
+        );
+        for path in [
+            "attachments/orange.png",
+            "attachments/orange-2.png",
+            "attachments/report.txt",
+            "visible.md",
+            "private/secret.md",
+        ] {
+            fs::remove_file(vault.join(path)).unwrap();
+        }
+        fs::remove_dir(vault.join("attachments")).unwrap();
+        fs::remove_dir(vault.join("private")).unwrap();
+        fs::remove_dir(vault).unwrap();
+    }
+}
+
+/// Storage search uses trusted host scope, not a model-controlled chat or root.
+#[tauri::command]
+pub async fn obsidian_search_storage(
+    app: tauri::AppHandle,
+    scope: crate::storage_materials::StorageMaterialScope,
+    query: String,
+    kind: String,
+) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::storage_materials::search(&app, &scope, &query, &kind)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+pub async fn obsidian_attach_storage_material(
+    app: tauri::AppHandle,
+    root: String,
+    scope: crate::storage_materials::StorageMaterialScope,
+    material_id: String,
+    note_path: String,
+    caption: String,
+    exclusions: Vec<String>,
+) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let vault = canonical_root(&root)?;
+        let guard = AgentFileScope::for_vault(&vault, &exclusions)?;
+        if !check_agent_note(&guard, &note_path)?.is_file() {
+            return Err("File or folder not found.".into());
+        }
+        guard.check("attachments")?;
+        let note = safe_note_path(&vault, &note_path, true)?;
+        let (filename, bytes) = crate::storage_materials::resolve(&app, &scope, &material_id)?;
+        save_agent_material(
+            &vault,
+            &guard,
+            &note,
+            &filename,
+            &bytes,
+            &caption,
+            Some(&material_id),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn obsidian_storage_revision(
+    app: tauri::AppHandle,
+    scope: crate::storage_materials::StorageMaterialScope,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::storage_materials::revision(&app, &scope))
+        .await
+        .map_err(|e| e.to_string())?
 }

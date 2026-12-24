@@ -1085,3 +1085,390 @@ pub fn export_history_library_file(
     let (_, data) = library_attachment(&app, &chat_id, &message_id, attachment_index)?;
     crate::document_library::export_library_attachment(data, destination)
 }
+// Scoped material metadata for the Obsidian assistant. The chat is selected by
+// the user in the host UI; model arguments cannot change it. Never unpack image
+// or attachment bytes during discovery, or inspect another chat's rows.
+pub(crate) fn scoped_chat_materials(
+    app: &tauri::AppHandle,
+    chat_id: &str,
+    query: &str,
+    exact: bool,
+    allow_attachments: bool,
+    allow_materials: bool,
+) -> Result<Vec<Value>, String> {
+    if chat_id.is_empty() || chat_id.len() > 128 || query.len() > 4096 {
+        return Err("Invalid material scope".into());
+    }
+    let db = database(app)?;
+    let state = crate::document_library::load_library_state(app.clone())?;
+    scoped_chat_materials_filtered(
+        &db,
+        chat_id,
+        query,
+        exact,
+        allow_attachments,
+        allow_materials,
+        &|row| crate::storage_materials::visible(row, &state),
+    )
+}
+#[cfg(test)]
+fn scoped_chat_materials_at(
+    db: &Connection,
+    chat_id: &str,
+    query: &str,
+    exact: bool,
+    allow_attachments: bool,
+    allow_materials: bool,
+) -> Result<Vec<Value>, String> {
+    scoped_chat_materials_filtered(
+        db,
+        chat_id,
+        query,
+        exact,
+        allow_attachments,
+        allow_materials,
+        &|_| true,
+    )
+}
+pub(crate) fn storage_chat_metadata(
+    app: &tauri::AppHandle,
+    chat_id: &str,
+) -> Result<Option<Value>, String> {
+    let db = database(app)?;
+    let raw: Option<String> = db
+        .query_row("SELECT data FROM chats WHERE id=?1", [chat_id], |row| {
+            row.get(0)
+        })
+        .optional()
+        .map_err(|e| e.to_string())?;
+    raw.map(|data| serde_json::from_str(&data).map_err(|e| e.to_string()))
+        .transpose()
+}
+pub(crate) fn storage_chat_metadata_batch(
+    app: &tauri::AppHandle,
+    ids: &[String],
+) -> Result<std::collections::HashMap<String, Value>, String> {
+    let db = database(app)?;
+    let mut stmt = db
+        .prepare("SELECT data FROM chats WHERE id=?1")
+        .map_err(|e| e.to_string())?;
+    let mut records = std::collections::HashMap::new();
+    for id in ids.iter().take(4096) {
+        let raw: Option<String> = stmt
+            .query_row([id], |row| row.get(0))
+            .optional()
+            .map_err(|e| e.to_string())?;
+        if let Some(data) = raw {
+            records.insert(
+                id.clone(),
+                serde_json::from_str(&data).map_err(|e| e.to_string())?,
+            );
+        }
+    }
+    Ok(records)
+}
+pub(crate) fn storage_chat_candidates(
+    app: &tauri::AppHandle,
+    chat_id: &str,
+    exact_id: Option<&str>,
+    allow_attachments: bool,
+    allow_materials: bool,
+    filter: &dyn Fn(&Value) -> bool,
+) -> Result<Vec<Value>, String> {
+    let db = database(app)?;
+    scoped_chat_materials_filtered(
+        &db,
+        chat_id,
+        exact_id.unwrap_or(""),
+        exact_id.is_some(),
+        allow_attachments,
+        allow_materials,
+        filter,
+    )
+}
+#[allow(clippy::too_many_arguments)]
+fn scoped_chat_materials_filtered(
+    db: &Connection,
+    chat_id: &str,
+    query: &str,
+    exact: bool,
+    allow_attachments: bool,
+    allow_materials: bool,
+    filter: &dyn Fn(&Value) -> bool,
+) -> Result<Vec<Value>, String> {
+    let mut statement = db
+        .prepare("SELECT id,data FROM messages WHERE chat_id=?1 ORDER BY position DESC LIMIT 1500")
+        .map_err(|e| e.to_string())?;
+    let rows = statement
+        .query_map([chat_id], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })
+        .map_err(|e| e.to_string())?;
+    let mut seen = std::collections::HashSet::new();
+    let mut results = Vec::new();
+    let needle = query.trim().to_lowercase();
+    let mut add = |id: &str,
+                   name: &str,
+                   kind: &str,
+                   filename: &str,
+                   storage_key: &str,
+                   group_key: &str,
+                   date: u64| {
+        if id.is_empty() || id.len() > 4096 || !seen.insert(id.to_owned()) {
+            return;
+        }
+        if exact {
+            if id != query {
+                return;
+            }
+        } else if !needle.is_empty()
+            && !name.to_lowercase().contains(&needle)
+            && !filename.to_lowercase().contains(&needle)
+            && !id.to_lowercase().contains(&needle)
+        {
+            return;
+        }
+        if results.len() < 20 {
+            let row = json!({"id":id,"kind":kind,"name":name.chars().take(240).collect::<String>(),"filename":filename.chars().take(200).collect::<String>(),"storageKey":storage_key,"groupKey":group_key,"date":date});
+            if filter(&row) {
+                results.push(row);
+            }
+        }
+    };
+    for row in rows {
+        let (message_id, data) = row.map_err(|e| e.to_string())?;
+        let msg: Value = serde_json::from_str(&data).map_err(|e| e.to_string())?;
+        if msg["supersededBy"].is_string() {
+            continue;
+        }
+        let date = msg["sentAt"].as_u64().unwrap_or(0);
+        let files = if allow_attachments {
+            msg["attachments"].as_array()
+        } else {
+            None
+        };
+        for (idx, file) in files.into_iter().flatten().enumerate() {
+            let name = unpack(db, file["name"].clone())?;
+            let name = name.as_str().unwrap_or("");
+            let ext = std::path::Path::new(name)
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or("")
+                .to_ascii_lowercase();
+            if ![
+                "png", "jpg", "jpeg", "webp", "gif", "pdf", "docx", "pptx", "xlsx", "csv", "tsv",
+                "md", "txt",
+            ]
+            .contains(&ext.as_str())
+            {
+                continue;
+            }
+            add(
+                &format!("attachment:{message_id}:{idx}"),
+                name,
+                "attachment",
+                name,
+                &format!("{chat_id}-{message_id}-{idx}"),
+                &format!("chat-user-{chat_id}-{message_id}"),
+                date,
+            );
+        }
+        if !allow_materials {
+            continue;
+        }
+        let mut collect_image = |raw: &Value| -> Result<(), String> {
+            let path_value = unpack(db, raw["path"].clone())?;
+            let Some(path) = path_value.as_str() else {
+                return Ok(());
+            };
+            if !allow_attachments
+                && (path.starts_with("library-upload:")
+                    || raw["userProvided"] == true
+                    || raw["originalPath"]
+                        .as_str()
+                        .is_some_and(|path| path.starts_with("library-upload:")))
+            {
+                return Ok(());
+            }
+            if path.starts_with("data:") {
+                return Ok(());
+            };
+            let name = path.rsplit('/').next().unwrap_or(path);
+            let title_value = unpack(db, raw["prompt"].clone())?;
+            let title = title_value
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .unwrap_or(name);
+            let original = raw["originalPath"].as_str().unwrap_or(path);
+            add(
+                &format!("image:{path}"),
+                title,
+                "image",
+                name,
+                &format!("image-{path}"),
+                &format!("image-{original}"),
+                raw["createdAt"].as_u64().unwrap_or(date),
+            );
+            Ok(())
+        };
+        for image in msg["generatedImages"].as_array().into_iter().flatten() {
+            collect_image(image)?;
+        }
+        for event in msg["activity"].as_array().into_iter().flatten() {
+            for image in event["subagent"]["generatedImages"]
+                .as_array()
+                .into_iter()
+                .flatten()
+            {
+                collect_image(image)?;
+            }
+        }
+        let mut collect_doc = |raw: &Value| -> Result<(), String> {
+            let id_value = unpack(db, raw["id"].clone())?;
+            if let Some(id) = id_value.as_str() {
+                let name_value = unpack(db, raw["name"].clone())?;
+                let name = name_value.as_str().unwrap_or("document");
+                let request = raw["requestId"]
+                    .as_str()
+                    .or_else(|| msg["checkpointId"].as_str())
+                    .unwrap_or(&message_id);
+                add(
+                    &format!("document:{id}"),
+                    name,
+                    "document",
+                    name,
+                    id,
+                    &format!("chat-model-{chat_id}-{request}"),
+                    raw["createdAt"].as_u64().unwrap_or(date),
+                );
+            }
+            Ok(())
+        };
+        for event in msg["activity"].as_array().into_iter().flatten() {
+            collect_doc(&event["artifact"])?;
+            for doc in event["subagent"]["artifacts"]
+                .as_array()
+                .into_iter()
+                .flatten()
+            {
+                collect_doc(doc)?;
+            }
+        }
+    }
+    Ok(results)
+}
+
+#[cfg(test)]
+mod scoped_material_tests {
+    use super::*;
+
+    #[test]
+    fn scoped_materials_select_chat_and_exact_id_without_decoding_payloads() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE messages(chat_id TEXT,position INTEGER,id TEXT,data TEXT);
+            CREATE TABLE blobs(hash TEXT PRIMARY KEY,content TEXT NOT NULL);",
+        )
+        .unwrap();
+        let insert = |chat: &str, position: i32, id: &str, data: Value| {
+            db.execute(
+                "INSERT INTO messages VALUES(?1,?2,?3,?4)",
+                params![chat, position, id, data.to_string()],
+            )
+            .unwrap();
+        };
+        // Invalid blob reference deliberately proves discovery never unpacks payload bytes.
+        let missing_blob = json!({"$cosmo_blob":"absent"});
+        insert(
+            "ordinary",
+            1,
+            "o1",
+            json!({
+                "generatedImages":[{"path":"ordinary/orange.png","prompt":"Two oranges","dataUrl":missing_blob}],
+                "attachments":[{"name":"Manual.pdf","dataUrl":missing_blob}],
+                "activity":[{"artifact":{"id":"doc-ordinary","name":"Description.docx","dataUrl":missing_blob}}]
+            }),
+        );
+        insert(
+            "project-chat",
+            1,
+            "p1",
+            json!({
+                "generatedImages":[{"path":"project/pear.png","prompt":"Pear"}],
+                "activity":[{"subagent":{"artifacts":[{"id":"doc-project","name":"Report.docx"}]}}]
+            }),
+        );
+        insert(
+            "ordinary",
+            0,
+            "old",
+            json!({"supersededBy":"o1","generatedImages":[{"path":"old/secret.png","prompt":"discarded"}]}),
+        );
+        let ordinary = scoped_chat_materials_at(&db, "ordinary", "", false, true, true).unwrap();
+        assert_eq!(ordinary.len(), 3);
+        assert_eq!(
+            scoped_chat_materials_at(&db, "ordinary", "", false, false, true)
+                .unwrap()
+                .len(),
+            2
+        );
+        assert_eq!(
+            scoped_chat_materials_at(&db, "ordinary", "", false, true, false)
+                .unwrap()
+                .len(),
+            1
+        );
+        assert!(
+            scoped_chat_materials_at(&db, "ordinary", "", false, false, false)
+                .unwrap()
+                .is_empty()
+        );
+        assert!(ordinary
+            .iter()
+            .any(|item| item["id"] == "image:ordinary/orange.png"));
+        assert!(ordinary.iter().any(|item| item["id"] == "attachment:o1:0"));
+        assert!(ordinary
+            .iter()
+            .any(|item| item["id"] == "document:doc-ordinary"));
+        assert!(!serde_json::to_string(&ordinary).unwrap().contains("absent"));
+        assert_eq!(
+            scoped_chat_materials_at(&db, "ordinary", "ORANGES", false, true, true)
+                .unwrap()
+                .len(),
+            1
+        );
+        assert!(scoped_chat_materials_at(
+            &db,
+            "ordinary",
+            "image:project/pear.png",
+            true,
+            true,
+            true
+        )
+        .unwrap()
+        .is_empty());
+        assert!(
+            scoped_chat_materials_at(&db, "ordinary", "old/secret", false, true, true)
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(
+            scoped_chat_materials_at(
+                &db,
+                "project-chat",
+                "document:doc-project",
+                true,
+                true,
+                true
+            )
+            .unwrap()
+            .len(),
+            1
+        );
+        assert!(
+            scoped_chat_materials_at(&db, "missing", "", false, true, true)
+                .unwrap()
+                .is_empty()
+        );
+    }
+}

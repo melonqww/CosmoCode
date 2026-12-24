@@ -19,6 +19,7 @@ mod download;
 mod inventory;
 mod manifest;
 mod variants;
+mod vision_projectors;
 #[cfg(test)]
 use download::settle_download;
 use download::{execute_download, fetch_file};
@@ -91,6 +92,8 @@ pub struct InstalledModel {
     installed_at: u64,
     files: Vec<ModelFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    vision_companion: Option<ModelFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     alias: Option<String>,
 }
 
@@ -108,6 +111,8 @@ pub struct PendingManifest {
     total_bytes: u64,
     started_at: u64,
     files: Vec<ModelFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    vision_companion: Option<ModelFile>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -331,6 +336,7 @@ pub async fn download_model_repository(
         return Err("Папка загрузки уже существует".into());
     }
     fs::create_dir(&folder).map_err(|e| e.to_string())?;
+    let vision_companion = vision_projectors::select_declared_candidate(&source.files, &selected);
     let manifest = PendingManifest {
         id: id.clone(),
         repo: repo.clone(),
@@ -344,6 +350,7 @@ pub async fn download_model_repository(
             .unwrap_or_default()
             .as_millis() as u64,
         files: selected,
+        vision_companion,
     };
     fs::write(
         folder.join(PENDING_MANIFEST),
@@ -753,6 +760,7 @@ mod library_scan_tests {
                 bytes: 5,
                 sha256: None,
             }],
+            vision_companion: None,
             alias: None,
         };
         fs::write(
@@ -790,6 +798,7 @@ mod library_scan_tests {
             billions: 4.0,
             total_bytes: 12,
             started_at: 9999,
+            vision_companion: None,
             files: vec![
                 ModelFile {
                     path: "config.json".into(),
@@ -869,7 +878,9 @@ impl LocalGguf {
             }
         }
         if !self.missing_components.is_empty() {
-            v["readiness"] = serde_json::json!("missing_components");
+            if self.is_image_generator {
+                v["readiness"] = serde_json::json!("missing_components");
+            }
             v["missingComponents"] = serde_json::json!(self.missing_components);
         }
         v
@@ -966,6 +977,7 @@ pub(crate) async fn download_gguf_tag(
         on_progress("downloading", completed, total);
     }
     on_progress("installing", total, total);
+    let vision_companion = vision_projectors::select_declared_candidate(&source.files, &selected);
     let installed = InstalledModel {
         id,
         repo: source.repo,
@@ -979,6 +991,7 @@ pub(crate) async fn download_gguf_tag(
             .unwrap_or_default()
             .as_millis() as u64,
         files: selected,
+        vision_companion,
         alias: Some(tag.to_string()),
     };
     publish_manifest(&folder, &installed)?;
@@ -1058,7 +1071,7 @@ fn only_first_shard_is_selectable() {
 }
 
 #[test]
-fn pick_gguf_variant_files_selects_quant_shards_and_projector() {
+fn pick_gguf_variant_files_selects_quant_shards_without_guessing_projector() {
     let files = vec![
         ModelFile {
             path: "model-Q4_K_M-00001-of-00002.gguf".into(),
@@ -1093,12 +1106,11 @@ fn pick_gguf_variant_files_selects_quant_shards_and_projector() {
         vec![
             "model-Q4_K_M-00001-of-00002.gguf",
             "model-Q4_K_M-00002-of-00002.gguf",
-            "mmproj-BF16.gguf",
         ]
     );
     let q8 = pick_gguf_variant_files(&files, "Q8_0");
     let q8_names: Vec<&str> = q8.iter().map(|f| f.path.as_str()).collect();
-    assert_eq!(q8_names, vec!["model-Q8_0.gguf", "mmproj-BF16.gguf"]);
+    assert_eq!(q8_names, vec!["model-Q8_0.gguf"]);
 }
 
 #[tokio::test]

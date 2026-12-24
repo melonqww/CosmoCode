@@ -387,15 +387,21 @@ pub async fn install_model_components(
     let gguf = crate::model_library::gguf(&app, &model).await?;
     let primary = gguf.primary_file().ok_or("Файл модели не найден")?.clone();
     let models_root = crate::storage::root(&app)?.join("models");
-    let missing = detect_missing_components(&gguf.name, gguf.meta.arch(), &primary, &models_root);
+    let missing = if gguf.is_image_generator {
+        detect_missing_components(&gguf.name, gguf.meta.arch(), &primary, &models_root)
+    } else {
+        gguf.missing_components.clone()
+    };
     if missing.is_empty() {
         return Ok(Vec::new());
     }
     let target_dir = primary
         .parent()
         .map(Path::to_path_buf)
-        .unwrap_or(models_root);
-    fs::create_dir_all(&target_dir).map_err(|e| e.to_string())?;
+        .unwrap_or_else(|| models_root.clone());
+    if gguf.is_image_generator {
+        fs::create_dir_all(&target_dir).map_err(|e| e.to_string())?;
+    }
 
     let client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(20))
@@ -409,12 +415,31 @@ pub async fn install_model_components(
     let mut installed_names = Vec::new();
 
     for (idx, comp) in missing.iter().enumerate() {
-        let dest = target_dir.join(&comp.filename);
-        let source = tokio::select! {
-            _=cancel.notified()=>return Err("RUNTIME_CANCELLED".into()),
-            result=super::model_repository_files(comp.repo.clone())=>result?,
+        let is_vision = comp.role == "vision_projector";
+        let (dest, expected, url) = if is_vision {
+            let (repo, revision, file) =
+                if let Some(pin) = super::vision_projectors::from_component(comp, &gguf.meta) {
+                    (pin.repo.to_owned(), pin.revision.to_owned(), pin.file())
+                } else {
+                    let source =
+                        super::vision_projectors::declared_for_model(&models_root, &gguf, comp)
+                            .ok_or("VISION_PROJECTOR_UNVERIFIED")?;
+                    (source.repo, source.revision, source.file)
+                };
+            let url = super::manifest::resolve_url(&repo, &revision, &file.path)?;
+            let dest = super::vision_projectors::ensure_cache_file(&models_root, &file)?;
+            (dest, file, url)
+        } else {
+            let dest = target_dir.join(&comp.filename);
+            let source = tokio::select! {
+                _=cancel.notified()=>return Err("RUNTIME_CANCELLED".into()),
+                result=super::model_repository_files(comp.repo.clone())=>result?,
+            };
+            let expected = component_manifest(&source, comp)?;
+            let url =
+                super::manifest::resolve_url(&source.repo, &source.revision, &comp.repo_path)?;
+            (dest, expected, url)
         };
-        let expected = component_manifest(&source, comp)?;
         if super::manifest::is_file_complete_async(
             dest.clone(),
             expected.bytes,
@@ -422,14 +447,27 @@ pub async fn install_model_components(
         )
         .await
         {
+            if is_vision && !super::vision_projectors::validated(&dest, Some(&expected), &gguf.meta)
+            {
+                return Err("VISION_PROJECTOR_INCOMPATIBLE".into());
+            }
             completed_before = completed_before.saturating_add(expected.bytes);
             installed_names.push(comp.filename.clone());
             continue;
         }
         if dest.exists() {
-            return Err(format!("COMPONENT_FILE_CONFLICT: {}", comp.filename));
+            if is_vision {
+                // Preserve a corrupt app-cache file instead of overwriting user weights.
+                let stamp = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_err(|e| e.to_string())?
+                    .as_nanos();
+                fs::rename(&dest, dest.with_extension(format!("gguf.corrupt-{stamp}")))
+                    .map_err(|e| e.to_string())?;
+            } else {
+                return Err(format!("COMPONENT_FILE_CONFLICT: {}", comp.filename));
+            }
         }
-        let url = super::manifest::resolve_url(&source.repo, &source.revision, &comp.repo_path)?;
         let _ = app.emit(
             "model-components-progress",
             ComponentInstallProgress {
@@ -457,6 +495,9 @@ pub async fn install_model_components(
                     });
                 }
             }) => result.map_err(|e| format!("Failed to download {}: {e}", comp.filename))?,
+        }
+        if is_vision && !super::vision_projectors::validated(&dest, Some(&expected), &gguf.meta) {
+            return Err("VISION_PROJECTOR_INCOMPATIBLE".into());
         }
         completed_before = completed_before.saturating_add(expected.bytes);
         installed_names.push(comp.filename.clone());

@@ -1,3 +1,4 @@
+import type { AgentDataAccess } from "../lib/agentAccess";
 import type { ResponseStyle } from "../lib/modelPreferences";
 import type { AgentEvent, AgentRun, ToolSource } from "../lib/chatLifecycle";
 import type { ForkMetadata } from "../lib/chatFork";
@@ -98,6 +99,13 @@ export type SubagentMeta = {
 };
 
 export type Chat = {
+  testEnvironmentUsed?:boolean;
+  agentBrowserUsed?:boolean;
+  agentBrowserId?:string;
+  testEnvironmentId?:string;
+  testEnvironmentRevision?:string;
+  testEnvironmentProjectId?:string|null;
+  agentAccess?: AgentDataAccess;
   forkRootId?: string;
   forkedFrom?: ForkMetadata;
   parentChatId?: string;
@@ -143,6 +151,8 @@ export type ProjectChatFolder = {
 };
 
 export type Project = {
+  agentAccess?: AgentDataAccess;
+  agentExcludedPaths?: string[];
   pinned?: boolean;
   chatFolders?: ProjectChatFolder[];
   id: string;
@@ -153,6 +163,8 @@ export type Project = {
 };
 
 export type ProjectEditorDraft = {
+  agentAccess?: AgentDataAccess;
+  agentExcludedPaths?: string[];
   id: string;
   name: string;
   emoji: string;
@@ -213,6 +225,7 @@ export type ApiProviderConfig = {
 };
 
 export type Settings = {
+  agentExcludedVaultPaths?: string[];
   obsidianVaultPath?: string | null;
   obsidianMemoryEnabled?: boolean;
   userMemoryEnabled?: boolean;

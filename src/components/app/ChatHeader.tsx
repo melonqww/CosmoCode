@@ -5,6 +5,8 @@ import type { Chat, Project, Settings } from "../../types/workspace";
 import { ForkTabs } from "../chat/ForkTabs";
 import { HeaderUtilityIcons } from "../ui/HeaderUtilityIcons";
 import { FilesPanelIcon, SidebarIcon } from "./AppIcons";
+import {TestEnvironmentBadge} from "./TestEnvironmentBadge";
+import {AgentBrowserBadge} from "./AgentBrowserBadge";
 
 type ChatHeaderProps = {
   sidebarCollapsed: boolean;
@@ -25,6 +27,7 @@ type ChatHeaderProps = {
   projectPanelOpen: boolean;
   setProjectPanelOpen: Dispatch<SetStateAction<boolean>>;
   onOpenMaterials?: () => void;
+  onOpenAgentAccess?:()=>void;
   onOpenGithub: () => void;
   onOpenTokens: () => void;
   onOpenLinks: () => void;
@@ -54,6 +57,7 @@ export function ChatHeader({
   projectPanelOpen,
   setProjectPanelOpen,
   onOpenMaterials,
+  onOpenAgentAccess,
   onOpenGithub,
   onOpenTokens,
   onOpenLinks,
@@ -78,6 +82,9 @@ export function ChatHeader({
         >
           <SidebarIcon />
         </button>
+        {selectedChat && !selectedChat.subagent && <button type="button" className="collapse-button" data-tooltip={t("Agent data access")} aria-label={t("Agent data access")} onClick={onOpenAgentAccess}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s7-3.5 7-10V5l-7-3-7 3v7c0 6.5 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/></svg>
+        </button>}
         <HeaderUtilityIcons
           key={composerKey}
           scope={composerKey}
@@ -145,6 +152,8 @@ export function ChatHeader({
         />
       )}
       <div className="header-right-actions">
+        {selectedChat&&<AgentBrowserBadge key={"browser-"+selectedChat.id} chatId={selectedChat.id} projectId={selectedChat.projectId??null}/>}
+        {selectedChat&&<TestEnvironmentBadge key={selectedChat.id} chatId={selectedChat.id} projectId={selectedChat.projectId??null}/>}
         {selectedChat && selectedChat.messages.length > 0 && (
           <button
             type="button"

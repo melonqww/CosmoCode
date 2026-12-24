@@ -19,7 +19,10 @@ pub(super) fn shards(path: &str) -> Option<Vec<String>> {
     Some(vec![path.to_owned()])
 }
 pub(super) fn pick_gguf_variant_files(files: &[ModelFile], quant: &str) -> Vec<ModelFile> {
-    let is_proj = |p: &str| p.to_ascii_lowercase().contains("mmproj");
+    let is_proj = |p: &str| {
+        let lower = p.to_ascii_lowercase();
+        lower.contains("mmproj") || lower.contains("projector")
+    };
     let ggufs: Vec<&ModelFile> = files
         .iter()
         .filter(|f| f.path.to_ascii_lowercase().ends_with(".gguf") && !is_proj(&f.path))
@@ -94,24 +97,8 @@ pub(super) fn pick_gguf_variant_files(files: &[ModelFile], quant: &str) -> Vec<M
             return Vec::new();
         }
     }
-    // Include best vision projector (mmproj) if present in the repo.
-    let mut projectors: Vec<&ModelFile> = files
-        .iter()
-        .filter(|f| is_proj(&f.path) && f.path.to_ascii_lowercase().ends_with(".gguf"))
-        .collect();
-    projectors.sort_by_key(|f| {
-        let lower = f.path.to_ascii_lowercase();
-        if lower.contains("bf16") {
-            0
-        } else if lower.contains("f16") {
-            1
-        } else {
-            2
-        }
-    });
-    if let Some(proj) = projectors.first() {
-        result.push((*proj).clone());
-    }
+    // Vision is an optional, model-specific follow-up download. Do not infer
+    // compatibility from a generic mmproj filename or download it automatically.
     result
 }
 

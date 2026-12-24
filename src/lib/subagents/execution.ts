@@ -470,6 +470,7 @@ export async function runSubagentTask(params: {
       roots,
       mode: host.accessMode === "confirm" ? "confirm" : "auto",
       planning: false,
+      testEnvironmentOwner:{chatId:subagentChatId,projectId:host.project.id,apiModel:targetModel.startsWith("api:")||host.parentModel.startsWith("api:")},
     });
     toolsPrepared = true;
 
@@ -649,6 +650,8 @@ export async function runSubagentTask(params: {
       approve: (req) =>
         host.requestToolApproval(req, subagentRequestId, t("Субагент «{{name}}»", { name: rawName })),
       onActivity: (event) => {
+        if(event.agentBrowser)host.setChats(current=>current.map(chat=>chat.id===subagentChatId?{...chat,agentBrowserUsed:true,agentBrowserId:event.agentBrowser!.id}:chat.id===host.parentChatId?{...chat,agentBrowserUsed:true}:chat));
+        if(event.testEnvironment)host.setChats(current=>current.map(chat=>chat.id===subagentChatId?{...chat,testEnvironmentUsed:true,testEnvironmentId:event.testEnvironment!.id,testEnvironmentRevision:event.testEnvironment!.revision,testEnvironmentProjectId:host.project.id}:chat.id===host.parentChatId?{...chat,testEnvironmentUsed:true}:chat));
         if (event.kind !== "reasoning") {
           stepCount = assistantActivity.filter((e) => e.kind !== "reasoning").length + 1;
         }

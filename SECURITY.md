@@ -10,7 +10,7 @@ A useful private report includes the version or commit, prerequisites, reproduct
 
 ## System and scope
 
-CosmoCode 0.5.1 is a Windows desktop application. React renders the interface, Tauri/Rust handles native operations and storage, and a bundled Node adapter executes tools and integrations. A local llama.cpp server runs compatible GGUF models. Existing Ollama weight stores can be read without contacting an Ollama service. API inference, search, catalogs, runtime installation, and optional integrations can contact external services.
+CosmoCode 0.6.0 is a Windows desktop application. React renders the interface, Tauri/Rust handles native operations and storage, and a bundled Node adapter executes tools and integrations. A local llama.cpp server runs compatible GGUF models. Existing Ollama weight stores can be read without contacting an Ollama service. API inference, search, catalogs, runtime installation, and optional integrations can contact external services.
 
 Assets include project and vault files, conversations, credentials, download/update integrity, Git operations, and execution under the user's account. Application code, build scripts, packaging, and dependency preparation are within review scope. Third-party services are separate systems, but unsafe use of them by CosmoCode remains in scope.
 
@@ -47,3 +47,11 @@ Use version control and backups. Prefer confirmation mode for unfamiliar project
 Cost and context counters are estimates. Compression and model responses can omit important details; neither is a security decision mechanism. Do not rely on model instructions alone to protect secrets or enforce access.
 
 Private reporting availability, third-party terms, and unsigned installer status must be checked per release; see [the release checklist](legal/RELEASE-CHECKLIST.md). This policy does not authorize testing other users, external services, or production data without permission.
+
+### 0.6.0 restricted tools
+
+The Test environment is a disposable, app-mediated storage scope, not a virtual machine. Supported Windows program modes use an AppContainer and Job limits with a read-only input snapshot, bounded stdout and no raw network, arbitrary shell, child execution or dependency installation. Public system resources may remain readable. The app HTTPS broker performs approved, bounded public GET requests; it never grants a running program general network access.
+
+The browser reuses a machine-installed signed Chromium candidate and reconstructs inert local markup in a fresh profile. No site scripts, user cookies or general browser interaction are exposed; the native broker makes the approved HTTPS request. Chromium networking flags, CSP and Job limits reduce exposure, but this is not a separate OS network sandbox. Chrome and Edge have been exercised on Windows; Brave is a conditional candidate that must pass an offline compatibility probe and has not been run on the release test machine. Other browsers are not supported by this snapshot renderer. Signature checking uses the Windows trust cache, not online revocation lookup.
+
+Project/chat/vault exclusions and category denials are enforced before retrieval. Restricted configuration disables shell/MCP/LSP routes that cannot enforce the same boundary. Historical user-visible messages are not deleted by these controls; only eligible context is forwarded. Never treat a beta or a fixture as an independent security audit.

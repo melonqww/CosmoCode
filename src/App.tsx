@@ -1,3 +1,6 @@
+import {removeChatTestEnvironment} from "./lib/testEnvironment";
+import { AgentAccessSettings } from "./components/modals/AgentAccessSettings";
+import { effectiveAgentAccess, pathWithinScope } from "./lib/agentAccess";
 import { CloseIcon } from "./components/ui/CloseIcon";
 import { acknowledgeVisibleChat, useChatVisibility } from "./lib/useChatVisibility";
 import { useApiModelContext } from "./lib/useApiModelContext";
@@ -382,6 +385,8 @@ function App() {
   const [contextMenu, setContextMenu] = useState<ContextMenu | null>(null);
   const [editingChatId, setEditingChatId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
+  const [agentAccessChatId,setAgentAccessChatId]=useState<string|null>(null);
+  const [obsidianAccessBusy,setObsidianAccessBusy]=useState(false);
   const [renameChat, setRenameChat] = useState<Chat | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [projectEditor, setProjectEditor] = useState<ProjectEditorDraft | null>(null);
@@ -887,6 +892,8 @@ function App() {
       await stopGeneration(forkId);
       await run.done;
     }
+    const fork=chats.find(chat=>chat.id===forkId);
+    if(fork){try{await removeChatTestEnvironment(fork);}catch(error){setNotice(String(error));return;}}
     const fallbackRoot = forkFamily?.root.id ?? null;
     setChats((current) => current.filter((chat) => chat.id !== forkId));
     if (selectedChatRef.current === forkId) setSelectedChatId(fallbackRoot);
@@ -1399,6 +1406,7 @@ function App() {
     hardwareAcknowledged.current.clear();
   }
   function patchSettings(patch: Partial<Settings>) {
+    if ((patch.obsidianMemoryEnabled!==undefined || patch.agentExcludedVaultPaths!==undefined || patch.obsidianVaultPath!==undefined) && (activeInference.current.size || obsidianAccessBusy)) {setNotice(t("Wait for active agent tasks to finish before changing access."));return;}
     const targetProfile = patch.localModel ?? settings.localModel ?? "qwen3.5:4b";
     const nextContext = nearestChoice(
       patch.defaultContext ??
@@ -1519,6 +1527,7 @@ function App() {
       name: project.name,
       emoji: project.emoji,
       folders: projectFolders(project),
+      agentAccess:project.agentAccess,agentExcludedPaths:project.agentExcludedPaths??[],
     });
     setEditingChatId(null);
     setContextMenu(null);
@@ -1529,14 +1538,14 @@ function App() {
     setEditingChatId(null);
   }
   function saveProjectSettings() {
-    if (!projectEditor) return;
+    if (!projectEditor || activeInference.current.size||obsidianAccessBusy) return;
     const name = projectEditor.name.trim();
     const folders = [...new Set(projectEditor.folders.filter(Boolean))];
     if (!name) return;
     setProjects((current) =>
       current.map((project) =>
         project.id === projectEditor.id
-          ? { ...project, name, emoji: projectEditor.emoji, rootPath: folders[0] ?? null, folderPaths: folders }
+          ? { ...project, name, emoji: projectEditor.emoji, rootPath: folders[0] ?? null, folderPaths: folders, agentAccess:projectEditor.agentAccess,agentExcludedPaths:projectEditor.agentExcludedPaths }
           : project,
       ),
     );
@@ -1547,6 +1556,15 @@ function App() {
     const id = projectEditor.id;
     setProjectEditor(current => current?.id === id ? { ...current, emoji } : current);
     setProjects(current => current.map(project => project.id === id ? { ...project, emoji } : project));
+  }
+  async function addProjectExclusion(directory:boolean){
+    if(activeInference.current.size||obsidianAccessBusy)return;
+    try{
+      const selected=await openDialog({directory,multiple:true,title:t(directory?"Exclude folders":"Exclude files")});
+      if(!selected)return;
+      const paths=Array.isArray(selected)?selected:[selected];
+      setProjectEditor(current=>current?{...current,agentExcludedPaths:[...new Set([...(current.agentExcludedPaths??[]),...paths.filter(path=>current.folders.some(root=>pathWithinScope(root,path)))])]}:current);
+    }catch(error){setNotice(String(error));}
   }
   async function addProjectFolder() {
     try {
@@ -2427,6 +2445,7 @@ function App() {
               projectPanelOpen={projectPanelOpen}
               setProjectPanelOpen={setProjectPanelOpen}
               onOpenMaterials={()=>{if(imageEditorTarget&&!window.confirm(t("Закрыть редактор без сохранения правок?")))return;const editing=!!imageEditorTarget;setImageEditorTarget(null);setDocumentPreview(null);setPlanPreview(null);if(!selectedProject)setProjectTab("created");setProjectPanelOpen(open=>editing||!open);}}
+              onOpenAgentAccess={()=>setAgentAccessChatId(selectedChat?.id??null)}
               onOpenGithub={() => setInsightWindow("github")}
               onOpenTokens={() => setInsightWindow("tokens")}
               onOpenLinks={() => setLinkHelpOpen(true)}
@@ -2637,6 +2656,11 @@ function App() {
           <Suspense fallback={null}>
           <ObsidianWorkspace
           active={obsidianVisible}
+          materialChats={chats.filter(chat=>!chat.subagent).flatMap(chat=>{const project=projects.find(item=>item.id===chat.projectId);const scope=effectiveAgentAccess(project,chat,settings);return scope.excludedPaths.length?[]:scope.access.attachments||scope.access.materials?[{id:chat.id,title:chat.title,allowAttachments:scope.access.attachments,allowMaterials:scope.access.materials,autoEligible:!chat.projectId&&!chat.parentChatId}]:[];})}
+          agentExclusions={settings.agentExcludedVaultPaths??[]}
+          onAgentExclusionsChange={agentExcludedVaultPaths=>{if(!activeInference.current.size&&!obsidianAccessBusy)patchSettings({agentExcludedVaultPaths});}}
+          onAccessBusyChange={setObsidianAccessBusy}
+          accessBusy={activeInference.current.size>0||obsidianAccessBusy}
           vaultPath={settings.obsidianVaultPath}
           onVaultChange={(obsidianVaultPath) => patchSettings({ obsidianVaultPath })}
           localModels={modelSetup.models}
@@ -2806,6 +2830,12 @@ function App() {
           onSave={saveChatRenameDialog}
         />
       )}
+      {agentAccessChatId&&(()=>{const chat=chats.find(item=>item.id===agentAccessChatId);if(!chat)return null;const project=projects.find(item=>item.id===chat.projectId);return <div className="modal-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget)setAgentAccessChatId(null);}}>
+        <section className="agent-access-dialog" role="dialog" aria-label={t("Agent data access")}>
+          <AgentAccessSettings value={chat.agentAccess} parent={project?.agentAccess} disabled={activeInference.current.size>0||obsidianAccessBusy} onChange={agentAccess=>setChats(current=>current.map(item=>item.id===chat.id?{...item,agentAccess}:item))}/>
+          <button className="create-button" type="button" onClick={()=>setAgentAccessChatId(null)}>{t("Done")}</button>
+        </section>
+      </div>;})()}
       {projectEditor && (
         <ProjectEditorModal
           editor={projectEditor}
@@ -2813,6 +2843,8 @@ function App() {
           onChange={setProjectEditor}
           onEmojiChange={changeProjectEmoji}
           onAddFolder={() => void addProjectFolder()}
+          onAddExclusion={directory=>void addProjectExclusion(directory)}
+          accessBusy={activeInference.current.size>0||obsidianAccessBusy}
           onDeleteProject={deleteProject}
           onClose={() => setProjectEditor(null)}
           onSave={saveProjectSettings}

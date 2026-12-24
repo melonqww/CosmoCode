@@ -73,6 +73,7 @@ export async function executeNativeTool(context: ToolExecutionContext & { pendin
     }
     event.actionState = "executing";
     options.onActivity({ ...event });
+    if(name.startsWith("agent_browser_")&&typeof window!=="undefined")window.dispatchEvent(new CustomEvent("cosmocode-agent-browser-changed"));
     const noteDraft =
       name === "create_personal_note"
         ? {
@@ -113,6 +114,10 @@ export async function executeNativeTool(context: ToolExecutionContext & { pendin
       typeof window !== "undefined"
     )
       window.dispatchEvent(new CustomEvent("cosmocode-notes-changed"));
+    if(name.startsWith("test_env_")&&typeof result.environmentId==="string"&&result.error==null){event.testEnvironment={id:result.environmentId,revision:typeof result.revision==="string"?result.revision:undefined};}
+    if(name.startsWith("test_env_")&&typeof window!=="undefined")window.dispatchEvent(new CustomEvent("cosmocode-test-environment-changed"));
+    if(name.startsWith("agent_browser_")&&typeof result.browserId==="string"&&result.error==null){event.agentBrowser={id:result.browserId};}
+    if(name.startsWith("agent_browser_")&&typeof window!=="undefined")window.dispatchEvent(new CustomEvent("cosmocode-agent-browser-changed"));
     guard.complete(name, args, result);
     delete result.checkpointEffect;
     const assessment = outcome(name, result);
@@ -164,7 +169,7 @@ export async function executeNativeTool(context: ToolExecutionContext & { pendin
         },
       ];
     });
-    if (name === "run_command") {
+    if (name === "run_command" || name === "test_env_run" || name === "test_env_run_program") {
       event.output =
         String(result.stdout ?? "") + (result.stderr ? "\n" + String(result.stderr) : "");
       event.exitCode = typeof result.exitCode === "number" ? result.exitCode : undefined;

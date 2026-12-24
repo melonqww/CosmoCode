@@ -1250,6 +1250,8 @@ body.obsidian-dragging * {
 }
 .obsidian-mini-att-chip button:hover { color: var(--text); }
 
+.obsidian-material-source { margin: 4px 12px; color: var(--text); font-size: 12px; }
+.obsidian-material-source .catalog-select { width: 100%; max-width: 100%; }
 .obsidian-mini-composer {
   display: flex;
   align-items: center;
@@ -1573,3 +1575,10 @@ body.obsidian-dragging * {
 .obsidian-code-copy:hover { background: var(--hover); color: var(--text); }
 .obsidian-code-copy svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 @media (prefers-reduced-motion: reduce) { .obsidian-mini-dock, .obsidian-mini-dock-body { transition: none; } }
+
+.obsidian-agent-denied{font-size:15px;line-height:1;color:var(--muted);flex:none;}
+.obsidian-agent-exclusions{margin:4px 10px 7px;font-size:11px;color:var(--muted);}
+.obsidian-agent-exclusions summary{cursor:pointer;padding:4px 0;}
+.obsidian-agent-exclusions>div{display:flex;align-items:center;gap:6px;padding:2px 0;}
+.obsidian-agent-exclusions>div span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.obsidian-agent-exclusions button{border:0;background:transparent;color:var(--text);cursor:pointer;flex:none;padding:3px;}

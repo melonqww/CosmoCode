@@ -616,8 +616,8 @@ function DownloadsDialog({ setup, onClose }: { setup: ModelSetupState; onClose: 
                       </small>
                     </div>
                     <ModelFolderButton kind="ollama" id={model.name} />
-                    <span className="installed-transfer-check" aria-label={model.missingComponents?.length ? t("Не хватает файлов") : t("Установлено")}>
-                      {model.missingComponents?.length ? t("Не хватает файлов") : "✓"}
+                    <span className="installed-transfer-check" aria-label={model.missingComponents?.some(c=>c.role!=="vision_projector") ? t("Не хватает файлов") : model.missingComponents?.length ? t("Vision projector is missing") : t("Установлено")}>
+                      {model.missingComponents?.some(c=>c.role!=="vision_projector") ? t("Не хватает файлов") : model.missingComponents?.length ? t("Vision projector is missing") : "✓"}
                     </span>
                   </article>
                 );

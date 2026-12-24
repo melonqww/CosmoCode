@@ -1,0 +1,23 @@
+# Agent workspace in CosmoCode 0.6.0
+
+The **Test environment** is a disposable, app-managed workspace for a chat or agent. It is not a VM and does not replace the normal project shell.
+
+- The environment is created only when needed. The agent selects 1–1024 MiB of logical payload capacity; this is not preallocated disk space. Program runtime staging and temporary browser profiles are accounted separately.
+- File operations use bounded app APIs, exact environment IDs, relative paths and SHA-256 for version-sensitive mutations. The native boundary checks ownership, exclusions, file identity, quota and deletion. Manually deleted data is not silently recreated.
+- Approved typed Node script, Node test and supported local Python calls use a Windows AppContainer with a sanitized environment, bounded Job, read-only input snapshots and bounded stdout. No arbitrary executable, PowerShell/cmd, subprocesses, package installation, credentials or raw network are available within these modes. System resources may remain readable; this is limited isolation, not an OS virtualization guarantee.
+- The native broker permits an exact approved public HTTPS GET and bounded text result. Private/loopback targets, redirects and credential URLs are rejected. External API model disclosure requires its own authorization. Untrusted content does not grant new permission.
+
+## Read-only agent browser
+
+The browser retrieves the approved HTTPS page through the native broker, reconstructs inert semantic markup, and renders it locally with an already installed Windows Chromium browser in a fresh disposable profile. It returns current URL, title, bounded text, permitted links and Chromium diagnostic logs. It does not run website JavaScript, navigate the user's tabs, retain their cookies, submit forms, upload files or provide unrestricted browser control. Chromium flags, CSP and Job limits are not equivalent to OS egress virtualization.
+
+| Browser | Status |
+| --- | --- |
+| Google Chrome | Real Windows native snapshot and controlled DOM fixture verified |
+| Microsoft Edge | Real Windows native snapshot and controlled DOM fixture verified |
+| Brave | Conditional 64-bit machine-installed candidate; exact Authenticode publisher, fixed path and offline local DOM probe required. Discovery/probe fixtures checked; no real Brave execution on this machine. |
+| Vivaldi, Opera, Yandex Browser, Firefox and other browsers | Not supported by this renderer; use ordinary page reading when available. |
+
+No browser is downloaded or bundled for this feature. The native selector accepts only fixed machine-install paths and verifies the Windows code-signing chain and expected publisher using cached trust, not arbitrary user/model paths. A failed probe or missing verified renderer produces no browser result and directs the model to the ordinary reader if enabled. The separate reader is not a browser session.
+
+Source basis for the conditional Brave candidate: [Brave's machine-install path review](https://github.com/brave/brave-browser/issues/39029), [Windows headless QA](https://github.com/brave/brave-browser/issues/42111), and the vendor's [Windows signing identity](https://github.com/brave/bravebot/blob/main/docs/development/releasing.md). This is compatibility evidence, not a live test of the installed Brave executable.

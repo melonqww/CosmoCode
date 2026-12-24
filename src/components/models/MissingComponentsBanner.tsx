@@ -23,6 +23,7 @@ export function MissingComponentsBanner({
 
   if (!components || components.length === 0) return null;
 
+  const visionOnly = components.every(comp=>comp.role === "vision_projector");
   const totalBytes = components.reduce((sum, c) => sum + (c.sizeBytes || 0), 0);
   const isInstallingThis = installer.installingModel === model;
 
@@ -30,19 +31,19 @@ export function MissingComponentsBanner({
     <section
       className="missing-components-banner"
       role="alert"
-      aria-label={t("Не хватает файлов для запуска модели")}
+      aria-label={visionOnly ? t("Vision projector is missing") : t("Не хватает файлов для запуска модели")}
     >
       <div className="missing-components-header">
         <div>
           <h3>
-            {t("Для запуска «{{model}}» не хватает файлов ({{count}} · {{size}})", {
+            {visionOnly ? t("Install the vision projector for {{model}} ({{size}})",{model:modelDisplayName(model),size:formatBytesShort(totalBytes)}) : t("Для запуска «{{model}}» не хватает файлов ({{count}} · {{size}})", {
               model: modelDisplayName(model),
               count: components.length,
               size: formatBytesShort(totalBytes),
             })}
           </h3>
           <p>
-            {t(
+            {visionOnly ? t("Text chat remains available. Download this model-specific file only if you need image input.") : t(
               "Модель нельзя выбрать в чате, пока не будут установлены обязательные дополнительные файлы.",
             )}
           </p>

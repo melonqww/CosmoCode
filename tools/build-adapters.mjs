@@ -9,7 +9,7 @@ await prepareWhisper();
 const out=process.env.COSMOCODE_ADAPTER_OUTPUT || "src-tauri/resources/adapters";
 await mkdir(out+"/licenses",{recursive:true});
 const banner='import { createRequire as photonCreateRequire } from "node:module"; const require = photonCreateRequire(import.meta.url);';
-for(const [entry,name] of [["tools/local-mcp-host.mjs","local-mcp-host"],["tools/development-worker.mjs","development-worker"],["tools/process-host.mjs","process-host"],["tools/adapter.mjs","adapter"],["node_modules/@modelcontextprotocol/server-filesystem/dist/index.js","filesystem"]]){
+for(const [entry,name] of [["tools/local-mcp-host.mjs","local-mcp-host"],["tools/development-worker.mjs","development-worker"],["tools/process-host.mjs","process-host"],["tools/adapter.mjs","adapter"],["tools/browser-worker.mjs","browser-worker"],["node_modules/@modelcontextprotocol/server-filesystem/dist/index.js","filesystem"]]){
  await build({entryPoints:[entry],outfile:out+"/"+name+".mjs",bundle:true,platform:"node",target:"node24",format:"esm",banner:{js:banner},external:["canvas","@napi-rs/canvas","pdfjs-dist","pdfjs-dist/*","mammoth"]});
 }
 await copyFile('tools/windows-ocr.ps1', path.join(out, 'windows-ocr.ps1'));

@@ -37,6 +37,7 @@ mod tests {
 // Reads completed manifests and existing Ollama stores; never downloads or activates weights.
 use super::manifest::{measure_pending_bytes, valid_file, valid_id};
 use super::variants::shards;
+use super::vision_projectors as vision;
 use super::{
     root, InstalledModel, LocalGguf, PendingLibraryDownload, PendingManifest, PENDING_MANIFEST,
 };
@@ -117,7 +118,9 @@ pub(super) fn scan_library(base: &Path) -> Result<Vec<InstalledModel>, String> {
                 if valid_id(&model.id)
                     && entry.file_name() == model.id.as_str()
                     && model.files.iter().all(|file| {
-                        valid_file(&file.path) && entry.path().join(&file.path).is_file()
+                        valid_file(&file.path)
+                            && (is_projector_name(&file.path)
+                                || entry.path().join(&file.path).is_file())
                     })
                 {
                     models.push(model);
@@ -201,6 +204,23 @@ pub(super) fn resolve_ollama_file(base: &Path, model: &str) -> Result<PathBuf, S
     Ok(base.to_path_buf())
 }
 
+fn is_projector_name(path: &str) -> bool {
+    let p = path.to_ascii_lowercase();
+    p.ends_with(".gguf") && (p.contains("mmproj") || p.contains("projector"))
+}
+
+fn projector_digest(base: String, projector: Option<&PathBuf>) -> String {
+    let Some(p) = projector else {
+        return base;
+    };
+    let mut hash = Sha256::new();
+    hash.update(base);
+    if let Ok(m) = p.metadata() {
+        hash.update(format!("{:?}:{:?}:{}", p, m.modified(), m.len()));
+    }
+    format!("{:x}", hash.finalize())
+}
+
 pub(super) fn installed_ggufs(root: &Path, wanted: Option<&str>) -> Result<Vec<LocalGguf>, String> {
     static CACHE: std::sync::OnceLock<Mutex<HashMap<String, Arc<crate::gguf::Metadata>>>> =
         std::sync::OnceLock::new();
@@ -234,7 +254,7 @@ pub(super) fn installed_ggufs(root: &Path, wanted: Option<&str>) -> Result<Vec<L
             let meta = file.metadata().ok()?;
             (meta.is_file() && meta.len() == expected.bytes).then_some(file)
         };
-        let is_projector = |p: &str| p.to_ascii_lowercase().contains("mmproj");
+        let is_projector = is_projector_name;
         let mut projectors = entry
             .files
             .iter()
@@ -250,7 +270,13 @@ pub(super) fn installed_ggufs(root: &Path, wanted: Option<&str>) -> Result<Vec<L
                 2
             }
         });
-        let projector = projectors.iter().find_map(|f| resolve(&f.path));
+        let first_projector = projectors.iter().find_map(|f| resolve(&f.path));
+        let single_primary = entry
+            .files
+            .iter()
+            .filter(|f| !is_projector(&f.path) && shards(&f.path).is_some())
+            .count()
+            == 1;
         for model in &entry.files {
             if is_projector(&model.path) {
                 continue;
@@ -274,7 +300,7 @@ pub(super) fn installed_ggufs(root: &Path, wanted: Option<&str>) -> Result<Vec<L
             let mut hash = Sha256::new();
             hash.update(&entry.revision);
             hash.update(&name);
-            for p in files.iter().chain(projector.iter()) {
+            for p in files.iter().chain(first_projector.iter()) {
                 let m = p.metadata().map_err(|e| e.to_string())?;
                 hash.update(format!("{:?}:{:?}:{}", p, m.modified(), m.len()));
             }
@@ -313,6 +339,34 @@ pub(super) fn installed_ggufs(root: &Path, wanted: Option<&str>) -> Result<Vec<L
             };
             let is_image_generator = is_image_task
                 || crate::models_registry::image_params::is_local_diffusion_arch(meta.arch());
+            let pin = (!is_image_generator)
+                .then(|| vision::for_repo(&entry.repo, &meta))
+                .flatten();
+            let declared_source = if !is_image_generator {
+                vision::declared(&entry, &meta)
+            } else {
+                None
+            };
+            let projector = if is_image_generator {
+                None
+            } else {
+                // The manifest pairs one primary variant with its explicitly downloaded projector.
+                let declared = if single_primary {
+                    projectors.iter().find_map(|f| {
+                        resolve(&f.path).filter(|path| vision::validated(path, Some(f), &meta))
+                    })
+                } else {
+                    None
+                };
+                declared
+                    .or_else(|| pin.and_then(|p| vision::cached(root, p, &meta)))
+                    .or_else(|| {
+                        declared_source
+                            .as_ref()
+                            .and_then(|s| vision::cached_file(root, &s.file, &meta))
+                    })
+                    .or_else(|| files.first().and_then(|file| vision::manual(file, &meta)))
+            };
             let missing_components = if is_image_generator {
                 files
                     .first()
@@ -320,13 +374,18 @@ pub(super) fn installed_ggufs(root: &Path, wanted: Option<&str>) -> Result<Vec<L
                         super::components::detect_missing_components(&name, meta.arch(), f, root)
                     })
                     .unwrap_or_default()
+            } else if projector.is_none() {
+                pin.map(|p| vec![p.component()])
+                    .or_else(|| declared_source.as_ref().map(|s| vec![s.component()]))
+                    .unwrap_or_default()
             } else {
                 Vec::new()
             };
+            let digest = projector_digest(digest, projector.as_ref());
             out.push(LocalGguf {
                 name,
                 files,
-                projector: projector.clone(),
+                projector,
                 digest,
                 meta,
                 is_image_generator,
@@ -335,7 +394,7 @@ pub(super) fn installed_ggufs(root: &Path, wanted: Option<&str>) -> Result<Vec<L
         }
     }
     scan_dropin_local_models(root, &mut out, wanted, CACHE.get_or_init(Default::default));
-    scan_ollama_blob_store(&mut out, wanted, CACHE.get_or_init(Default::default));
+    scan_ollama_blob_store(root, &mut out, wanted, CACHE.get_or_init(Default::default));
     Ok(out)
 }
 
@@ -385,32 +444,6 @@ fn is_diffusion_filename(name: &str) -> bool {
         || lower.contains("chroma")
         || lower.contains("qwen-image")
         || lower.contains("qwen_image")
-}
-
-fn find_dir_projector(dir: &Path) -> Option<PathBuf> {
-    let mut projectors: Vec<PathBuf> = fs::read_dir(dir)
-        .ok()?
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| {
-            p.is_file()
-                && p.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
-                    let l = n.to_ascii_lowercase();
-                    l.contains("mmproj") && l.ends_with(".gguf")
-                })
-        })
-        .collect();
-    projectors.sort_by_key(|p| {
-        let l = p.to_string_lossy().to_ascii_lowercase();
-        if l.contains("bf16") {
-            0
-        } else if l.contains("f16") {
-            1
-        } else {
-            2
-        }
-    });
-    projectors.into_iter().next()
 }
 
 fn register_dropin_file(
@@ -513,7 +546,8 @@ fn register_dropin_file(
         if wanted.is_some_and(|w| w != id) || out.iter().any(|e| e.name == id) {
             return;
         }
-        let projector = find_dir_projector(dir);
+        let projector = files.first().and_then(|file| vision::manual(file, &meta));
+        let digest = projector_digest(digest, projector.as_ref());
         out.push(LocalGguf {
             name: id,
             files,
@@ -624,6 +658,7 @@ pub(super) fn ollama_models_root() -> Option<PathBuf> {
         .filter(|dir| dir.is_dir())
 }
 pub(super) fn scan_ollama_blob_store(
+    root: &Path,
     out: &mut Vec<LocalGguf>,
     wanted: Option<&str>,
     cache: &Mutex<HashMap<String, Arc<crate::gguf::Metadata>>>,
@@ -691,6 +726,7 @@ pub(super) fn scan_ollama_blob_store(
             };
             let mut model_blob: Option<PathBuf> = None;
             let mut projector_blob: Option<PathBuf> = None;
+            let mut projector_expected: Option<super::ModelFile> = None;
             for layer in layers {
                 let Some(media) = layer["mediaType"].as_str() else {
                     continue;
@@ -711,6 +747,11 @@ pub(super) fn scan_ollama_blob_store(
                 } else if media == "application/vnd.ollama.image.projector"
                     && projector_blob.is_none()
                 {
+                    projector_expected = layer["size"].as_u64().map(|bytes| super::ModelFile {
+                        path: "projector.gguf".into(),
+                        bytes,
+                        sha256: Some(hash.to_owned()),
+                    });
                     projector_blob = Some(file);
                 }
             }
@@ -752,14 +793,28 @@ pub(super) fn scan_ollama_blob_store(
                 guard.insert(digest.clone(), m.clone());
                 m
             };
+            let pin = vision::for_ollama(&name, &model_file, &meta);
+            let projector = projector_blob
+                .filter(|p| {
+                    projector_expected
+                        .as_ref()
+                        .is_some_and(|expected| vision::validated(p, Some(expected), &meta))
+                })
+                .or_else(|| pin.and_then(|p| vision::cached(root, p, &meta)));
+            let missing_components = if projector.is_none() {
+                pin.map(|p| vec![p.component()]).unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            let digest = projector_digest(digest, projector.as_ref());
             out.push(LocalGguf {
                 name,
                 files: vec![model_file],
-                projector: projector_blob,
+                projector,
                 digest,
                 meta,
                 is_image_generator: false,
-                missing_components: Vec::new(),
+                missing_components,
             });
         }
     }

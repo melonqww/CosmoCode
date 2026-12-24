@@ -1,0 +1,14 @@
+.agent-access-settings{display:grid;gap:8px;min-width:0;}
+.agent-access-settings h3{font-size:13px;font-weight:600;margin:4px 0;}
+.agent-access-row{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:12px;}
+.agent-access-row span{display:grid;gap:3px;}
+.agent-access-row small,.agent-access-help{font-size:11px;opacity:.7;margin:0;line-height:1.45;}
+.agent-access-row .toggle:disabled{opacity:.45;cursor:default;}
+.agent-access-help{margin:3px 0;}
+.agent-access-dialog{max-width:430px;width:calc(100% - 24px);padding:20px;border-radius:14px;max-height:85vh;overflow:auto;background:var(--main);color:var(--text);box-shadow:0 12px 40px #0005;}
+.agent-access-exclusions{display:grid;gap:6px;}
+.agent-access-exclusions .project-edit-folder span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+
+.project-edit-modal{max-height:calc(100vh - 42px);overflow-y:auto;}
+
+.project-edit-modal .project-edit-actions{position:sticky;bottom:-1px;background:var(--side);padding-top:8px;z-index:1;}

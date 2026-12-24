@@ -111,7 +111,7 @@ Connect your local Obsidian vault directly inside CosmoCode:
 
 ## Quick start (Windows x64 Beta)
 
-CosmoCode is currently in **beta (`0.5.1`)** and targets **Windows x64**.
+CosmoCode is currently in **beta (`0.6.0`)** and targets **Windows x64**.
 
 1. **Download the installer** — get the `-setup.exe` from [GitHub Releases](https://github.com/melonqww/CosmoCode/releases) and verify its SHA-256 checksum against `SHA256SUMS.txt` from the same release. *(GitHub source archives contain source code only.)*
 2. **Install** — setup includes bundled adapters and runtime resources. If WebView2 or the x64 Microsoft Visual C++ Runtime are missing or outdated, setup downloads hash-verified packages from Microsoft (requires Internet access and may require Windows administrator approval). You can choose whether CosmoCode starts at Windows sign-in.
@@ -124,20 +124,15 @@ CosmoCode is currently in **beta (`0.5.1`)** and targets **Windows x64**.
 
 ---
 
-## What's new in 0.5.1
+## What's new in 0.6.0
+- **More compact model context** with relevant tool schemas, bounded retrieval, exact source and artifact references, and retained active-task recovery state.
+- **Model-specific optional vision projectors**: compatible catalog Qwen3.5 2B/4B/9B GGUF installations can identify and retrieve pinned companion files. Missing or invalid projectors leave compatible text inference available instead of falsely advertising image understanding.
+- **Obsidian knowledge and Storage**: bounded lexical and corpus-local semantic retrieval with linked-note context, exact source references, and reuse of permitted saved images/documents in notes without manually attaching the originating chat.
+- **Fine-grained agent access**: project, chat and vault exclusions, attachment/material and knowledge access controls, and user-editable notes even when the assistant cannot access them. Restricted routes fail closed or disable incompatible unrestricted tools.
+- **On-demand Test environment**: per-chat disposable files, 1–1024 MiB logical payload capacity, isolated typed Node.js/Node tests and supported local Python, exact approved HTTPS text fetch, no arbitrary shell or package installation inside the environment.
+- **Read-only agent browser**: uses an already installed, verified machine-wide Chrome or Microsoft Edge, with conditional Brave compatibility probing. A fresh disposable profile renders reconstructed inert markup; missing or incompatible browsers leave the ordinary page reader available. No browser binary is included in setup.
 
-- **A focused image viewer** with centered images, a left thumbnail strip, navigation, zoom and a shared right-side editor.
-- **Created materials in ordinary chats and projects**, with custom date, media-type, producing-model and author filters, user attachments and edit versions, without mixing conversations.
-- **Images available to the assistant in their own chat**: ask to reuse a saved image in a document without a separate Use image control or a project folder. Confirmed vision models can inspect pixels; text-only models receive metadata.
-- **Documents, charts and a saved plan together** through independent plus-menu selections, with separate verified completion checks.
-- **Clearer document-tool recovery**, simpler schemas for models up to 4B, concrete validation feedback and bounded invalid-call retries. Unrelated document schemas are deferred, and conversation compaction retains active tool state and artifact references. Model/runtime compatibility still varies.
-- **More reliable downloads** with bounded automatic retries, resumable partial files, integrity checks, model-readiness guards and completion notifications. Closing to the tray keeps transfers active; fully exiting asks for confirmation.
-- **Distinct image variants** through per-image seeds for local generation and varied English instructions for API requests. Open completed images immediately and continue unfinished variants without losing completed outputs.
-- **Windows CI path fixes** for temporary-directory aliases and better failure diagnostics.
-
-Completion notifications are suppressed for the active visible chat. Image previews and rendering use bounded caches to reduce overhead without changing saved originals.
-
-See [release notes](docs/release-notes/0.5.1.md) and the [image workflow](docs/images.md) for checks and limitations.
+See the [0.6.0 release notes](docs/release-notes/0.6.0.md), [architecture](docs/architecture.md), [agent workspace](docs/agent-workspace.md) and [storage documentation](docs/storage.md) for actual checks and limitations.
 
 ## Supported platforms and models
 

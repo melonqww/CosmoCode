@@ -1,4 +1,4 @@
-# Images in CosmoCode 0.5.1
+# Images in CosmoCode 0.6.0
 
 ## Generate and view
 
@@ -43,3 +43,5 @@ Image listing for chat materials is scoped to the selected conversation before s
 ## Visual context efficiency
 
 Implicit previews for the two latest saved-chat images are prepared only after confirming image-input support. Exactly identical original bytes may share a single automatic preview with both saved image IDs explicitly identified; distinct originals remain separate even when their previews look identical. Large automatic previews can use up to a 1600-pixel longest side when the resulting raster data URL is smaller, within the existing 8-million-character per-image bound. The model is told when a preview was reduced and may inspect a full original by exact saved ID within the explicit inspection limit. Explicit attachments, image-generation reference inputs, document placement, stored originals and editor exports retain their original detail. Generation history shares repeated reads and removes repeated copies of the same generated record within one turn, while preserving distinct IDs, order, deliberate explicit attachments and repeated images in different turns.
+
+The optional vision-projector workflow is separate from image generation. Compatible catalog text/vision GGUF installations have pinned model-specific companion files; missing or invalid projectors cannot silently activate vision. The selected llama.cpp runtime and model must confirm image support. The release tests validate companion discovery and checks, not live visual inference with newly downloaded projectors. Previously generated and edited photos remain available through permitted Storage lookups and note embeds without altering originals.

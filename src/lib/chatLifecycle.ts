@@ -24,6 +24,8 @@ export type DocumentArtifact = {
 export type ActionState =
   "proposed" | "approved" | "executing" | "verified" | "unverified" | "failed" | "denied" | "interrupted";
 export type AgentEvent = {
+  testEnvironment?:{id:string;revision?:string};
+  agentBrowser?:{id:string};
   integration?: {
     kind: "skill" | "mcp";
     operation: "read" | "search" | "create" | "start" | "call" | "context";

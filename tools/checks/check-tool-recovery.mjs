@@ -44,6 +44,16 @@ await check('Unknown Obsidian append cannot repeat with different content until 
  restored.complete('obsidian_read_note',{relativePath:'Plans/a.md'},{content:'ONE'});assert.equal(restored.check('obsidian_append_note',args),null);
  assert.equal(toolRecovery('obsidian_append_note',{error:'connection lost'}).kind,'uncertain');
 });
+await check('Storage attachment mutations block unknown retries; definite absent ID is safely recoverable',()=>{
+ const g=new ToolLoopGuard(),args={notePath:'Plans/a.md',materialId:'chat:c:image:c/photo.png'};
+ g.markUncertain('obsidian_attach_app_material',args);
+ assert(g.check('obsidian_attach_app_material',{...args,materialId:'chat:c:image:c/other.png'}));
+ g.complete('obsidian_read_note',{relativePath:'Plans/a.md'},{content:'Note verified'});
+ assert.equal(g.check('obsidian_attach_app_material',args),null);
+ assert.equal(toolRecovery('obsidian_attach_app_material',{error:'connection lost'}).kind,'uncertain');
+ const absent=toolRecovery('obsidian_attach_app_material',{error:'Material not found.',executed:false},'not_found');
+ assert.equal(absent.kind,'not_found');assert.equal(absent.mayHaveChanged,false);
+});
 await check('Schema error repairs parameters before any permission or execution; arrays are not coerced',async()=>{
  const r=await run([{toolCalls:[call('read_text_file',{})]},{toolCalls:[call('read_text_file',{path:'correct.md'})]},{content:'Прочитано.'}]);
  assert.equal(r.mock.executed,1);assert.equal(r.outputs[0].recovery.kind,'invalid_arguments');assert.equal(r.outputs[0].executed,false);assert(r.outputs[0].recovery.nextStep.includes('real JSON'));

@@ -68,6 +68,10 @@ export function selectTaskTools(
     "code_search", "run_command", "web_search", "read_web_page",
   ]);
   if(/image|photo|picture|illustrat|картин|фото|изображ|иллюстра/iu.test(_query)){core.add("list_image_materials");core.add("place_saved_image");}
+  if(/test environment|sandbox|temporary (?:workspace|folder)|тестов[а-я]* сред|песочниц|временн[а-я]* папк|мини[ -]?пк/iu.test(_query)||(!available.some(t=>t.function.name==="write_file")&&/code|script|program|test file|код|скрипт|программ|тестов[а-я]* файл/iu.test(_query))){core.add("test_env_create");core.add("test_env_list");core.add("test_env_write");}
+  if (core.has("test_env_create") && /(?:run|execute|launch|test_env_run_program|запуст|выполн|протест|проверь)/iu.test(_query)) core.add("test_env_run_program");
+  if(/agent browser|browser|open (?:a |the )?(?:website|page)|браузер|откро[йи]\s+(?:сайт|страниц)|логи сайта/iu.test(_query)){core.add("agent_browser_open");}
+  if (core.has("agent_browser_open") && /(?:read|inspect|link|title|url|current|agent_browser_current|прочит|ссылк|названи|адрес|текущ)/iu.test(_query)) core.add("agent_browser_current");
   // With attached source material keep the initial catalog focused on answering
   // from it. Saving a note remains discoverable and directly callable either way.
   if (!hasSources) {
@@ -96,6 +100,8 @@ export function initialTaskTools(catalog: ToolCatalog, query: string, hasSources
 const capabilityGroups: Record<string, readonly string[]> = {
   project_files: ["read_text_file", "read_multiple_files", "list_directory", "get_file_info", "search_files", "code_search", "write_file", "edit_file", "create_directory", "delete_path"],
   development: ["run_command", "process_session", "apply_patch", "code_intelligence"],
+  test_environment:["test_env_create","test_env_list","test_env_read","test_env_write","test_env_copy","test_env_delete_file","test_env_run","test_env_fetch","test_env_run_program","test_env_programs"],
+  browser:["agent_browser_open","agent_browser_current","agent_browser_logs","agent_browser_reset"],
   documents: ["list_image_materials", "place_saved_image", "create_document", "edit_document", "read_document", "read_word_document", "create_spreadsheet", "convert_document", "edit_spreadsheet", "read_spreadsheet"],
   web: ["web_search", "news_search", "image_search", "read_web_page"],
   personal_notes: ["list_image_materials", "place_saved_image", "list_note_folders", "create_personal_note"],
@@ -117,13 +123,13 @@ export function discoveryTool(catalog: ToolCatalog): ToolDefinition {
     function: {
       name: "request_tools",
       description:
-        'Enable additional tools when needed via groups (capability sets) or names (exact tool names). documents covers PDF/DOCX/PPTX/XLSX reading, creation, editing and conversion; visuals renders inline charts/tables; project_files and development add extra file/patch/LSP/process tools; personal_notes and obsidian are separate stores. This only loads schemas; no action or extra permission.',
+        'Enable additional tools when needed via groups (capability sets) or names (exact tool names). documents covers PDF/DOCX/PPTX/XLSX reading, creation, editing and conversion; visuals renders inline charts/tables; project_files and development add extra file/patch/LSP/process tools; test_environment creates disposable workspaces with approved isolated programs and HTTPS text fetch, no shell or raw network; browser reads approved public page snapshots; personal_notes and obsidian are separate stores. This only loads schemas; no action or extra permission.',
       parameters: {
         type: "object",
         properties: {
           groups: {
             type: "array",
-            description: "Choose the needed capability. documents=read and create PDF/DOCX/PPTX, visuals=inline charts/tables, personal_notes=built-in notes, obsidian=separate vault.",
+            description: "Choose the needed capability. documents=read and create PDF/DOCX/PPTX, visuals=inline charts/tables, personal_notes=built-in notes, obsidian=separate vault, test_environment=disposable files.",
             items: { type: "string", enum: groups },
             minItems: 1,
             maxItems: 3,

@@ -78,6 +78,7 @@ pub(super) async fn execute_download(
             billions: manifest.billions,
             bytes: total,
             files: manifest.files.clone(),
+            vision_companion: manifest.vision_companion.clone(),
             installed_at: std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap_or_default()

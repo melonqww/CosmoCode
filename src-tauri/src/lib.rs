@@ -1,3 +1,5 @@
+mod agent_browser;
+mod agent_file_scope;
 mod api_inference;
 mod app_updater;
 mod completion;
@@ -6,6 +8,13 @@ mod completion_activation;
 mod compute_budget;
 mod desktop;
 mod platform;
+#[cfg(windows)]
+mod runtime_metrics;
+mod storage_materials;
+mod test_environment;
+mod test_environment_network;
+#[cfg(windows)]
+mod test_environment_runner;
 pub(crate) use desktop::open_attachment_in_default_app;
 mod document_library;
 mod documents;
@@ -115,6 +124,20 @@ pub fn run() {
             #[cfg(debug_assertions)]
             if let Ok(path) = std::env::var("COSMOCODE_VERIFY_DEVELOPMENT_REPORT") {
                 verify_development::start(app.handle(), path);
+            }
+            #[cfg(debug_assertions)]
+            if let Ok(path) = std::env::var("COSMOCODE_VERIFY_SCOPE_REPORT") {
+                verify_development::start_scope(app.handle(), path);
+            }
+            #[cfg(debug_assertions)]
+            if verification_mode()
+                && std::env::var("COSMOCODE_VERIFY_PROGRAM_BROWSER_AGENT").as_deref() == Ok("1")
+            {
+                verify_development::start_program_browser_agent_eval(app.handle());
+            }
+            #[cfg(debug_assertions)]
+            if let Ok(path) = std::env::var("COSMOCODE_VERIFY_TEST_ENVIRONMENT_REPORT") {
+                verify_development::start_test_environment(app.handle(), path);
             }
             if let Some(report) = std::env::var("COSMOCODE_VERIFY_SPEED_REPORT")
                 .ok()
@@ -301,6 +324,11 @@ pub fn run() {
             tools::adapter_settings,
             tools::save_adapter_settings,
             tools::prepare_agent_tools,
+            test_environment::test_environment_status,
+            test_environment::test_environment_delete,
+            test_environment::test_environment_open,
+            agent_browser::agent_browser_status,
+            agent_browser::agent_browser_close,
             tools::execute_agent_tool,
             tools::agent_tool_policy,
             tools::finish_agent_tools,
@@ -348,6 +376,13 @@ pub fn run() {
             obsidian::obsidian_search_vault,
             obsidian::obsidian_recall_context,
             obsidian::obsidian_save_asset,
+            obsidian::obsidian_scoped_materials,
+            obsidian::obsidian_agent_vault,
+            obsidian::obsidian_agent_recall,
+            obsidian::obsidian_attach_inline_agent,
+            obsidian::obsidian_search_storage,
+            obsidian::obsidian_storage_revision,
+            obsidian::obsidian_attach_storage_material,
             obsidian::obsidian_read_asset,
             repo_map::project_repo_map,
             repo_map::project_rules,

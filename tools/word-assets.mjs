@@ -26,6 +26,11 @@ async function boundedRead(file) {
 // An edit reuses the previous artifact's snapshot, even if the source was removed.
 export async function prepareWordImages(items, input, original) {
     const figures = items.filter(item => item.kind === 'image');
+    if (input.restrictedScope === true && figures.some(item => {
+        if(original?.images?.some(image=>image.source===item.source))return false;
+        if(!item.source.startsWith('cosmocode-image:'))return true;
+        try{return !(input.allowedImageIds??[]).includes(decodeURIComponent(item.source.slice('cosmocode-image:'.length)));}catch{return true;}
+    })) throw Error('An image is unavailable in this restricted scope. Use only an exact permitted saved image or create a text-only document.');
     if (figures.length > 24) throw Error('Word supports at most 24 images per document.');
     const assets = [], loaded = new Map();
     let total = 0;

@@ -15,6 +15,13 @@ function sorted(value: unknown): unknown {
 function normalizedPath(value: unknown): string {
   return typeof value === "string" ? value.trim().replace(/\\/g, "/").replace(/\/$/, "").toLowerCase() : "";
 }
+function dedicatedPermissionTargets(name:string,args:Record<string,unknown>):string[]{
+  if(["agent_browser_open","test_env_fetch","read_web_page"].includes(name)&&typeof args.url==="string"){
+    try{const u=new URL(args.url);if(u.protocol==="https:"||u.protocol==="http:")return [u.origin+u.pathname];}catch{/* normal schema validation handles invalid URLs */}
+  }
+  if(["test_env_run","test_env_run_program"].includes(name)&&typeof args.environmentId==="string"&&typeof args.path==="string")return ["test-env:"+args.environmentId+"/"+normalizedPath(args.path)];
+  return [];
+}
 export class ToolLoopGuard {
   snapshot() {
     return {
@@ -201,7 +208,10 @@ export class ToolLoopGuard {
     return name + ":" + JSON.stringify(sorted(canonical));
   }
   private target(name: string, args: Record<string, unknown>): string {
-    if (["obsidian_write_note", "obsidian_append_note", "obsidian_create_folder", "obsidian_attach_image"].includes(name))
+    if(name==="test_env_create")return "test-environment:create";
+    if(["test_env_write","test_env_copy","test_env_delete_file","test_env_fetch"].includes(name))return "test-environment:"+String(args.environmentId??"")+":"+normalizedPath(args.path);
+
+    if (["obsidian_write_note", "obsidian_append_note", "obsidian_create_folder", "obsidian_attach_image", "obsidian_attach_app_material"].includes(name))
       return "obsidian:" + normalizedPath(args.relativePath ?? args.notePath);
     if(name==="place_saved_image")return (args.targetKind==="note"?"note:":"document:")+String(args.targetId??"");
     if (name === "apply_patch" && args.dryRun !== true) return "patch:project";
@@ -221,7 +231,7 @@ export class ToolLoopGuard {
                 : "";
   }
   check(name: string, args: Record<string, unknown>, paths: string[] = []): string | null {
-    const requested = [args.path, ...(Array.isArray(args.paths) ? args.paths : []), ...paths]
+    const requested = [...(name.startsWith("test_env_")?[]:[args.path, ...(Array.isArray(args.paths) ? args.paths : [])]), ...paths,...dedicatedPermissionTargets(name,args)]
       .map(normalizedPath)
       .filter(Boolean);
     if (
@@ -261,7 +271,7 @@ export class ToolLoopGuard {
   }
   deny(name: string, args: Record<string, unknown>, paths: string[] = []) {
     this.denied.add(this.key(name, args));
-    for (const path of [args.path, ...(Array.isArray(args.paths) ? args.paths : []), ...paths]) {
+    for (const path of [...(name.startsWith("test_env_")?[]:[args.path, ...(Array.isArray(args.paths) ? args.paths : [])]), ...paths,...dedicatedPermissionTargets(name,args)]) {
       const normalized = normalizedPath(path);
       if (normalized) this.deniedPaths.add(normalized);
     }
@@ -288,7 +298,7 @@ export class ToolLoopGuard {
     const success =
       result.isError !== true &&
       result.error == null &&
-      result.exists !== false &&
+      (result.exists !== false || name==="test_env_list") &&
       result.timedOut !== true &&
       verified !== "failed" &&
       verified !== "unverified" &&
@@ -301,7 +311,7 @@ export class ToolLoopGuard {
     }
     if (success && ["read_text_file", "read_multiple_files"].includes(name)) this.uncertain.delete("patch:project");
     const inspected = success
-      ? ["read_text_file", "get_file_info", "list_directory"].includes(name)
+      ? name==="test_env_list"?["test-environment:create"]:name==="test_env_read"?["test-environment:"+String(args.environmentId??"")+":"+normalizedPath(args.path)]:["read_text_file", "get_file_info", "list_directory"].includes(name)
         ? [targetPath]
         : name === "read_document"
           ? ["document:create", "document:" + String(args.documentId ?? "")]
@@ -317,13 +327,14 @@ export class ToolLoopGuard {
         if (
           failure.target === target &&
           (failure.recovery.kind === "uncertain" ||
-            (failure.recovery.kind === "conflict" && name === "read_text_file") ||
+            (failure.recovery.kind === "conflict" && ["read_text_file","test_env_read"].includes(name)) ||
             (failure.recovery.kind === "not_found" && name === "get_file_info"))
         )
           this.failures.delete(key);
     }
     if (
       [
+        "test_env_create","test_env_write","test_env_copy","test_env_delete_file","test_env_fetch",
         "write_file",
         "edit_file",
         "apply_patch",

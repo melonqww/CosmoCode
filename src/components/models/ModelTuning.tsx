@@ -418,6 +418,8 @@ export function ModelTuning({
                   components={selectedObj.missingComponents}
                   onInstalled={() => setup.refresh(true)}
                 />
+              ) : selectedObj?.readiness === "text_only_missing_mmproj" ? (
+                <p className="tuning-auto-notice" role="status">{t("No verified automatic vision projector is available for this model. Text chat still works. For a manually supplied GGUF projector, use the exact model weight basename followed by .mmproj.gguf in the same directory, or choose a supported model.")}</p>
               ) : null;
             })()}
             <div className="tuning-main-groups" key={model}>

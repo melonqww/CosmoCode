@@ -1,3 +1,4 @@
+import {removeChatTestEnvironment} from "./testEnvironment";
 import { useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { archiveRecord, isRunActive, restoreRecord } from "./chatLifecycle";
 import type { Chat, Project } from "../types/workspace";
@@ -104,6 +105,7 @@ export function useChatLifecycle<TEditor extends { id: string } | null>({
           .filter((run): run is NonNullable<typeof run> => Boolean(run));
         await Promise.all(runs.map((run) => stopGeneration(run.chatId)));
         await Promise.all(runs.map((run) => run.done));
+        await Promise.all(chats.filter(chat=>affectedIds.has(chat.id)).map(removeChatTestEnvironment));
         setChats((current) =>
           current.filter(
             (chat) => chat.id !== target.id && chat.forkRootId !== target.id && chat.parentChatId !== target.id,
@@ -161,6 +163,7 @@ export function useChatLifecycle<TEditor extends { id: string } | null>({
         });
         await Promise.all(runs.map((run) => stopGeneration(run.chatId)));
         await Promise.all(runs.map((run) => run.done));
+        await Promise.all(projectChats.map(removeChatTestEnvironment));
         setProjects((current) => current.filter((project) => project.id !== target.id));
         setProjectModes((current) => Object.fromEntries(Object.entries(current).filter(([id]) => id !== target.id)));
         setChats((current) => current.filter((chat) => chat.projectId !== target.id));
@@ -265,7 +268,8 @@ export function useChatLifecycle<TEditor extends { id: string } | null>({
     setAutomationsOpen(false);
   }
 
-  function deleteArchivedChat(chat: Chat) {
+  async function deleteArchivedChat(chat: Chat) {
+    try{await Promise.all(chats.filter(item=>item.id===chat.id||item.forkRootId===chat.id||item.parentChatId===chat.id).map(removeChatTestEnvironment));}catch(error){setDeleteTarget({kind:"chat",id:chat.id,name:chat.title});setDeleteError(String(error));return;}
     setChats((current) =>
       current.filter(
         (item) => item.id !== chat.id && item.forkRootId !== chat.id && item.parentChatId !== chat.id,

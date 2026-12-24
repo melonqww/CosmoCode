@@ -87,3 +87,9 @@ Empty-response recovery is covered by `test:runtime-regressions`: a thinking-onl
 Model inference and clean-machine installation are separate checks. A workflow definition is not evidence that GitHub has run it; inspect the actual workflow result for the intended commit.
 
 `check:publish` checks the current Git index for tracked ignored files. It does not mutate the index, inspect the entire history, or certify that secrets are absent. `.gitignore` does not remove files from existing commits.
+
+## 0.6.0 knowledge, scoped environment and browser checks
+
+Run `npm run test:regression`, which includes focused task/context, access, Obsidian, Test environment and browser fixture checks. Use `node tools/checks/check-agent-access-browser.mjs` for actual React components in dark English, light Russian and narrow layouts, and `node tools/checks/check-agent-browser.mjs --live-chrome` or `--live-edge` only with those already-installed browsers. The live fixture uses a synthetic page and checks that a controlled local listener receives no requests. It is not a universal browser isolation proof. The explicit native opt-in signature test is `cargo test --offline --lib agent_browser::tests::actual_installed_browser_publisher_and_priority -- --ignored`. Do not install a new browser solely for these checks.
+
+For real program/browser model tests, use the same installed weights and isolated profiles; report native results separately from the model's conclusions. Successful Qwen3.5 4B/9B basic standalone Node programs and approved page snapshots do not imply every coding task will succeed. Record negative tool arguments, code mistakes, unsupported runtime modes and probe failures.

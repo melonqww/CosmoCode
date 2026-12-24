@@ -62,12 +62,12 @@ function find(node){if(ts.isFunctionDeclaration(node)&&node.name?.text==='confir
 assert(deletion);
 const state={projects:[{id:'p',name:'Project'}],chats:[{id:'a',projectId:'p'},{id:'b',projectId:'p',archived:true},{id:'other',projectId:null}],pending:{projectId:'p'},selected:'a'};
 const set=key=>value=>{state[key]=typeof value==='function'?value(state[key]):value;};
-let stopped=false,completed=false;
+let stopped=false,completed=false;const removedEnvironments=[];
 const task={chatId:'a',done:new Promise(resolve=>setTimeout(()=>{completed=true;resolve();},20))};
-const bindings={deleteTarget:{kind:'project',id:'p'},deletionInProgress:{current:false},isAppExiting:()=>false,setDeleteBusy:noop,setDeleteError:noop,activeInference:{current:new Map([['a',task]])},stopGeneration:async()=>{assert.equal(state.projects.length,1);stopped=true;},setChats:value=>{assert(completed);set('chats')(value);},selectedChatRef:{current:'a'},setSelectedChatId:set('selected'),setPendingChat:set('pending'),setDraft:noop,setPendingLinks:noop,setFiles:noop,projects:state.projects,chats:state.chats,setProjects:set('projects'),setProjectModes:noop,setProjectEditor:noop,setDeleteTarget:noop};
+const bindings={deleteTarget:{kind:'project',id:'p'},deletionInProgress:{current:false},isAppExiting:()=>false,setDeleteBusy:noop,setDeleteError:noop,activeInference:{current:new Map([['a',task]])},stopGeneration:async()=>{assert.equal(state.projects.length,1);stopped=true;},removeChatTestEnvironment:async chat=>{assert(completed);removedEnvironments.push(chat.id);},setChats:value=>{assert(completed);set('chats')(value);},selectedChatRef:{current:'a'},setSelectedChatId:set('selected'),setPendingChat:set('pending'),setDraft:noop,setPendingLinks:noop,setFiles:noop,projects:state.projects,chats:state.chats,setProjects:set('projects'),setProjectModes:noop,setProjectEditor:noop,setDeleteTarget:noop};
 const compiled=ts.transpileModule(deletion,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
 await Function(...Object.keys(bindings),compiled+';return confirmDeletion;')(...Object.values(bindings))();
-assert(stopped);assert.deepEqual(state.chats,[{id:'other',projectId:null}]);assert.deepEqual(state.projects,[]);assert.equal(state.selected,null);assert.equal(state.pending,null);
+assert(stopped);assert.deepEqual(removedEnvironments.sort(),["a","b"]);assert.deepEqual(state.chats,[{id:'other',projectId:null}]);assert.deepEqual(state.projects,[]);assert.equal(state.selected,null);assert.equal(state.pending,null);
 console.log('PASS deleting a project stops and awaits its task, deletes archived and active project chats, preserves unrelated chats and clears selection');
 
 let emojiHandler;

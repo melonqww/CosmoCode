@@ -97,6 +97,7 @@ export function DeleteConfirmation({
                     "Проект «{{name}}» и все его чаты будут удалены. Активные задачи остановятся. Файлы на компьютере сохранятся.",
                     { name },
                   )}
+          {(kind==="chat"||kind==="project")&&<><br/>{t("Its temporary Test environments will also be removed.")}</>}
         </p>
         {error && (
           <p role="alert" className="delete-confirm-error">

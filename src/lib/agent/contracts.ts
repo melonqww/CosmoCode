@@ -1,3 +1,4 @@
+import type {StorageMaterialScope} from "../agentAccess";
 import type { AgentEvent } from "../chatLifecycle";
 import type { InferenceMessage, StreamUpdate, ThinkingPreference } from "../inference/types";
 import type { PdfAttachment } from "../pdfAttachments";
@@ -10,7 +11,7 @@ import type { SubagentHostContext } from "../subagentRuntime";
 import type { SubagentParentMessage } from "../../types/workspace";
 import type { createVisual } from "../visualTool";
 
-export type ToolCatalog = { tools: unknown[]; status: string[] };
+export type ToolCatalog = { tools: unknown[]; status: string[];allowedRoots?:string[] };
 export type ToolApproval = {
   chatTitle?: string;
   requestId?: string;
@@ -38,6 +39,13 @@ export type AgentRunOptions = {
   onVisual?: (block: ReturnType<typeof createVisual>) => void;
   obsidianVaultPath?: string | null;
   obsidianPrimary?: boolean;
+  obsidianMaterialChatId?: string;
+  obsidianStorageScope?:StorageMaterialScope;
+  obsidianExclusions?:string[];
+  obsidianAllowAttachments?:boolean;
+  obsidianMaterialAttachments?:boolean;
+  obsidianMaterialGenerated?:boolean;
+  restrictedScope?:boolean;
   obsidianAttachments?: { name: string; dataUrl: string }[];
   taskIntent?: () => TaskIntent | undefined;
   trackPlanProgress?: boolean;

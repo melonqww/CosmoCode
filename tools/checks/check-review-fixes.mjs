@@ -78,3 +78,35 @@ for(const enabled of [false,true]){
  }finally{delete globalThis.reviewIPC;}
 }
 console.log('PASS scoped vault catalog excludes unsupported managed integrations while retaining installed skills, vault tools and visuals; default host unchanged');
+
+let storageStep=0,storageSearches=0,storageCopies=0;
+const allowedStorageScope={chats:[{id:'ordinary',allowAttachments:true,allowMaterials:true}],allowUploads:true,exclusions:[]};
+const storageId='chat:ordinary:image:ordinary/orange.png';
+const storageCall=(name,args)=>({function:{name,arguments:args}});
+globalThis.reviewIPC=async(name,args)=>{
+ if(name==='count_local_tokens')return {tokens:100,estimated:true};
+ if(name==='skills_list')return {installed:[],custom:[],damaged:[]};
+ if(name==='model_thinking_support')return {mode:'none',values:[]};
+ if(name==='obsidian_search_storage'){storageSearches++;assert.deepEqual(args.scope,allowedStorageScope);assert.equal(args.query,'orange');return {items:[{id:storageId,name:'Orange photo'}]};}
+ if(name==='obsidian_attach_storage_material'){
+   assert.deepEqual(args.scope,allowedStorageScope);assert.equal(args.root,'D:/vault');assert.equal(args.notePath,'note.md');
+   if(args.materialId!==storageId)throw Error('Material not found.');
+   storageCopies++;return {attached:true,assetPath:'attachments/orange.png',notePath:'note.md'};
+ }
+ if(name==='local_chat'){
+   const names=args.request.tools.map(tool=>tool.function.name);
+   const step=storageStep++;
+   let call;
+   if(step===0){assert(names.includes('obsidian_list_app_materials'));assert(names.includes('obsidian_attach_app_material'));call=storageCall('obsidian_attach_app_material',{materialId:'chat:private:image:private/orange.png',notePath:'note.md'});}
+   if(step===1){const result=args.request.messages.find(m=>m.role==='tool'&&m.tool_name==='obsidian_attach_app_material');assert(result);const recovered=JSON.parse(result.content);assert.equal(recovered.recovery.kind,'not_found');assert.equal(recovered.executed,false);call=storageCall('obsidian_list_app_materials',{query:'orange',kind:'image'});}
+   if(step===2){assert(args.request.messages.some(m=>m.role==='tool'&&m.tool_name==='obsidian_list_app_materials'&&m.content.includes(storageId)));call=storageCall('obsidian_attach_app_material',{materialId:storageId,notePath:'note.md'});}
+   if(step>4)throw Error('Unbounded retry loop');
+   const response={...done,...(call?{toolCalls:[call]}:{content:'Orange photo added.'})};args.onEvent.onmessage(response);return response;
+ }
+ throw Error('Unexpected Storage IPC '+name);
+};
+try{
+ const result=await api.runWithTools({requestId:'storage-loop-fixture',model:'fixture',profile:'qwen3.5:9b',messages:[{role:'user',content:'Find the orange photo in Storage and put it into note.md.'}],query:'Find the orange photo in Storage and put it into note.md.',limit:32000,budget:1024,effort:'medium',catalog:{tools:[],status:[]},canceled:()=>false,onUpdate(){},onActivity(){},approve:async()=>true,obsidianPrimary:true,obsidianVaultPath:'D:/vault',obsidianStorageScope:allowedStorageScope,managedIntegrations:false});
+ assert.equal(storageSearches,1);assert.equal(storageCopies,1);assert.match(result.content,/Orange photo added/);
+ console.log('PASS production agent loop offers automatic Storage tools without source selection and safely repairs an absent ID using actual search result');
+}finally{delete globalThis.reviewIPC;}

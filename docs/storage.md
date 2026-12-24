@@ -45,3 +45,9 @@ Rebuildable MCP installation environments and caches are excluded from normal ba
 `--verify-runtime` requires an absolute `COSMOCODE_VERIFICATION_PROFILE` path. The directory must be empty or carry the diagnostic marker created by CosmoCode. The mode uses its own profile, skips normal single-instance activation and notification registration, and must not be pointed at personal data. It does not change the normal application's profile location.
 
 Keep profiles, databases, keys, private notes, logs, and conversation exports out of Git. The ignored `Architecture/` archive can contain test data and is not part of the public source distribution.
+
+## Agent storage scopes
+
+The `test-environments/` directory contains app-owned per-chat receipts and scoped test files, created lazily; payload bytes are limited independently of temporary execution staging. User deletion is reconciled instead of silently recreating files or environments. Browser `agent-browser-runs/` contains only short-lived, receipt-identified snapshot profiles, cleaned after processing. These directories are not ordinary project roots or import sources.
+
+Stored generated/edited images, documents and eligible attachments have stable material IDs and provenance. Obsidian can resolve permitted materials by a bounded Storage query, preserve original bytes when copying to a vault, and attach relative links/embeds. Access settings and exclusions govern what the model retrieves, not what the user can manually browse or edit.

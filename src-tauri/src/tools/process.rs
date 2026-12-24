@@ -40,6 +40,10 @@ impl Drop for AdapterJob {
 }
 #[cfg(windows)]
 pub(crate) fn adapter_job(pid: u32) -> Result<AdapterJob, String> {
+    adapter_job_with_limits(pid, false)
+}
+#[cfg(windows)]
+fn adapter_job_with_limits(pid: u32, browser: bool) -> Result<AdapterJob, String> {
     use windows_sys::Win32::{
         Foundation::CloseHandle,
         System::{JobObjects::*, Threading::*},
@@ -53,6 +57,14 @@ pub(crate) fn adapter_job(pid: u32) -> Result<AdapterJob, String> {
         let owned = AdapterJob(job);
         let mut limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
         limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        if browser {
+            limits.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_ACTIVE_PROCESS
+                | JOB_OBJECT_LIMIT_JOB_MEMORY
+                | JOB_OBJECT_LIMIT_JOB_TIME;
+            limits.BasicLimitInformation.ActiveProcessLimit = 16;
+            limits.JobMemoryLimit = 512 * 1024 * 1024;
+            limits.BasicLimitInformation.PerJobUserTimeLimit = 200_000_000;
+        }
         if SetInformationJobObject(
             job,
             JobObjectExtendedLimitInformation,
@@ -156,9 +168,29 @@ pub(crate) async fn adapter_progress(
     }
     let base = runtime(app)?;
     let mut command = crate::platform::adapter_command(&crate::platform::node_path(&base));
-    command.arg(base.join("adapter.mjs")).current_dir(&base);
+    let worker = if input["action"] == "agent_browser_snapshot" {
+        "browser-worker.mjs"
+    } else {
+        "adapter.mjs"
+    };
+    command.arg(base.join(worker)).current_dir(&base);
     super::credentials::configure_search_credentials(&mut command, None)?;
     command.env_remove("COSMOCODE_SEARCH_CACHE");
+    if input["action"] == "agent_browser_snapshot" {
+        let profile = input["profilePath"]
+            .as_str()
+            .ok_or("Browser profile missing.")?;
+        let system = std::env::var_os("SystemRoot").ok_or("Windows system root unavailable.")?;
+        command
+            .env_clear()
+            .env("SystemRoot", &system)
+            .env("WINDIR", &system)
+            .env("TEMP", profile)
+            .env("TMP", profile)
+            .env("USERPROFILE", profile)
+            .env("LOCALAPPDATA", profile)
+            .env("APPDATA", profile);
+    }
     if input["action"] == "extract_attachment" {
         // Windows GetTempPath (Rust) prefers TMP; Node's os.tmpdir prefers TEMP.
         // The importer and reader must use the same application-owned staging
@@ -186,7 +218,10 @@ pub(crate) async fn adapter_progress(
         .spawn()
         .map_err(|e| format!("Не удалось запустить адаптер: {e}"))?;
     #[cfg(windows)]
-    let _job = adapter_job(child.id().ok_or("Не удалось определить процесс адаптера")?)?;
+    let _job = adapter_job_with_limits(
+        child.id().ok_or("Не удалось определить процесс адаптера")?,
+        input["action"] == "agent_browser_snapshot",
+    )?;
     let mut stdin = child
         .stdin
         .take()
@@ -246,6 +281,24 @@ pub(crate) async fn adapter_progress(
         }
         Ok::<Vec<u8>, String>(output)
     };
+    #[cfg(windows)]
+    let measure_browser =
+        input["action"] == "agent_browser_snapshot" && crate::runtime_metrics::enabled();
+    #[cfg(windows)]
+    let mut browser_metrics = crate::runtime_metrics::Metrics::default();
+    #[cfg(windows)]
+    let measure_handle = _job.0 as usize;
+    #[cfg(windows)]
+    let read = async {
+        if !measure_browser {
+            return read.await;
+        }
+        tokio::pin!(read);
+        let mut interval = tokio::time::interval(Duration::from_millis(40));
+        loop {
+            tokio::select! {result=&mut read=>break result,_=interval.tick()=>browser_metrics.sample(measure_handle as windows_sys::Win32::Foundation::HANDLE)}
+        }
+    };
     let output = tokio::select! {
         _=cancel.notified()=>None,
         result=tokio::time::timeout(Duration::from_secs(if input["action"]=="mcp_package_install" {1800} else if input["action"]=="extract_attachment" {180} else if input["action"]=="catalog_refresh" {90} else if input["action"]=="mcp_local"&&input["server"]["catalogId"]=="qdrant" {900} else if input["name"]=="convert_document"||input["name"]=="run_command"||input["action"]=="project_git" {180} else {45}),read)=>Some(result.map_err(|_|"Превышено время ожидания адаптера")??)
@@ -264,7 +317,11 @@ pub(crate) async fn adapter_progress(
             .unwrap_or("Ошибка адаптера")
             .into());
     }
-    let result = response["result"].clone();
+    let mut result = response["result"].clone();
+    #[cfg(windows)]
+    if measure_browser {
+        result["jobResources"] = browser_metrics.finish(_job.0);
+    }
     if result["pendingPdf"] == true {
         return crate::pdf::finalize(app, result, cancel).await;
     }

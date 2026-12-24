@@ -62,7 +62,11 @@ struct Session {
     config: AdapterConfig,
     names: Vec<String>,
     schemas: HashMap<String, Value>,
+    file_scope: Option<crate::agent_file_scope::AgentFileScope>,
+    allowed_documents: Arc<Mutex<std::collections::HashSet<String>>>,
+    allowed_images: Vec<String>,
     read_versions: Arc<Mutex<HashMap<String, String>>>,
+    test_environment: Option<crate::test_environment::SessionScope>,
 }
 #[derive(Default)]
 pub struct ToolState {
@@ -133,19 +137,27 @@ pub fn save_adapter_settings(
     .map_err(|e| e.to_string())
 }
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn prepare_agent_tools(
     app: tauri::AppHandle,
     request_id: String,
     roots: Vec<String>,
     mode: String,
     planning: Option<bool>,
+    restricted_scope: Option<bool>,
+    excluded_paths: Option<Vec<String>>,
+    vault_file_boundary: Option<String>,
+    material_chat_id: Option<String>,
+    allow_existing_materials: Option<bool>,
+    allow_attachments: Option<bool>,
+    test_environment_owner: Option<crate::test_environment::Owner>,
     state: State<'_, ToolState>,
     inference: State<'_, crate::inference::InferenceState>,
 ) -> Result<Value, String> {
     if !["confirm", "auto", "full"].contains(&mode.as_str()) {
         return Err("Неизвестный режим доступа".into());
     }
-    let roots = roots
+    let mut roots = roots
         .into_iter()
         .map(|p| {
             std::fs::canonicalize(p)
@@ -164,7 +176,58 @@ pub async fn prepare_agent_tools(
                 .map_err(|e| e.to_string())
         })
         .collect::<Result<Vec<_>, _>>()?;
+    let mut exclusions = excluded_paths.unwrap_or_default();
+    let has_explicit_exclusions = !exclusions.is_empty();
+    // When vault access is restricted, only dedicated filtered vault tools may read it.
+    // Keep this boundary separate from provenance-based attachment/material restrictions.
+    if let Some(vault) = vault_file_boundary {
+        exclusions.push(vault);
+    }
+    let workspace_exclusions = exclusions.clone();
+    let file_scope = if restricted_scope.unwrap_or(false) || !exclusions.is_empty() {
+        // Agent file access may not bypass application-resident permission categories via internal storage.
+        exclusions.push(crate::storage::root(&app)?.to_string_lossy().into_owned());
+        let scope = crate::agent_file_scope::AgentFileScope::new(&roots, &exclusions)?;
+        roots.retain(|root| scope.check(root).is_ok());
+        Some(crate::agent_file_scope::AgentFileScope::new(
+            &roots,
+            &exclusions,
+        )?)
+    } else {
+        None
+    };
+    let mut allowed_documents = std::collections::HashSet::new();
+    let mut allowed_images = Vec::new();
+    if file_scope.is_some() && !has_explicit_exclusions && allow_existing_materials.unwrap_or(false)
+    {
+        if let Some(chat) = material_chat_id.as_ref() {
+            for item in crate::history::scoped_chat_materials(
+                &app,
+                chat,
+                "",
+                false,
+                allow_attachments.unwrap_or(false),
+                true,
+            )? {
+                if let Some(id) = item["id"].as_str() {
+                    if let Some(id) = id.strip_prefix("document:") {
+                        allowed_documents.insert(id.to_owned());
+                    }
+                    if let Some(id) = id.strip_prefix("image:") {
+                        allowed_images.push(id.to_owned());
+                    }
+                }
+            }
+        }
+    }
     let config = config(&app)?;
+    let test_environment = if (config.files || (config.web && config.pages))
+        && !planning.unwrap_or(false)
+    {
+        test_environment_owner.map(|owner|crate::test_environment::SessionScope::new(owner,&roots,&workspace_exclusions,&crate::storage::root(&app)?,&json!({"restricted":restricted_scope.unwrap_or(false),"attachments":allow_attachments,"materials":allow_existing_materials}))).transpose()?
+    } else {
+        None
+    };
     let mut result = task_adapter(
         &app,
         json!({"action":"catalog","config":config,"roots":roots}),
@@ -189,6 +252,72 @@ pub async fn prepare_agent_tools(
                     .as_str()
                     .is_some_and(policy::is_read_only)
             });
+    }
+    if file_scope.is_some() {
+        result["allowedRoots"] = json!(roots);
+        let tools = result["tools"].as_array_mut().ok_or("Missing tools")?;
+        tools.retain(|tool| {
+            tool["function"]["name"].as_str().is_some_and(|n| {
+                matches!(
+                    n,
+                    "read_text_file"
+                        | "read_multiple_files"
+                        | "list_directory"
+                        | "search_files"
+                        | "get_file_info"
+                        | "write_file"
+                        | "edit_file"
+                        | "create_directory"
+                        | "read_document"
+                        | "create_document"
+                        | "create_spreadsheet"
+                        | "read_web_page"
+                        | "web_search"
+                        | "news_search"
+                        | "image_search"
+                        | "read_word_document"
+                        | "edit_document"
+                        | "read_spreadsheet"
+                        | "edit_spreadsheet"
+                        | "place_saved_image"
+                )
+            })
+        });
+        tools.retain(|tool| {
+            tool["function"]["name"] != "place_saved_image" || !allowed_images.is_empty()
+        });
+        for tool in tools {
+            if tool["function"]["name"] == "search_files" {
+                tool["function"]["description"]=json!("Find allowed files and folders by literal case-insensitive name within a connected project. Hidden paths and links are omitted.");
+                tool["function"]["parameters"] = json!({"type":"object","properties":{"path":{"type":"string"},"query":{"type":"string","minLength":1,"maxLength":240}},"required":["path","query"],"additionalProperties":false});
+            }
+        }
+    }
+    if test_environment.is_some() {
+        result["tools"]
+            .as_array_mut()
+            .ok_or("Missing tools")?
+            .extend(
+                crate::test_environment::definitions()
+                    .into_iter()
+                    .filter(|t| match t["function"]["name"].as_str() {
+                        Some("test_env_run" | "test_env_run_program" | "test_env_programs") => {
+                            config.files && config.code && cfg!(windows)
+                        }
+                        Some("test_env_fetch") => config.files && config.web && config.pages,
+                        _ => config.files,
+                    }),
+            );
+    }
+    if test_environment.is_some() && config.web && config.pages {
+        if crate::agent_browser::available() {
+            result["tools"]
+                .as_array_mut()
+                .ok_or("Missing tools")?
+                .extend(crate::agent_browser::definitions());
+        } else if let Some(status) = result["status"].as_array_mut() {
+            status.push(json!("No verified compatible machine-installed Chrome, Edge or Brave for agent browser snapshots. Use read_web_page if available; do not claim browser execution."));
+        }
     }
     let names = result["tools"]
         .as_array()
@@ -223,13 +352,68 @@ pub async fn prepare_agent_tools(
             config,
             names,
             schemas,
+            file_scope,
+            allowed_documents: Arc::new(Mutex::new(allowed_documents)),
+            allowed_images,
             read_versions: Arc::new(Mutex::new(HashMap::new())),
+            test_environment,
         },
     );
     Ok(result)
 }
 static TOOL_EXEC_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
+fn register_scoped_artifact(session: &Session, result: &Result<Value, String>) {
+    if session.file_scope.is_none() {
+        return;
+    }
+    if let Ok(value) = result {
+        if value["isError"] != true && value["error"].is_null() {
+            if let Some(id) = value["artifact"]["id"].as_str() {
+                if let Ok(mut items) = session.allowed_documents.lock() {
+                    items.insert(id.to_owned());
+                }
+            }
+        }
+    }
+}
+fn restricted_tool_args(session: &Session, name: &str, args: Value) -> Result<Value, String> {
+    if crate::test_environment::is_tool(name) || crate::agent_browser::is_tool(name) {
+        return Ok(args);
+    }
+    let Some(scope) = &session.file_scope else {
+        return Ok(args);
+    };
+    let allowed = |id: &str| {
+        session
+            .allowed_documents
+            .lock()
+            .is_ok_and(|items| items.contains(id))
+    };
+    if matches!(
+        name,
+        "read_word_document" | "edit_document" | "read_spreadsheet" | "edit_spreadsheet"
+    ) {
+        if let Some(id) = args["documentId"].as_str() {
+            if args["path"].is_string() || !allowed(id) {
+                return Err("Document not found.".into());
+            }
+            return Ok(args);
+        }
+    }
+    if name == "place_saved_image" {
+        if args["targetKind"] != "document"
+            || !args["targetId"].as_str().is_some_and(allowed)
+            || !args["imageId"]
+                .as_str()
+                .is_some_and(|id| session.allowed_images.iter().any(|value| value == id))
+        {
+            return Err("Material not found.".into());
+        }
+        return Ok(args);
+    }
+    scope.guard_args(name, args)
+}
 #[tauri::command]
 // Preserve the established IPC/runtime argument contract; callers are regression-tested.
 #[allow(clippy::too_many_arguments)]
@@ -252,6 +436,7 @@ pub async fn execute_agent_tool(
         .cloned()
         .ok_or("Сессия инструментов завершена")?;
     policy::ensure_tool(&session, &name)?;
+    let args = restricted_tool_args(&session, &name, args)?;
 
     policy::ensure_confirmation(&session.mode, approved)?;
     let is_read_only = policy::is_read_only(&name);
@@ -275,8 +460,32 @@ pub async fn execute_agent_tool(
         active.insert(exec_key.clone(), cancel.clone());
     }
     let result=async {
+        if crate::agent_browser::is_tool(&name){let scope=session.test_environment.as_ref().ok_or("Browser unavailable.")?;let browser_policy=crate::agent_browser::policy(scope,&session.mode,&name,&args)?;if browser_policy["requiresApproval"]==true&&!approved{return Err("User approval required.".into());}let mut paths=browser_policy["paths"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect::<Vec<_>>();if approved{policy::ensure_approved_paths(&approved_paths,&mut paths,"The approved browser URL changed; review it again.")?;}return crate::agent_browser::execute(&app,scope,&name,&args,cancel.clone()).await;}
+        if crate::test_environment::is_tool(&name){
+            let scope=session.test_environment.clone().ok_or("Test environment unavailable.")?;
+            let policy=crate::test_environment::policy(&scope,&session.mode,&name,&args)?;
+            if policy["requiresApproval"]==true&&!approved{return Err("User approval required.".into());}
+            let mut paths=policy["paths"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect::<Vec<_>>();
+            if approved{policy::ensure_approved_paths(&approved_paths,&mut paths,"The approved source changed; review it again.")?;}
+            let root=crate::storage::root(&app)?;
+            if name=="test_env_fetch" {return Ok(crate::test_environment::fetch(&root,&scope,&args,cancel.clone()).await.unwrap_or_else(|message|json!({"isError":true,"executed":false,"error":{"message":message},"verification":{"status":"failed","kind":"preflight"}})));}
+            if matches!(name.as_str(),"test_env_run"|"test_env_run_program") {
+                #[cfg(windows)] {
+                    let node=crate::platform::node_path(&process::runtime(&app)?);
+                    let stopped=Arc::new(std::sync::atomic::AtomicBool::new(false));let signal=stopped.clone();
+                    let mut task=tauri::async_runtime::spawn_blocking(move||crate::test_environment::run_script(&root,&scope,&args,&node,signal));
+                    return tokio::select!{biased; _=cancel.notified()=>{stopped.store(true,std::sync::atomic::Ordering::Release);task.await.map_err(|e|e.to_string())?},result=&mut task=>result.map_err(|e|e.to_string())?};
+                }
+                #[cfg(not(windows))] {return Err("Isolated Windows execution unavailable. No unconfined fallback.".into());}
+            }
+            return tauri::async_runtime::spawn_blocking(move||crate::test_environment::execute(&root,&scope,&name,&args)).await.map_err(|e|e.to_string())?;
+        }
+        if let Some(scope)=&session.file_scope{
+            if name=="list_directory"{return scope.list_directory(args["path"].as_str().unwrap_or("."));}
+            if name=="search_files"{return scope.search_files(args["path"].as_str().unwrap_or("."),args["query"].as_str().unwrap_or(""));}
+        }
         if name=="list_image_materials" {return crate::image_inference::materials::list(&app);}
-        if name=="place_saved_image" {return crate::image_inference::materials::apply(&app,args.clone(),session.config.clone(),&request_id,cancel.clone()).await;}
+        if name=="place_saved_image" {let result=crate::image_inference::materials::apply(&app,args.clone(),session.config.clone(),&request_id,cancel.clone()).await;register_scoped_artifact(&session,&result);return result;}
         if crate::personal_notes::agent::is_tool(&name) {
             if !session.config.files&&args["attachments"].as_array().is_some_and(|items|items.iter().any(|item|item["path"].is_string())){return Err("Доступ к файлам отключён".into());}
             let policy=crate::personal_notes::agent::policy(&app,&name,&args,&session.roots,&session.mode)?;
@@ -296,6 +505,7 @@ pub async fn execute_agent_tool(
         if file_tool||managed {
             let input=json!({"action":"policy","config":session.config,"roots":session.roots,"mode":session.mode,"name":name,"args":args,"toolSchema":session.schemas.get(&name)});
             let policy=if managed{state.development.request(&app,input,cancel.clone()).await?}else{adapter(&app,input,cancel.clone()).await?};
+            test_environment_boundary(&app,&name,&policy)?;
             targets=tool_paths(&session,&policy["args"]);
             if policy["requiresApproval"]==true {
                 if !approved{return Err("Нужно подтверждение пользователя".into());}
@@ -315,8 +525,9 @@ pub async fn execute_agent_tool(
         }
         let reads=if matches!(name.as_str(),"read_document"|"read_text_file"|"read_multiple_files"){targets.iter().filter_map(|path|file_version(path).map(|version|(path.clone(),version))).collect::<Vec<_>>()}else{Vec::new()};
         let expected_versions=session.read_versions.lock().map_err(|_|"Недоступны версии файлов")?.clone();
-        let input=json!({"action":"execute","config":session.config,"roots":session.roots,"name":name,"args":args,"mode":session.mode,"approved":approved,"approvedPaths":approved_paths,"documentDir":crate::documents::document_dir(&app)?,"imageDir":crate::image_inference::storage::media_root(&app)?,"libraryUploadDir":crate::storage::root(&app)?.join("library-uploads"),"checkpointDir":checkpoint_dir(&app)?,"requestId":request_id,"expectedVersions":expected_versions,"toolSchema":session.schemas.get(&name)});
+        let input=json!({"action":"execute","config":session.config,"roots":session.roots,"name":name,"args":args,"mode":session.mode,"approved":approved,"approvedPaths":approved_paths,"documentDir":crate::documents::document_dir(&app)?,"imageDir":crate::image_inference::storage::media_root(&app)?,"libraryUploadDir":crate::storage::root(&app)?.join("library-uploads"),"checkpointDir":checkpoint_dir(&app)?,"requestId":request_id,"expectedVersions":expected_versions,"toolSchema":session.schemas.get(&name),"restrictedScope":session.file_scope.is_some(),"allowedImageIds":session.allowed_images});
         let result=if managed{state.development.request(&app,input,cancel).await}else{adapter(&app,input,cancel).await};
+        register_scoped_artifact(&session,&result);
         if result.as_ref().is_ok_and(|value|value["isError"]!=true&&value["error"].is_null()){
             let mut versions=session.read_versions.lock().map_err(|_|"Недоступны версии файлов")?;
             for(path,version)in reads{versions.insert(path,version);}
@@ -350,6 +561,34 @@ pub async fn agent_tool_policy(
         .cloned()
         .ok_or("Сессия инструментов завершена")?;
     policy::ensure_tool(&session, &name)?;
+    let args = restricted_tool_args(&session, &name, args)?;
+    if crate::agent_browser::is_tool(&name) {
+        return crate::agent_browser::policy(
+            session
+                .test_environment
+                .as_ref()
+                .ok_or("Browser unavailable.")?,
+            &session.mode,
+            &name,
+            &args,
+        );
+    }
+    if crate::test_environment::is_tool(&name) {
+        return crate::test_environment::policy(
+            session
+                .test_environment
+                .as_ref()
+                .ok_or("Test environment unavailable.")?,
+            &session.mode,
+            &name,
+            &args,
+        );
+    }
+    if session.file_scope.is_some() && matches!(name.as_str(), "list_directory" | "search_files") {
+        return Ok(
+            json!({"requiresApproval":session.mode=="confirm","reason":"Restricted project file listing","paths":[args["path"]],"outsidePaths":[],"unconfinedCommand":false}),
+        );
+    }
     if name == "list_image_materials" || name == "place_saved_image" {
         return Ok(
             json!({"requiresApproval":session.mode=="confirm","reason":"Insert a saved image into the selected material","paths":[],"outsidePaths":[],"unconfinedCommand":false}),
@@ -384,6 +623,7 @@ pub async fn agent_tool_policy(
         );
         task_adapter(&app, input, &policy_key, &inference).await?
     };
+    test_environment_boundary(&app, &name, &policy)?;
     Ok(
         json!({"requiresApproval":policy["requiresApproval"],"reason":policy["reason"],"paths":policy["paths"],"outsidePaths":policy["outsidePaths"],"unconfinedCommand":policy["unconfinedCommand"]}),
     )
@@ -488,12 +728,56 @@ pub async fn restore_file_change(
     .await
 }
 
+// The test directory is never an ordinary agent project root or approved file path.
+fn test_environment_boundary(
+    app: &tauri::AppHandle,
+    name: &str,
+    policy: &Value,
+) -> Result<(), String> {
+    let root = crate::storage::root(app)?;
+    let boundaries = [
+        crate::test_environment::storage_boundary(&root),
+        crate::agent_browser::storage_boundary(&root),
+    ];
+    let normalize = |path: &std::path::Path| {
+        crate::fs_util::strip_windows_prefix(path)
+            .to_string_lossy()
+            .replace('\\', "/")
+            .trim_end_matches('/')
+            .to_lowercase()
+    };
+    for boundary in boundaries {
+        let canonical = boundary.canonicalize().unwrap_or(boundary);
+        let base = normalize(&canonical);
+        for path in policy["paths"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+        {
+            let candidate = normalize(std::path::Path::new(path));
+            if candidate == base
+                || candidate.starts_with(&(base.clone() + "/"))
+                || (matches!(name, "search_files" | "code_search" | "delete_path")
+                    && base.starts_with(&(candidate + "/")))
+            {
+                return Err(
+                    "File or folder not found. Use dedicated test environment tools.".into(),
+                );
+            }
+        }
+    }
+    Ok(())
+}
 pub(crate) fn allow_mcp(state: &ToolState, request_id: &str) -> Result<bool, String> {
     let sessions = state
         .sessions
         .lock()
         .map_err(|_| "Недоступно состояние инструментов")?;
     let session = sessions.get(request_id).ok_or("Задача не подготовлена")?;
+    if session.file_scope.is_some() {
+        return Err("Unconfined MCP is unavailable in a restricted scope.".into());
+    }
     if session.planning {
         return Err("Сторонние MCP недоступны в режиме планирования".into());
     }
@@ -559,4 +843,90 @@ mod project_git_tests {
 
 pub(crate) fn current_config(app: &tauri::AppHandle) -> Result<AdapterConfig, String> {
     config(app)
+}
+
+#[cfg(test)]
+mod restricted_scope_tests {
+    use super::*;
+    #[test]
+    fn restricted_tool_scope_rejects_guessed_material_ids_and_unconfined_tools() {
+        let session = Session {
+            planning: false,
+            roots: Vec::new(),
+            mode: "auto".into(),
+            config: AdapterConfig::default(),
+            names: vec!["read_word_document".into(), "place_saved_image".into()],
+            schemas: Default::default(),
+            file_scope: Some(crate::agent_file_scope::AgentFileScope::new(&[], &[]).unwrap()),
+            allowed_documents: Arc::new(Mutex::new(
+                ["doc-allowed".to_owned()].into_iter().collect(),
+            )),
+            allowed_images: vec!["allowed/image.png".into()],
+            read_versions: Default::default(),
+            test_environment: None,
+        };
+        assert!(restricted_tool_args(
+            &session,
+            "read_word_document",
+            json!({"documentId":"doc-allowed"})
+        )
+        .is_ok());
+        assert!(restricted_tool_args(
+            &session,
+            "read_word_document",
+            json!({"documentId":"doc-foreign"})
+        )
+        .is_err());
+        assert!(restricted_tool_args(
+            &session,
+            "read_word_document",
+            json!({"documentId":"doc-allowed","path":"outside"})
+        )
+        .is_err());
+        assert!(restricted_tool_args(
+            &session,
+            "place_saved_image",
+            json!({"targetKind":"document","targetId":"doc-allowed","imageId":"allowed/image.png"})
+        )
+        .is_ok());
+        assert!(restricted_tool_args(
+            &session,
+            "place_saved_image",
+            json!({"targetKind":"document","targetId":"doc-allowed","imageId":"foreign/image.png"})
+        )
+        .is_err());
+        assert!(restricted_tool_args(
+            &session,
+            "place_saved_image",
+            json!({"targetKind":"note","targetId":"doc-allowed","imageId":"allowed/image.png"})
+        )
+        .is_err());
+        for name in [
+            "run_command",
+            "process_session",
+            "code_intelligence",
+            "code_search",
+            "list_image_materials",
+            "delete_path",
+        ] {
+            assert!(policy::ensure_tool(&session, name).is_err());
+        }
+        register_scoped_artifact(&session, &Ok(json!({"artifact":{"id":"new-doc"}})));
+        assert!(restricted_tool_args(
+            &session,
+            "read_word_document",
+            json!({"documentId":"new-doc"})
+        )
+        .is_ok());
+        register_scoped_artifact(
+            &session,
+            &Ok(json!({"isError":true,"artifact":{"id":"unverified-doc"}})),
+        );
+        assert!(restricted_tool_args(
+            &session,
+            "read_word_document",
+            json!({"documentId":"unverified-doc"})
+        )
+        .is_err());
+    }
 }

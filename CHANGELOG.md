@@ -2,6 +2,16 @@
 
 Changes are recorded here before publication. A section under Unreleased does not mean that its installer has been published or independently tested on every supported machine.
 
+## 0.6.0 (beta)
+
+- Focused initial tool schemas and bounded context sources, preserving active operation state, exact artifact references, and denied-scope filtering.
+- Optional, model-specific vision projector download and validation for supported GGUF sources; compatible text-only fallback.
+- Obsidian hybrid retrieval across permitted notes and graph links; primary-source references and reusable app Storage images/documents.
+- Independent project/chat access settings, inherited denials, and file/vault exclusions enforced before agent retrieval and tool execution.
+- Disposable per-chat Test environment with selected logical capacity, native file guards, typed isolated Windows Node/Node test/Python execution, and approved bounded HTTPS text fetching.
+- Read-only browser snapshots through existing verified Chrome/Edge, conditional Brave probe, scoped approvals, disposable profiles and bounded process resources.
+- See the [release notes](docs/release-notes/0.6.0.md) and [agent workspace](docs/agent-workspace.md) for evidence and limitations.
+
 ## 0.5.1 (beta)
 
 - Redesigned the image viewer with centered images, left-side thumbnails, zoom and the shared right-side mini-editor.

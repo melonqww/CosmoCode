@@ -1,3 +1,4 @@
+import { AgentAccessSettings } from "./AgentAccessSettings";
 import { EmojiPicker } from "../EmojiPicker";
 import { CloseIcon } from "../ui/CloseIcon";
 import type { FormEvent } from "react";
@@ -147,6 +148,8 @@ export function ProjectEditorModal({
   onChange,
   onEmojiChange,
   onAddFolder,
+  onAddExclusion,
+  accessBusy,
   onDeleteProject,
   onClose,
   onSave,
@@ -156,6 +159,8 @@ export function ProjectEditorModal({
   onChange: (next: ProjectEditorDraft) => void;
   onEmojiChange: (emoji: string) => void;
   onAddFolder: () => void;
+  onAddExclusion: (directory:boolean)=>void;
+  accessBusy?:boolean;
   onDeleteProject: (project: Project) => void;
   onClose: () => void;
   onSave: () => void;
@@ -217,6 +222,17 @@ export function ProjectEditorModal({
             {t("Добавить папку")}
           </button>
         </div>
+
+        <AgentAccessSettings value={editor.agentAccess} disabled={accessBusy} onChange={agentAccess=>onChange({...editor,agentAccess})}/>
+        <section className="agent-access-exclusions">
+          <span>{t("Excluded project files and folders")}</span>
+          {(editor.agentExcludedPaths??[]).map(path=><div key={path} className="project-edit-folder">
+            <FolderIcon/><span data-tooltip={path}>{path}</span>
+            <button type="button" disabled={accessBusy} data-tooltip={t("Remove exclusion")} aria-label={t("Remove exclusion")} onClick={()=>onChange({...editor,agentExcludedPaths:(editor.agentExcludedPaths??[]).filter(item=>item!==path)})}><CloseIcon size={15}/></button>
+          </div>)}
+          <button className="project-edit-add" type="button" disabled={accessBusy} onClick={()=>onAddExclusion(false)}>{t("Exclude files")}</button>
+          <button className="project-edit-add" type="button" disabled={accessBusy} onClick={()=>onAddExclusion(true)}>{t("Exclude folders")}</button>
+        </section>
         <div className="project-edit-actions">
           <button
             type="button"
@@ -235,7 +251,7 @@ export function ProjectEditorModal({
             <button
               type="submit"
               className="create-button"
-              disabled={!editor.name.trim()}
+              disabled={!editor.name.trim()||accessBusy}
             >
               {t("Сохранить")}
             </button>
