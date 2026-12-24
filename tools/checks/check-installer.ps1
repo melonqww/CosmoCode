@@ -19,6 +19,10 @@ SilentInstall silent
 !define MAINBINARYNAME "CosmoCode"
 !define COSMOCODE_INSTALLER_SETTINGS "@KEY@"
 !define COSMOCODE_STARTUP_DIRECTORY "@FIXTURE@\startup"
+!define COSMOCODE_VC_REG_ROOT HKCU
+!define COSMOCODE_VC_REG_KEY "@KEY@\Runtime"
+!define COSMOCODE_VC_DLL_DIRECTORY "@FIXTURE@\runtime"
+!define COSMOCODE_VC_TEST_NO_INSTALL
 !include "@REPO@\src-tauri\windows\installer-hooks.nsh"
 Var UpdateMode
 Name "CosmoCode isolated installer checks"
@@ -70,6 +74,17 @@ function Invoke-Case([string]$Arguments, [int]$ExpectedExit, [bool]$ExpectedShor
 try {
   & $MakeNSIS /V2 $script
   if ($LASTEXITCODE -ne 0) { throw 'NSIS compilation failed' }
+  # Fail closed before seeding the fixture. Never use the host runtime or
+  # install a real prerequisite just to exercise startup and migration options.
+  Invoke-Case '' 2 $false
+  $provenance = Get-Content -LiteralPath (Join-Path $repo 'tools/windows-runtime-provenance.json') -Raw | ConvertFrom-Json
+  $runtimeDirectory = Join-Path $fixture 'runtime'
+  $runtimeKey = "HKCU:\$testKey\Runtime"
+  New-Item -ItemType Directory -Path $runtimeDirectory -Force | Out-Null
+  New-Item -Path $runtimeKey -Force | Out-Null
+  New-ItemProperty -LiteralPath $runtimeKey -Name Installed -Value 1 -PropertyType DWord -Force | Out-Null
+  New-ItemProperty -LiteralPath $runtimeKey -Name Version -Value ('v'+$provenance.minimumVersion) -PropertyType String -Force | Out-Null
+  foreach ($dll in $provenance.requiredLibraries) { [IO.File]::WriteAllText((Join-Path $runtimeDirectory $dll), 'Synthetic DLL presence fixture') }
   Invoke-Case '' 0 $false
   Invoke-Case '/AUTOSTART=1' 0 $true
   if ((Get-ItemPropertyValue -LiteralPath "HKCU:\$testKey" -Name Autostart) -ne 1) { throw 'Startup preference was not saved' }
@@ -118,7 +133,7 @@ public static class CosmoCodeInstallerIcons {
   }
   $expected.Dispose()
   Write-Output 'PASS installer callbacks compile in English/Russian; fresh opt-out, opt-in, remembered choice, opt-out, invalid flag, uninstall cleanup and installer/uninstaller icons'
-  Write-Output 'No user startup folder, installed application, or real installer preferences were changed. Visible checkbox layout still requires manual installation review.'
+  Write-Output 'No real runtime, user startup folder, installed application, or real installer preferences were changed. Visible checkbox layout still requires manual installation review.'
 } finally {
   if (Test-Path -LiteralPath "HKCU:\$testKey") { Remove-Item -LiteralPath "HKCU:\$testKey" -Recurse -Force }
 }

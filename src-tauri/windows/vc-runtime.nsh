@@ -3,7 +3,7 @@
 !define /ifndef COSMOCODE_VC_REG_ROOT HKLM
 !define /ifndef COSMOCODE_VC_REG_KEY "SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64"
 !define /ifndef COSMOCODE_VC_DLL_DIRECTORY "$WINDIR\Sysnative"
-!define COSMOCODE_VC_MIN_VERSION "14.51.36231.0"
+!define COSMOCODE_VC_MIN_VERSION "14.52.37029.0"
 !define COSMOCODE_VC_URL "https://download.visualstudio.microsoft.com/download/pr/78d061c5-9ef3-42ab-98ed-3309d1095dc4/9C02C9ED120F671B900E6B9471D890E3B2414117A7E53F4AE2E855466FA2B7C9/VC_redist.x64.exe"
 !define COSMOCODE_VC_SHA256 "9C02C9ED120F671B900E6B9471D890E3B2414117A7E53F4AE2E855466FA2B7C9"
 Var CosmoCodeVCRuntimeReady
@@ -73,6 +73,12 @@ Function CosmoCodeEnsureVCRuntime
   ${If} $CosmoCodeVCRuntimeReady == 1
     Return
   ${EndIf}
+  ; The isolated installer-option fixture exercises the real detection path,
+  ; but must not download or install a system package even if detection fails.
+  !ifdef COSMOCODE_VC_TEST_NO_INSTALL
+    SetErrorLevel 2
+    Abort "$(CosmoCodeVCFailed)"
+  !else
   Push $0
   Push $1
   InitPluginsDir
@@ -117,4 +123,5 @@ Function CosmoCodeEnsureVCRuntime
   Pop $0
   SetErrorLevel 2
   Abort "$(CosmoCodeVCFailed)"
+  !endif
 FunctionEnd

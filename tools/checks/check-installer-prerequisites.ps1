@@ -8,15 +8,43 @@ $key='Software\CosmoCode\InstallerSmoke\Prerequisites-'+[IO.Path]::GetFileName($
 $provenance=Get-Content -LiteralPath (Join-Path $repo 'tools/windows-runtime-provenance.json') -Raw|ConvertFrom-Json
 $header=Get-Content -LiteralPath (Join-Path $repo 'src-tauri/windows/vc-runtime.nsh') -Raw
 foreach($value in @($provenance.url,$provenance.sha256.ToUpperInvariant(),$provenance.minimumVersion)){if(!$header.Contains($value)){throw 'Runtime header differs from provenance record'}}
-# Refuse to silently ship binaries linked by a newer MSVC generation than the
-# installer recognizes. Review the runtime pin when changing the build tools.
-foreach($relative in @('src-tauri/resources/adapters/rg.exe','src-tauri/resources/whisper/ggml-cpu.dll')){
-  $bytes=[IO.File]::ReadAllBytes((Join-Path $repo $relative))
-  $optional=[BitConverter]::ToUInt32($bytes,60)+24
-  $generation=[version]::new([int]$bytes[$optional+2],[int]$bytes[$optional+3])
-  $minimum=[version]$provenance.minimumVersion
-  if($generation -gt [version]::new($minimum.Major,$minimum.Minor)){throw "Update the prerequisite minimum for MSVC linker $generation ($relative)"}
+# The pinned package must be able to satisfy the installed-runtime requirement.
+$minimum=[version]$provenance.minimumVersion
+$packageVersion=[version]$provenance.version
+if($packageVersion -lt $minimum){throw 'Pinned VC redistributable is older than the required minimum'}
+$minimumGeneration=[version]::new($minimum.Major,$minimum.Minor)
+function Get-PeLinkerGeneration([byte[]]$Bytes){
+  if($Bytes.Length -lt 64 -or $Bytes[0] -ne 0x4d -or $Bytes[1] -ne 0x5a){throw 'Invalid DOS/PE header'}
+  $pe=[long][BitConverter]::ToUInt32($Bytes,60)
+  if($pe -gt ($Bytes.Length-28) -or [BitConverter]::ToUInt32($Bytes,[int]$pe) -ne 0x00004550){throw 'Invalid PE header'}
+  $optional=[int]$pe+24
+  if([BitConverter]::ToUInt16($Bytes,[int]$pe+20) -lt 4 -or [BitConverter]::ToUInt16($Bytes,$optional) -notin @(0x10b,0x20b)){throw 'Invalid PE optional header'}
+  return [version]::new([int]$Bytes[$optional+2],[int]$Bytes[$optional+3])
 }
+function Assert-LinkerSupported([byte[]]$Bytes,[string]$Relative){
+  $generation=Get-PeLinkerGeneration $Bytes
+  # PE provides linker major/minor only; the full runtime patch level is pinned above.
+  if($generation -gt $minimumGeneration){throw "Update the prerequisite minimum for MSVC linker $generation ($Relative)"}
+  Write-Output "PASS MSVC linker $generation ($Relative) <= $minimumGeneration"
+}
+# Preserve the existing real-binary checks and inspect the built app when present.
+$binaries=@('src-tauri/resources/adapters/rg.exe','src-tauri/resources/whisper/ggml-cpu.dll')
+if(Test-Path -LiteralPath (Join-Path $repo 'src-tauri/target/release/CosmoCode.exe')){$binaries+= 'src-tauri/target/release/CosmoCode.exe'}
+foreach($relative in $binaries){
+  Assert-LinkerSupported ([IO.File]::ReadAllBytes((Join-Path $repo $relative))) $relative
+}
+# Exercise the guard at the supported generation and the next generation using
+# in-memory PE header fixtures; never alter or execute the actual binary.
+$fixtureBytes=[IO.File]::ReadAllBytes((Join-Path $repo $binaries[0]))
+$optional=[int][BitConverter]::ToUInt32($fixtureBytes,60)+24
+$fixtureBytes[$optional+2]=[byte]$minimum.Major
+$fixtureBytes[$optional+3]=[byte]$minimum.Minor
+Assert-LinkerSupported $fixtureBytes 'synthetic matching-generation fixture'
+$fixtureBytes[$optional+3]=[byte]($minimum.Minor+1)
+$rejected=$false
+try { Assert-LinkerSupported $fixtureBytes 'synthetic newer-generation fixture' } catch { if($_.Exception.Message -notlike 'Update the prerequisite minimum for MSVC linker*'){throw};$rejected=$true }
+if(!$rejected){throw 'A newer linker generation unexpectedly passed'}
+Write-Output 'PASS newer MSVC linker generation rejected'
 $source=@'
 Unicode true
 RequestExecutionLevel user
@@ -82,19 +110,26 @@ try {
   Invoke-Detection 0
   New-Item -Path "HKCU:\$key" -Force | Out-Null
   New-ItemProperty -LiteralPath "HKCU:\$key" -Name Installed -Value 1 -PropertyType DWord -Force | Out-Null
-  New-ItemProperty -LiteralPath "HKCU:\$key" -Name Version -Value 'v14.50.0.0' -PropertyType String -Force | Out-Null
+  New-ItemProperty -LiteralPath "HKCU:\$key" -Name Version -Value 'v14.51.36231.0' -PropertyType String -Force | Out-Null
   foreach($dll in $provenance.requiredLibraries){[IO.File]::WriteAllText((Join-Path $fixture $dll),'Synthetic DLL presence fixture')}
+  Invoke-Detection 0
+  # A runtime from the matching generation but an older patch is still insufficient.
+  $previousPatch=[version]::new($minimum.Major,$minimum.Minor,$minimum.Build-1,0)
+  Set-ItemProperty -LiteralPath "HKCU:\$key" -Name Version -Value ('v'+$previousPatch)
   Invoke-Detection 0
   Set-ItemProperty -LiteralPath "HKCU:\$key" -Name Version -Value ('v'+$provenance.minimumVersion)
   Invoke-Detection 1
   Remove-Item -LiteralPath (Join-Path $fixture 'vcomp140.dll')
   Invoke-Detection 0
   [IO.File]::WriteAllText((Join-Path $fixture 'vcomp140.dll'),'Synthetic DLL presence fixture')
+  $newerPatch=[version]::new($minimum.Major,$minimum.Minor,$minimum.Build+1,0)
+  Set-ItemProperty -LiteralPath "HKCU:\$key" -Name Version -Value ('v'+$newerPatch)
+  Invoke-Detection 1
   Set-ItemProperty -LiteralPath "HKCU:\$key" -Name Version -Value 'v14.99.0.0'
   Invoke-Detection 1
   Set-ItemProperty -LiteralPath "HKCU:\$key" -Name Installed -Value 0
   Invoke-Detection 0
-  Write-Output 'PASS runtime version/hash pins, linked compiler generation, missing/old/current/newer runtime and missing OpenMP DLL detection; no system runtime was installed or removed'
+  Write-Output 'PASS runtime version/hash pins, linked compiler generation, missing/previous-generation/below-minimum/exact/newer runtime and missing OpenMP DLL detection; no system runtime was installed or removed'
   if($LiveDownload){
     $p=Start-Process -FilePath (Join-Path $fixture 'check.exe') -ArgumentList '/DOWNLOADTEST' -WindowStyle Hidden -Wait -PassThru
     if($p.ExitCode -ne 0){throw "NSIS prerequisite download/hash verification failed; details: $fixture/download-error.txt"}
