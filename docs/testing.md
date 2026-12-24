@@ -38,6 +38,8 @@ npm run audit:licenses -- --strict
 npm run check:publish
 ```
 
+`npm run test:document-stability` checks ordinary-chat saved-image references, foreign references and preflight outcomes, current-request result tracking, bounded active-tool history, and context overhead. `npm run test:created-capabilities` checks multi-output selection/recovery. `npm run test:image-workspace:browser` mounts real React components in dark/light/narrow/user-size layouts with synthetic IPC; it is not a test of the installed Tauri UI.
+
 The offline regression suite covers the agent loop, context, storage, MCP events, task state, transfers, search, documents, Obsidian lifecycle, image generation, and write-only provider credentials. It does not download external packages. Skills and catalog updates use a separate explicit network/fixture lane; CI prepares skill fixtures and runs those checks explicitly. Some checks start real local Git/MCP processes or local HTTP servers. Run them with normal Windows process and loopback access.
 
 Network installation/update checks are separate:

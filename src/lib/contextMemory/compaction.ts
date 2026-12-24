@@ -190,7 +190,7 @@ export async function compactMemory(options: {
       images: prepared?.images,
       ...(replaced.has(sourceId(message, options.historyStart + index))
         ? {
-            note: "Этот запрос заменён отредактированным запросом. Его условия больше не действуют; уже выполненные действия остаются фактами истории.",
+            note: "This request was superseded by an edited request. Its conditions no longer apply; completed actions remain historical facts.",
           }
         : {}),
       attachments: message.attachments?.map((attachment) => ({
@@ -204,14 +204,14 @@ export async function compactMemory(options: {
       id: "interrupted-answer",
       role: "assistant",
       text: options.interrupted.answer,
-      note: "Незавершённый ответ, а не завершённая работа.",
+      note: "Interrupted answer, not completed work.",
     });
   if (options.interrupted?.reasoning)
     records.push({
       id: "interrupted-reasoning",
       role: "assistant",
       text: options.interrupted.reasoning,
-      note: "Черновик рассуждения. Его предположения не являются проверенными фактами; сохраняй полезный прогресс и сомнения отдельно.",
+      note: "Draft reasoning. Its assumptions are not verified facts; keep useful progress and uncertainties separately.",
     });
   const maxSource = Math.min(Math.floor(summaryLimit * 0.25), isApiSummary ? 32000 : 10000);
   const serializable = (record: SourceRecord) => ({
@@ -240,13 +240,13 @@ export async function compactMemory(options: {
     await splitRecord({
       ...record,
       text: record.text.slice(0, middle),
-      note: (record.note ?? "") + " Часть исходного сообщения.",
+      note: (record.note ?? "") + " Part of the original message.",
     });
     await splitRecord({
       ...record,
       text: record.text.slice(middle),
       images: undefined,
-      note: (record.note ?? "") + " Продолжение исходного сообщения.",
+      note: (record.note ?? "") + " Continuation of the original message.",
     });
   };
   for (const record of records) await splitRecord(record);
@@ -301,9 +301,9 @@ export async function compactMemory(options: {
           role: "system",
           content:
             summaryInstruction +
-            `\nБюджет сводки не более ${budget} токенов; оставь запас для закрытия JSON.\n` +
+            `\nKeep the summary within ${budget} tokens; leave room to close the JSON.\n` +
             correction +
-            "\nУсловия прошлых задач сохраняй как исторические сведения, а не требования текущей задачи. Текущие прямые условия приведены отдельно:\n" +
+            "\nKeep previous task conditions as historical information, not current requirements. Current direct constraints are supplied separately:\n" +
             JSON.stringify(
               activeEntries.map(({ sourceMessageId, quote, scope, taskId }) => ({
                 sourceMessageId,
@@ -368,7 +368,7 @@ export async function compactMemory(options: {
       if (!result.done) {
         lastReason = t("Сводка достигла лимита генерации.");
         correction =
-          "Сократи формулировки и повторы. Обязательно заверши все восемь разделов JSON в бюджете.";
+          "Shorten wording and repetition. Complete all eight JSON fields within the token budget.";
         continue;
       }
       let summary: string;
@@ -380,13 +380,13 @@ export async function compactMemory(options: {
             ? t("Сводка достигла лимита генерации.")
             : t("Модель вернула незавершённую или неверно оформленную сводку.");
         correction =
-          "Сократи формулировки и верни только завершённый JSON со всеми восемью разделами в пределах бюджета.";
+          "Shorten the wording and return only complete JSON with all eight fields within the budget.";
         continue;
       }
 
       if ((await countLocalText(summaryModel, summary)).tokens > budget) {
         lastReason = t("Сводка превышает бюджет памяти.");
-        correction = "Сократи повторы и длинные формулировки, сохрани обязательные требования.";
+        correction = "Remove repetitions and long wording while preserving mandatory requirements.";
         continue;
       }
       // Only format and token budget are checked; compaction does not fact-check history.
@@ -430,7 +430,7 @@ export async function compactMemory(options: {
           {
             ...record,
             text: record.text.slice(0, middle),
-            note: (record.note ?? "") + " Первая часть исходного сообщения.",
+            note: (record.note ?? "") + " First part of the original message.",
           },
         ];
         right = [
@@ -438,7 +438,7 @@ export async function compactMemory(options: {
             ...record,
             text: record.text.slice(middle),
             images: undefined,
-            note: (record.note ?? "") + " Продолжение исходного сообщения.",
+            note: (record.note ?? "") + " Continuation of the original message.",
           },
         ];
       }

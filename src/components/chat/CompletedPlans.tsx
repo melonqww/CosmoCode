@@ -1,3 +1,4 @@
+import { CloseIcon } from "../ui/CloseIcon";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -113,9 +114,7 @@ export const CompletedPlansMenu = memo(function CompletedPlansMenu({
                 aria-label={t("Закрыть")}
                 data-tooltip={t("Закрыть")}
               >
-                <svg viewBox="0 0 20 20" aria-hidden="true">
-                  <path d="m6 6 8 8M14 6l-8 8" />
-                </svg>
+                <CloseIcon size={15} />
               </button>
             </header>
             <div className="completed-plans-list">

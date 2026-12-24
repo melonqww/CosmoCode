@@ -9,7 +9,8 @@ import { modelDisplayName } from "../../lib/modelCatalog";
 import { t } from "../../i18n";
 import { SourceList } from "./SourceList";
 import { SubagentList, type SubagentRef } from "./SubagentList";
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { AssistantText } from "./AssistantText";
 import { CopyResultIcon, DisclosureIcon, TerminalIcon } from "../ui/Icons";
 import {
@@ -31,7 +32,9 @@ export function AgentActivity({
   resource,
   questions = [],
   onOpenSubagent,
+  isImageJob = false,
 }: {
+  isImageJob?: boolean;
   questions?: UserQuestion[];
   resource?: ResourceTask;
   events: AgentEvent[];
@@ -46,47 +49,15 @@ export function AgentActivity({
     if (wasActiveRef.current && !active) setOpen(false);
     wasActiveRef.current = active;
   }, [active]);
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    if (!active) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 250);
-    return () => window.clearInterval(timer);
-  }, [active]);
-  const elapsed = run ? formatDuration(runElapsed(run, now)) : "";
-  const heading =
-    run?.status === "waiting"
-      ? t("Ждёт ответа")
-      : resource?.status === "waiting" && active
-        ? resource.paused || resource.reason === "paused"
-          ? t("На паузе · {{value0}}", { value0: elapsed })
-          : t("Ожидает ресурсов · {{value0}}", { value0: elapsed })
-        : !run
-          ? t("Ход работы")
-          : run.status === "compacting"
-            ? t("Сжатие контекста · {{value0}}", { value0: elapsed })
-            : run.status === "running"
-              ? run.stage === "answer"
-                ? t("Готовит ответ · {{value0}}", { value0: elapsed })
-                : t("Работает · {{value0}}", { value0: elapsed })
-              : run.status === "interrupted"
-                ? run.interruptedReason === "restart"
-                  ? t("На паузе после перезапуска · {{value0}}", { value0: elapsed })
-                  : run.interruptedReason === "budget"
-                    ? t("Приостановлено по лимиту бюджета · {{value0}}", { value0: elapsed })
-                    : t("Прервано · {{value0}}", { value0: elapsed })
-                : t("Выполнено за {{value0}}", { value0: elapsed });
   const waitInfo =
     active && resource?.status === "waiting"
       ? describeResourceWait(resource, modelDisplayName)
       : null;
-  const subagents: SubagentRef[] = [];
-  for (const ev of events) {
-    if (ev.subagent?.id) {
-      const idx = subagents.findIndex((s) => s.id === ev.subagent!.id);
-      if (idx >= 0) subagents[idx] = ev.subagent;
-      else subagents.push(ev.subagent);
-    }
-  }
+  const subagents = useMemo(() => {
+    const latest = new Map<string, SubagentRef>();
+    for (const event of events) if (event.subagent?.id) latest.set(event.subagent.id,event.subagent);
+    return [...latest.values()];
+  },[events]);
   return (
     <section className="agent-activity" aria-label={t("Ход работы")}>
       <div className="activity-status-row">
@@ -102,7 +73,7 @@ export function AgentActivity({
           onClick={() => setOpen((value) => !value)}
         >
           {active && run?.status !== "waiting" && <span className="activity-spinner" aria-hidden="true" />}
-          <span>{heading}</span>
+          <ActivityHeading run={run} resource={resource} active={active} isImageJob={isImageJob} />
           {run?.status !== "compacting" && <DisclosureIcon className="activity-chevron" direction="right" />}
           {run?.demo && <span className="activity-demo">{t("Демо")}</span>}
         </button>
@@ -159,158 +130,7 @@ export function AgentActivity({
       )}
       {open && run?.status !== "compacting" && (
         <div className="activity-events">
-          {events.map((event, index) => {
-            if (event.toolName === "ask_user" || event.toolName === "wait_for_user") return null;
-            if (event.kind === "text")
-              return (
-                <div className="activity-message message-text" key={event.id ?? index}>
-                  <AssistantText text={event.detail ?? ""} />
-                </div>
-              );
-            const working = event.status === "running" && active;
-            const integration = integrationActivity(event);
-            const duration = event.startedAt
-              ? formatDuration((event.finishedAt ?? run?.finishedAt ?? now) - event.startedAt)
-              : "";
-            const title = integration
-              ? integrationActivityTitle(event, working)
-              : event.kind === "reasoning"
-                ? t("Рассуждение{{value0}}", { value0: duration ? ` · ${duration}` : "" })
-                : event.kind === "edit"
-                  ? t("Редактирование {{value0}}", { value0: event.filePath ?? t("файла") })
-                  : event.kind === "command"
-                    ? `${working ? t("Выполняется команда") : event.status === "interrupted" ? t("Прервана команда") : event.status === "failed" ? t("Команда завершилась с ошибкой") : t("Выполнена команда")} ${event.command ?? event.title}`
-                    : event.toolName === "spawn_subagent"
-                      ? event.subagent?.name
-                        ? working
-                          ? event.subagent.modelDisplayName
-                            ? t("Субагент работает: {{name}} · {{model}}", {
-                                name: event.subagent.name,
-                                model: event.subagent.modelDisplayName,
-                              })
-                            : t("Субагент работает: {{name}}", { name: event.subagent.name })
-                          : event.subagent.modelDisplayName
-                            ? t("Субагент создан: {{name}} · {{model}}", {
-                                name: event.subagent.name,
-                                model: event.subagent.modelDisplayName,
-                              })
-                            : t("Субагент создан: {{name}}", { name: event.subagent.name })
-                        : t("Создание субагента")
-                      : event.toolName === "message_parent"
-                        ? working
-                          ? t("Отправка сообщения родителю")
-                          : t("Отправил сообщение родителю")
-                        : event.toolName === "model_handoff"
-                          ? event.title
-                          : t(event.title);
-            if (event.toolName === "update_plan" || event.toolName === "save_plan_artifact")
-              return (
-                <div key={event.id ?? index} className={"agent-event tool " + (event.status ?? "")}>
-                  <div className="plan-event-row" role={working ? "status" : undefined}>
-                    <EventIcon kind="tool" />
-                    <span className="event-title">
-                      {event.title === "Шаги плана" ? t("Создание плана") : title}
-                    </span>
-                    {duration && <span className="event-duration">{duration}</span>}
-                    {working && <span className="activity-spinner" aria-label={t("Выполняется")} />}
-                  </div>
-                </div>
-              );
-            if (event.kind === "compaction")
-              return (
-                <div key={event.id ?? index} className={"agent-event compaction " + (event.status ?? "")}>
-                  <div className="compaction-event-row">
-                    <EventIcon kind="compaction" />
-                    <span className="event-title">{t("Сжатие контекста")}</span>
-                    {duration && <span className="event-duration">{duration}</span>}
-                    {working && <span className="activity-spinner" aria-label={t("Выполняется")} />}
-                  </div>
-                </div>
-              );
-            return (
-              <details
-                key={event.id ?? `${event.kind}-${index}`}
-                className={`agent-event ${event.kind} ${event.status ?? ""}`}
-              >
-                <summary>
-                  <EventIcon kind={event.kind} />
-                  <span className="event-title">{title}</span>
-                  {event.kind === "command" && duration && <span className="event-duration">{duration}</span>}
-                  {event.kind === "edit" && (
-                    <span className="edit-counts">
-                      <b>+{event.added ?? 0}</b>
-                      <span>−{event.removed ?? 0}</span>
-                    </span>
-                  )}
-                  {working && <span className="activity-spinner" aria-label={t("Выполняется")} />}
-                  <DisclosureIcon className="event-chevron" direction="right" />
-                </summary>
-                {integration ? (
-                  <div className="event-detail integration-event-detail">
-                    <dl>
-                      {integration.query && (
-                        <>
-                          <dt>{t("Запрос")}</dt>
-                          <dd>{integration.query}</dd>
-                        </>
-                      )}
-                      {integration.name && (
-                        <>
-                          <dt>{t(integration.kind === "skill" ? "Скилл" : "MCP-сервер")}</dt>
-                          <dd>{integration.name}</dd>
-                        </>
-                      )}
-                      {integration.id && integration.id !== integration.name && (
-                        <>
-                          <dt>ID</dt>
-                          <dd>{integration.id}</dd>
-                        </>
-                      )}
-                      {integration.resource && (
-                        <>
-                          <dt>{t("Файл")}</dt>
-                          <dd>{integration.resource}</dd>
-                        </>
-                      )}
-                      {integration.tool && (
-                        <>
-                          <dt>{t("Инструмент")}</dt>
-                          <dd>{integration.tool}</dd>
-                        </>
-                      )}
-                    </dl>
-                    {event.status === "failed" && <p>{t("Действие не выполнено.")}</p>}
-                    {event.status === "interrupted" && <p>{t("Действие прервано.")}</p>}
-                  </div>
-                ) : event.kind === "command" ? (
-                  <TerminalOutput
-                    event={event}
-                    working={working}
-                    interrupted={run?.status === "interrupted"}
-                  />
-                ) : event.kind === "edit" ? (
-                  <div className="file-change-preview">
-                    <div className="command-output-heading">{event.filePath ?? t("Изменения файла")}</div>
-                    <pre>
-                      {(event.detail ?? "").split("\n").map((line, lineIndex) => (
-                        <span
-                          className={
-                            line.startsWith("+") ? "diff-added" : line.startsWith("-") ? "diff-removed" : ""
-                          }
-                          key={lineIndex}
-                        >
-                          {line}
-                          {"\n"}
-                        </span>
-                      ))}
-                    </pre>
-                  </div>
-                ) : (
-                  event.detail && <div className="event-detail">{event.detail}</div>
-                )}
-              </details>
-            );
-          })}
+          {events.map((event,index)=>(<ActivityEvent key={event.id ?? `${event.kind}-${index}`} event={event} active={active} finishedAt={run?.finishedAt} interrupted={run?.status === "interrupted"}/>))}
           <UserQuestionHistory questions={questions} />
         </div>
       )}
@@ -323,6 +143,206 @@ export function AgentActivity({
     </section>
   );
 }
+// One shared timer; only the heading and rows displaying live duration subscribe.
+const clockListeners=new Set<(time:number)=>void>();
+let clockTimer:number|undefined;
+function subscribeActivityClock(listener:(time:number)=>void){
+  clockListeners.add(listener); listener(Date.now());
+  if(clockTimer===undefined)clockTimer=window.setInterval(()=>{const now=Date.now();for(const update of clockListeners)update(now);},250);
+  return ()=>{clockListeners.delete(listener);if(!clockListeners.size&&clockTimer!==undefined){window.clearInterval(clockTimer);clockTimer=undefined;}};
+}
+function useActivityClock(active:boolean){
+  const [now, setNow] = useState(()=>Date.now());
+  useEffect(() => {
+    if (!active) return;
+    return subscribeActivityClock(setNow);
+  }, [active]);
+  return now;
+}
+function ActivityHeading({run,resource,active,isImageJob}:{run?:AgentRun;resource?:ResourceTask;active:boolean;isImageJob:boolean}){
+  useTranslation();
+  const now=useActivityClock(active && !!run && run.status!=="waiting" && run.status!=="compacting");
+  const elapsed = run ? formatDuration(runElapsed(run, now)) : "";
+  const heading =
+    run?.status === "waiting"
+      ? t("Ждёт ответа")
+      : resource?.status === "waiting" && active
+        ? resource.paused || resource.reason === "paused"
+          ? t("На паузе · {{value0}}", { value0: elapsed })
+          : t("Ожидает ресурсов · {{value0}}", { value0: elapsed })
+        : !run
+          ? t("Ход работы")
+          : run.status === "compacting"
+            ? t("Сжатие контекста · {{value0}}", { value0: elapsed })
+            : run.status === "running"
+              ? isImageJob
+                ? t("Генерация изображения") + " · " + elapsed
+                : run.stage === "answer"
+                ? t("Готовит ответ · {{value0}}", { value0: elapsed })
+                : t("Работает · {{value0}}", { value0: elapsed })
+              : run.status === "interrupted"
+                ? run.interruptedReason === "restart"
+                  ? t("На паузе после перезапуска · {{value0}}", { value0: elapsed })
+                  : run.interruptedReason === "budget"
+                    ? t("Приостановлено по лимиту бюджета · {{value0}}", { value0: elapsed })
+                    : t("Прервано · {{value0}}", { value0: elapsed })
+                : t("Выполнено за {{value0}}", { value0: elapsed });
+  return <span>{heading}</span>;
+}
+const ActivityEvent=memo(function ActivityEvent({event,active,finishedAt,interrupted}:{event:AgentEvent;active:boolean;finishedAt?:number;interrupted:boolean}){
+  useTranslation();
+  const displayDuration=event.kind==="reasoning"||event.kind==="command"||event.kind==="compaction"||event.toolName==="update_plan"||event.toolName==="save_plan_artifact";
+  const now=useActivityClock(active&&displayDuration&&!!event.startedAt&&event.finishedAt===undefined&&finishedAt===undefined);
+  if (event.toolName === "ask_user" || event.toolName === "wait_for_user") return null;
+  if (event.kind === "text")
+    return (
+      <div className="activity-message message-text">
+        <AssistantText text={event.detail ?? ""} />
+      </div>
+    );
+  const working = event.status === "running" && active;
+  const integration = integrationActivity(event);
+  const duration = event.startedAt
+    ? formatDuration((event.finishedAt ?? finishedAt ?? now) - event.startedAt)
+    : "";
+  const title = integration
+    ? integrationActivityTitle(event, working)
+    : event.kind === "reasoning"
+      ? t("Рассуждение{{value0}}", { value0: duration ? ` · ${duration}` : "" })
+      : event.kind === "edit"
+        ? t("Редактирование {{value0}}", { value0: event.filePath ?? t("файла") })
+        : event.kind === "command"
+          ? `${working ? t("Выполняется команда") : event.status === "interrupted" ? t("Прервана команда") : event.status === "failed" ? t("Команда завершилась с ошибкой") : t("Выполнена команда")} ${event.command ?? event.title}`
+          : event.toolName === "spawn_subagent"
+            ? event.subagent?.name
+              ? working
+                ? event.subagent.modelDisplayName
+                  ? t("Субагент работает: {{name}} · {{model}}", {
+                      name: event.subagent.name,
+                      model: event.subagent.modelDisplayName,
+                    })
+                  : t("Субагент работает: {{name}}", { name: event.subagent.name })
+                : event.subagent.modelDisplayName
+                  ? t("Субагент создан: {{name}} · {{model}}", {
+                      name: event.subagent.name,
+                      model: event.subagent.modelDisplayName,
+                    })
+                  : t("Субагент создан: {{name}}", { name: event.subagent.name })
+              : t("Создание субагента")
+            : event.toolName === "message_parent"
+              ? working
+                ? t("Отправка сообщения родителю")
+                : t("Отправил сообщение родителю")
+              : event.toolName === "model_handoff"
+                ? event.title
+                : t(event.title);
+  if (event.toolName === "update_plan" || event.toolName === "save_plan_artifact")
+    return (
+      <div className={"agent-event tool " + (event.status ?? "")}>
+        <div className="plan-event-row" role={working ? "status" : undefined}>
+          <EventIcon kind="tool" />
+          <span className="event-title">
+            {event.title === "Шаги плана" ? t("Создание плана") : title}
+          </span>
+          {duration && <span className="event-duration">{duration}</span>}
+          {working && <span className="activity-spinner" aria-label={t("Выполняется")} />}
+        </div>
+      </div>
+    );
+  if (event.kind === "compaction")
+    return (
+      <div className={"agent-event compaction " + (event.status ?? "")}>
+        <div className="compaction-event-row">
+          <EventIcon kind="compaction" />
+          <span className="event-title">{t("Сжатие контекста")}</span>
+          {duration && <span className="event-duration">{duration}</span>}
+          {working && <span className="activity-spinner" aria-label={t("Выполняется")} />}
+        </div>
+      </div>
+    );
+  return (
+    <details
+      className={`agent-event ${event.kind} ${event.status ?? ""}`}
+    >
+      <summary>
+        <EventIcon kind={event.kind} />
+        <span className="event-title">{title}</span>
+        {event.kind === "command" && duration && <span className="event-duration">{duration}</span>}
+        {event.kind === "edit" && (
+          <span className="edit-counts">
+            <b>+{event.added ?? 0}</b>
+            <span>−{event.removed ?? 0}</span>
+          </span>
+        )}
+        {working && <span className="activity-spinner" aria-label={t("Выполняется")} />}
+        <DisclosureIcon className="event-chevron" direction="right" />
+      </summary>
+      {integration ? (
+        <div className="event-detail integration-event-detail">
+          <dl>
+            {integration.query && (
+              <>
+                <dt>{t("Запрос")}</dt>
+                <dd>{integration.query}</dd>
+              </>
+            )}
+            {integration.name && (
+              <>
+                <dt>{t(integration.kind === "skill" ? "Скилл" : "MCP-сервер")}</dt>
+                <dd>{integration.name}</dd>
+              </>
+            )}
+            {integration.id && integration.id !== integration.name && (
+              <>
+                <dt>ID</dt>
+                <dd>{integration.id}</dd>
+              </>
+            )}
+            {integration.resource && (
+              <>
+                <dt>{t("Файл")}</dt>
+                <dd>{integration.resource}</dd>
+              </>
+            )}
+            {integration.tool && (
+              <>
+                <dt>{t("Инструмент")}</dt>
+                <dd>{integration.tool}</dd>
+              </>
+            )}
+          </dl>
+          {event.status === "failed" && <p>{t("Действие не выполнено.")}</p>}
+          {event.status === "interrupted" && <p>{t("Действие прервано.")}</p>}
+        </div>
+      ) : event.kind === "command" ? (
+        <TerminalOutput
+          event={event}
+          working={working}
+          interrupted={interrupted}
+        />
+      ) : event.kind === "edit" ? (
+        <div className="file-change-preview">
+          <div className="command-output-heading">{event.filePath ?? t("Изменения файла")}</div>
+          <pre>
+            {(event.detail ?? "").split("\n").map((line, lineIndex) => (
+              <span
+                className={
+                  line.startsWith("+") ? "diff-added" : line.startsWith("-") ? "diff-removed" : ""
+                }
+                key={lineIndex}
+              >
+                {line}
+                {"\n"}
+              </span>
+            ))}
+          </pre>
+        </div>
+      ) : (
+        event.detail && <div className="event-detail">{event.detail}</div>
+      )}
+    </details>
+  );
+});
 function TerminalOutput({
   event,
   working,

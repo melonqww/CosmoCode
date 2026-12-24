@@ -10,7 +10,7 @@ const result = await build({
     builder.onResolve({ filter: /(^|\/)workspaceStorage$/ }, () => ({ path: 'storage', namespace: 'fixture' }));
     builder.onResolve({ filter: /^@tauri-apps\/api\/core$/ }, () => ({ path: 'core', namespace: 'fixture' }));
     builder.onLoad({ filter: /.*/, namespace: 'fixture' }, args => ({ loader: 'js', contents: args.path === 'storage' ? `
-      export function readPreference(){return structuredClone(globalThis.transferFixture.saved)};
+      export function readPreference(key){return key==='cosmocode.download-notifications.v1'?false:structuredClone(globalThis.transferFixture.saved)};
       export async function writePreference(key,value){globalThis.transferFixture.saved=structuredClone(value);globalThis.transferFixture.writes++};
     ` : `export class Channel{onmessage=()=>{}};export function invoke(name,args){return new Promise((resolve,reject)=>globalThis.transferFixture.pending.push({name,args,resolve,reject}))}` }));
   } }],

@@ -9,6 +9,12 @@ pub struct CommandError {
 impl CommandError {
     pub(crate) fn from_detail(detail: String, secret: &str) -> Self {
         let detail = crate::api_inference::redact_api_secret(detail, secret);
+        if let Some(files) = detail.strip_prefix("IMAGE_COMPONENTS_REQUIRED:") {
+            return Self {
+                code: "IMAGE_COMPONENTS_REQUIRED".into(),
+                params: json!({"files":files.trim().chars().take(500).collect::<String>()}),
+            };
+        }
         let known = detail.len() < 100
             && detail
                 .chars()

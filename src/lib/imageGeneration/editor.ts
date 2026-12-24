@@ -11,20 +11,23 @@ export function validateImageEdit(e: ImageEdit) {
 export function undoImageEdit(history: ImageEdit[], current: ImageEdit): {history: ImageEdit[]; current: ImageEdit} {
   return history.length ? { history: history.slice(0,-1), current: history[history.length-1] } : {history,current};
 }
-export function renderImageEdit(image: HTMLImageElement, e: ImageEdit, background?:HTMLImageElement|null): HTMLCanvasElement {
+export function renderImageEdit(image: HTMLImageElement, e: ImageEdit, background?:HTMLImageElement|null, previewMaxSide?:number): HTMLCanvasElement {
   validateImageEdit(e);
   if (!image.naturalWidth || !image.naturalHeight || image.naturalWidth*image.naturalHeight > 32_000_000) throw new Error("Image is too large or unavailable");
+  const sourceScale = previewMaxSide ? Math.min(1,previewMaxSide/Math.max(image.naturalWidth,image.naturalHeight)) : 1;
+  const sw=Math.max(1,Math.round(image.naturalWidth*sourceScale)),sh=Math.max(1,Math.round(image.naturalHeight*sourceScale));
   const rotated = document.createElement("canvas");
   const quarter = e.rotation%180 !== 0;
-  rotated.width = quarter ? image.naturalHeight : image.naturalWidth;
-  rotated.height = quarter ? image.naturalWidth : image.naturalHeight;
+  rotated.width = quarter ? sh : sw;
+  rotated.height = quarter ? sw : sh;
   const r=rotated.getContext("2d"); if(!r) throw new Error("Canvas is unavailable");
   r.translate(rotated.width/2,rotated.height/2); r.rotate(e.rotation*Math.PI/180); r.scale(e.flipX?-1:1,e.flipY?-1:1);
-  r.drawImage(e.cutout?applyCutout(image,e.cutout,background):image,-image.naturalWidth/2,-image.naturalHeight/2);
-  const out=document.createElement("canvas");out.width=e.width;out.height=e.height;
+  r.drawImage(e.cutout?applyCutout(image,e.cutout,background,previewMaxSide):image,-sw/2,-sh/2,sw,sh);
+  const outputScale=previewMaxSide?Math.min(1,previewMaxSide/Math.max(e.width,e.height)):1;
+  const out=document.createElement("canvas");out.width=Math.max(1,Math.round(e.width*outputScale));out.height=Math.max(1,Math.round(e.height*outputScale));
   const c=out.getContext("2d");if(!c) throw new Error("Canvas is unavailable");
   c.filter=`brightness(${e.brightness}%) contrast(${e.contrast}%) saturate(${e.saturation}%)`;
-  c.drawImage(rotated,rotated.width*e.x/100,rotated.height*e.y/100,rotated.width*e.cropWidth/100,rotated.height*e.cropHeight/100,0,0,e.width,e.height);
+  c.drawImage(rotated,rotated.width*e.x/100,rotated.height*e.y/100,rotated.width*e.cropWidth/100,rotated.height*e.cropHeight/100,0,0,out.width,out.height);
   return out;
 }
 export function encodeEditedImage(canvas: HTMLCanvasElement, format: ImageExportFormat, quality: number): string {

@@ -217,6 +217,7 @@ pub struct Endpoint {
     key: String,
     pub context: u32,
     template_caps: Value,
+    tool_counts: Arc<Mutex<crate::token_count::TextCountCache<u64>>>,
 }
 fn validate_template_tools(caps: &Value, body: &Value) -> Result<(), String> {
     let has_tools = body["tools"]
@@ -238,6 +239,19 @@ impl Endpoint {
     }
     pub async fn count(&self, text: &str) -> Result<u64, String> {
         self.tokenize(text, false).await
+    }
+    pub async fn count_tools(&self, text: &str) -> Result<u64, String> {
+        if text.len() > 512 * 1024 {
+            return self.count(text).await;
+        }
+        if let Some(hit) = self.tool_counts.lock().ok().and_then(|mut c| c.get(text)) {
+            return Ok(hit);
+        }
+        let value = self.count(text).await?;
+        if let Ok(mut c) = self.tool_counts.lock() {
+            c.insert(text.to_owned(), value);
+        }
+        Ok(value)
     }
     async fn tokenize(&self, text: &str, special: bool) -> Result<u64, String> {
         let v = self
@@ -368,6 +382,7 @@ async fn launch(m: &LocalGguf, r: &Runtime, p: Plan) -> Result<Server, String> {
         key: secret()?,
         context: p.ctx,
         template_caps: Value::Null,
+        tool_counts: Arc::new(Mutex::new(Default::default())),
     };
     let mut cmd = command(&r.exe);
     let total_ctx = p.ctx.saturating_mul(p.slots.max(1));
@@ -758,6 +773,7 @@ mod tests {
             key: "one".into(),
             context: 4096,
             template_caps: Value::Null,
+            tool_counts: Arc::new(Mutex::new(Default::default())),
         };
         assert!(original.same_instance(&original.clone()));
         let mut changed = original.clone();

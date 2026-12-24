@@ -55,6 +55,7 @@ export type GeneratedImageSubagentSource = {
 };
 
 export type GeneratedImageRecord = {
+  userProvided?: boolean;
   originalPath?: string;
   parentPath?: string;
   editedByUser?: boolean;
@@ -92,6 +93,7 @@ export type ImageGenerationState = {
   size?: string;
   count: number;
   startedAt: number;
+  settings?: ImageGenerationSettings;
   slots: ImageSlotProgress[];
   subagent?: GeneratedImageSubagentSource;
 };

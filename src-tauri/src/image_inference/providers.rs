@@ -22,6 +22,13 @@ fn now_ms() -> u64 {
         .as_millis() as u64
 }
 
+fn variant_prompt(prompt: &str, index: usize, count: usize) -> String {
+    if count <= 1 {
+        return prompt.to_owned();
+    }
+    format!("{prompt}\n\nCreate visual variant {} of {count}. Preserve the requested subject and all explicit constraints. Use a slightly different composition, viewpoint, or lighting; do not repeat an identical image.",index+1)
+}
+
 fn build_client() -> Result<Client, String> {
     Client::builder()
         .redirect(reqwest::redirect::Policy::none())
@@ -62,7 +69,7 @@ fn build_record(
     bytes: &[u8],
     hint_mime: Option<&str>,
 ) -> Result<GeneratedImageRecord, String> {
-    let image_id = format!("img-{}-{}", now_ms(), idx);
+    let image_id = super::storage::image_id(idx);
     let (rel_path, mime_type, format_label, dims) =
         save_image_bytes(media_dir, &request.chat_id, &image_id, bytes, hint_mime)?;
     Ok(GeneratedImageRecord {
@@ -358,6 +365,13 @@ pub(crate) async fn run_google_generate_content(
     let mut output_tokens = 0u64;
 
     for idx in 0..count {
+        let mut payload = payload.clone();
+        if count + request.variant_offset.min(8) > 1 {
+            if let Some(contents) = payload["contents"].as_array_mut() {
+                contents
+                    .push(json!({"role":"user","parts":[{"text":variant_prompt("",idx+request.variant_offset.min(8),count+request.variant_offset.min(8))}]}));
+            }
+        }
         let req = client
             .post(&url)
             .header("x-goog-api-key", api_key)
@@ -536,6 +550,16 @@ pub(crate) async fn run_openrouter_chat_image(
     let mut confirmed_cost = Some(0.0f64);
 
     for idx in 0..count {
+        let mut body = body.clone();
+        body["messages"] = json!(openrouter_image_messages(
+            request.history.as_ref(),
+            request.reference_images.as_ref(),
+            &variant_prompt(
+                &request.prompt,
+                idx + request.variant_offset.min(8),
+                count + request.variant_offset.min(8)
+            )
+        ));
         let mut req = client.post(&url).json(&body);
         if !api_key.is_empty() {
             req = req.bearer_auth(api_key);
@@ -694,6 +718,7 @@ mod tests {
             quality: Some("medium".into()),
             output_format: Some("PNG".into()),
             count: Some(1),
+            variant_offset: 0,
             reference_images: None,
             history: None,
         };
@@ -727,6 +752,18 @@ mod tests {
             .any(|e| e.status == "completed" && e.image.is_some()));
         let _ = std::fs::remove_dir_all(&tmp);
         png.clear();
+    }
+    #[test]
+    fn visual_variants_preserve_subject_constraints_but_use_distinct_instructions() {
+        assert_eq!(variant_prompt("Subject", 0, 1), "Subject");
+        let variants = (0..3)
+            .map(|i| variant_prompt("Two cats on a windowsill", i, 3))
+            .collect::<std::collections::HashSet<_>>();
+        assert_eq!(variants.len(), 3);
+        assert!(variants
+            .iter()
+            .all(|prompt| prompt.starts_with("Two cats on a windowsill")
+                && prompt.contains("all explicit constraints")));
     }
     #[test]
     fn openrouter_keeps_current_and_previous_image_inputs() {

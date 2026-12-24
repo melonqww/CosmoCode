@@ -10,9 +10,9 @@ use std::{
 };
 use tauri::ipc::Channel;
 use tokio::{
-    io::{AsyncBufReadExt, BufReader},
+    io::{AsyncRead, AsyncReadExt},
     process::Command,
-    sync::Notify,
+    sync::{mpsc, Notify},
 };
 
 #[cfg(windows)]
@@ -56,19 +56,72 @@ pub(crate) fn dimensions_for_aspect(
 }
 
 pub(crate) fn parse_sd_step_progress(line: &str) -> Option<f64> {
-    // stable-diffusion.cpp emits lines such as:
-    //   |==>             | 2/4 - 1.20s/it
-    //   [INFO ] step 3/8
-    for part in line.split(|c: char| c.is_whitespace() || c == '|') {
+    // sd-cli progress is often ANSI-coloured and updated with CR, not newline.
+    let mut plain = String::new();
+    let mut escape = false;
+    for c in line.chars() {
+        if c == '\u{1b}' {
+            escape = true;
+            continue;
+        }
+        if escape {
+            if c.is_ascii_alphabetic() {
+                escape = false;
+            }
+            continue;
+        }
+        plain.push(c);
+    }
+    for part in plain.split(|c: char| c.is_whitespace() || c == '|') {
+        let part = part.trim_matches(|c: char| !c.is_ascii_digit() && c != '/');
         if let Some((a, b)) = part.split_once('/') {
-            let cur: u32 = a.trim().parse().ok()?;
-            let total: u32 = b.trim().parse().ok()?;
+            let (Ok(cur), Ok(total)) = (a.parse::<u32>(), b.parse::<u32>()) else {
+                continue;
+            };
             if total > 0 && cur <= total && total <= 200 {
                 return Some(((cur as f64 / total as f64) * 100.0).clamp(0.0, 99.0));
             }
         }
     }
     None
+}
+
+// Drain both output pipes concurrently. Bound a single log record and split CR
+// updates immediately; AsyncBufReadExt::lines waits until the entire run on CR-only bars.
+async fn read_sd_output<R: AsyncRead + Unpin>(mut stream: R, sender: mpsc::Sender<String>) {
+    let mut chunk = [0u8; 4096];
+    let mut pending = Vec::new();
+    let mut overflow = false;
+    loop {
+        let count = match stream.read(&mut chunk).await {
+            Ok(0) | Err(_) => break,
+            Ok(n) => n,
+        };
+        for &byte in &chunk[..count] {
+            if byte == b'\r' || byte == b'\n' {
+                if !pending.is_empty()
+                    && !overflow
+                    && sender
+                        .send(String::from_utf8_lossy(&pending).into_owned())
+                        .await
+                        .is_err()
+                {
+                    return;
+                }
+                pending.clear();
+                overflow = false;
+            } else if pending.len() < 16_384 {
+                pending.push(byte);
+            } else {
+                overflow = true;
+            }
+        }
+    }
+    if !pending.is_empty() && !overflow {
+        let _ = sender
+            .send(String::from_utf8_lossy(&pending).into_owned())
+            .await;
+    }
 }
 
 fn quality_steps(quality: Option<&str>, arch: &str) -> u32 {
@@ -83,6 +136,10 @@ fn quality_steps(quality: Option<&str>, arch: &str) -> u32 {
     }
 }
 
+fn variant_seed(base: u64, index: usize) -> i64 {
+    ((base + index as u64) % 2_147_483_648) as i64
+}
+
 pub(crate) async fn run_local_sd_generation(
     app: &tauri::AppHandle,
     request: &ImageGenerationRequest,
@@ -93,8 +150,33 @@ pub(crate) async fn run_local_sd_generation(
     let sd_cli = find_sd_cli(app).ok_or_else(|| "SD_RUNTIME_REQUIRED".to_owned())?;
     let gguf = crate::model_library::gguf(app, &request.model).await?;
     let model_file = gguf.primary_file().ok_or("IMAGE_MODEL_NOT_FOUND")?.clone();
+    let models_root = crate::storage::root(app)?.join("models");
+    let missing = crate::model_library::components::detect_missing_components(
+        &gguf.name,
+        gguf.meta.arch(),
+        &model_file,
+        &models_root,
+    );
+    if !missing.is_empty() {
+        return Err(format!(
+            "IMAGE_COMPONENTS_REQUIRED: {}",
+            missing
+                .iter()
+                .map(|c| c.filename.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
 
     let count = request.count.unwrap_or(1).clamp(1, 4);
+    let profile = crate::model_runtime::profile(app, &request.model)?;
+    let seed = profile["seed"].as_u64().unwrap_or_else(|| {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos() as u64
+            % 2_147_483_648
+    });
     let (width, height) = dimensions_for_aspect(
         request.aspect_ratio.as_deref(),
         request.resolution.as_deref(),
@@ -130,7 +212,7 @@ pub(crate) async fn run_local_sd_generation(
         let _ = on_event.send(ImageSlotProgress {
             index: idx,
             status: "generating".into(),
-            percent: Some(0.0),
+            percent: None,
             preview_data_url: None,
             image: None,
             error: None,
@@ -145,19 +227,13 @@ pub(crate) async fn run_local_sd_generation(
         let search_dirs =
             crate::model_library::components::companion_search_dirs(&model_file, &models_root);
         let companion_name = format!("{} {}", request.model, gguf.meta.arch());
-        let find = |role: &str| {
-            crate::model_library::components::find_model_companion(
+        let [vae_file, clip_l_file, clip_g_file, t5_file, llm_file] =
+            crate::model_library::components::find_model_companions(
                 &search_dirs,
                 &model_file,
                 &companion_name,
-                role,
-            )
-        };
-        let vae_file = find("vae");
-        let clip_l_file = find("clip_l");
-        let clip_g_file = find("clip_g");
-        let t5_file = find("t5xxl");
-        let llm_file = find("llm");
+                ["vae", "clip_l", "clip_g", "t5xxl", "llm"],
+            );
         let has_companions = vae_file.is_some()
             || clip_l_file.is_some()
             || clip_g_file.is_some()
@@ -191,9 +267,11 @@ pub(crate) async fn run_local_sd_generation(
             .arg(height.to_string())
             .arg("--steps")
             .arg(steps.to_string())
+            .arg("--seed")
+            .arg(variant_seed(seed, idx + request.variant_offset.min(8)).to_string())
             .arg("-o")
             .arg(&out_file)
-            .stdout(Stdio::null())
+            .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         #[cfg(windows)]
         cmd.creation_flags(CREATE_NO_WINDOW);
@@ -201,9 +279,16 @@ pub(crate) async fn run_local_sd_generation(
         cmd.kill_on_drop(true);
         let mut child = cmd.spawn().map_err(|e| format!("SD_LAUNCH_FAILED: {e}"))?;
 
-        let stderr = child.stderr.take();
-        let mut stderr_lines = stderr.map(|s| BufReader::new(s).lines());
+        let (sender, mut output) = mpsc::channel(32);
+        if let Some(stdout) = child.stdout.take() {
+            tokio::spawn(read_sd_output(stdout, sender.clone()));
+        }
+        if let Some(stderr) = child.stderr.take() {
+            tokio::spawn(read_sd_output(stderr, sender.clone()));
+        }
+        drop(sender);
         let mut last_err_line = String::new();
+        let mut last_progress = -1.0_f64;
 
         loop {
             tokio::select! {
@@ -213,18 +298,14 @@ pub(crate) async fn run_local_sd_generation(
                     let _ = std::fs::remove_dir_all(&temp_dir);
                     return Err("IMAGE_CANCELLED".into());
                 }
-                line = async {
-                    match stderr_lines.as_mut() {
-                        Some(lines) => lines.next_line().await.ok().flatten(),
-                        None => None,
-                    }
-                } => {
+                line = output.recv() => {
                     match line {
                         Some(text) => {
                             if !text.trim().is_empty() {
-                                last_err_line = text.clone();
+                                last_err_line = text.chars().take(2048).collect();
                             }
-                            if let Some(pct) = parse_sd_step_progress(&text) {
+                            if let Some(pct) = parse_sd_step_progress(&text).filter(|pct| *pct > last_progress) {
+                                last_progress = pct;
                                 let _ = on_event.send(ImageSlotProgress {
                                     index: idx,
                                     status: "generating".into(),
@@ -255,14 +336,7 @@ pub(crate) async fn run_local_sd_generation(
         }
 
         let bytes = std::fs::read(&out_file).map_err(|e| e.to_string())?;
-        let image_id = format!(
-            "img-{}-{}",
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_millis(),
-            idx
-        );
+        let image_id = super::storage::image_id(idx);
         let (rel_path, mime_type, format_label, dims) = save_image_bytes(
             media_dir,
             &request.chat_id,
@@ -310,10 +384,109 @@ mod tests {
     use super::*;
 
     #[test]
+    fn independent_variants_randomize_unless_reproducible_seed_was_selected() {
+        assert_eq!(
+            (0..3).map(|i| variant_seed(42, i)).collect::<Vec<_>>(),
+            vec![42, 43, 44]
+        );
+        assert_eq!(variant_seed(2_147_483_647, 1), 0);
+    }
+
+    #[test]
     fn parses_real_sd_cpp_step_progress() {
         assert_eq!(parse_sd_step_progress("|==>   | 2/4 - 1.2s/it"), Some(50.0));
         assert_eq!(parse_sd_step_progress("[INFO] step 4/4"), Some(99.0));
         assert_eq!(parse_sd_step_progress("loading model weights..."), None);
+    }
+
+    #[tokio::test]
+    async fn live_cr_updates_arrive_before_newline() {
+        use tokio::{
+            io::AsyncWriteExt,
+            time::{timeout, Duration},
+        };
+        let (mut writer, reader) = tokio::io::duplex(64);
+        let (sender, mut events) = mpsc::channel(8);
+        tokio::spawn(read_sd_output(reader, sender));
+        writer
+            .write_all(b"\x1b[32m|=> | 1/4 - 1s/it\x1b[0m\r")
+            .await
+            .unwrap();
+        let first = timeout(Duration::from_secs(1), events.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(parse_sd_step_progress(&first), Some(25.0));
+        writer.write_all(b"|==> | 2/").await.unwrap();
+        assert!(timeout(Duration::from_millis(10), events.recv())
+            .await
+            .is_err());
+        writer.write_all(b"4 - 1s/it\r").await.unwrap();
+        assert_eq!(
+            parse_sd_step_progress(&events.recv().await.unwrap()),
+            Some(50.0)
+        );
+        writer.write_all(b"[INFO] step 3/4").await.unwrap();
+        drop(writer);
+        assert_eq!(
+            parse_sd_step_progress(&events.recv().await.unwrap()),
+            Some(75.0)
+        );
+        assert!(events.recv().await.is_none());
+        assert_eq!(
+            parse_sd_step_progress("model /invalid/path | 2/4 - 1s/it"),
+            Some(50.0)
+        );
+        assert_eq!(parse_sd_step_progress("2/0"), None);
+        assert_eq!(parse_sd_step_progress("5/4"), None);
+        assert_eq!(parse_sd_step_progress("0/4"), Some(0.0));
+    }
+
+    #[tokio::test]
+    async fn oversized_sd_log_record_is_discarded_without_unbounded_memory() {
+        let (sender, mut events) = mpsc::channel(8);
+        let input = format!("{}\r1/4\r", "x".repeat(20_000));
+        tokio::spawn(read_sd_output(
+            std::io::Cursor::new(input.into_bytes()),
+            sender,
+        ));
+        assert_eq!(events.recv().await.as_deref(), Some("1/4"));
+        assert!(events.recv().await.is_none());
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn real_child_stdout_and_stderr_produce_progress_before_process_exit() {
+        use tokio::time::{timeout, Duration};
+        let mut child = Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-Command", "[Console]::Out.Write(\"1/4`r\"); [Console]::Out.Flush(); [Console]::Error.Write(\"2/4`r\"); [Console]::Error.Flush(); Start-Sleep -Milliseconds 300"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .kill_on_drop(true)
+            .stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+        let (sender, mut events) = mpsc::channel(8);
+        tokio::spawn(read_sd_output(child.stdout.take().unwrap(), sender.clone()));
+        tokio::spawn(read_sd_output(child.stderr.take().unwrap(), sender.clone()));
+        drop(sender);
+        let first = timeout(Duration::from_secs(10), events.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        let second = timeout(Duration::from_secs(10), events.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        let mut values = [
+            parse_sd_step_progress(&first).unwrap() as u32,
+            parse_sd_step_progress(&second).unwrap() as u32,
+        ];
+        values.sort();
+        assert_eq!(values, [25, 50]);
+        assert!(
+            child.try_wait().unwrap().is_none(),
+            "progress must arrive while child still runs"
+        );
+        assert!(child.wait().await.unwrap().success());
+        assert!(events.recv().await.is_none());
     }
 
     #[test]

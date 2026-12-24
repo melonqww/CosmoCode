@@ -401,7 +401,7 @@ await act(async()=>rootEl.querySelector('.generated-image-main-btn').click());
 const viewer=()=>document.querySelector('.image-viewer');
 assert(viewer(),'Gallery click must open embedded viewer');
 assert.equal(viewer().getAttribute('role'),'dialog');assert.equal(viewer().querySelector('output').textContent,'100%');
-assert(!viewer().querySelector('.image-viewer-actions button[aria-pressed]').disabled);
+assert(![...viewer().querySelectorAll('.image-viewer-actions button')].find(button=>button.getAttribute('aria-label')==='Mini editor').disabled);
 await act(async()=>{const event=new window.Event('wheel',{bubbles:true,cancelable:true});Object.defineProperty(event,'deltaY',{value:-100});viewer().querySelector('.image-viewer-canvas').dispatchEvent(event);});
 assert.equal(viewer().querySelector('output').textContent,'110%');
 await act(async()=>viewer().querySelector('.image-viewer-next').click());assert.equal(viewer().querySelector('output').textContent,'100%');

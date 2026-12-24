@@ -2,6 +2,29 @@
 
 Changes are recorded here before publication. A section under Unreleased does not mean that its installer has been published or independently tested on every supported machine.
 
+## 0.5.1 (beta)
+
+- Redesigned the image viewer with centered images, left-side thumbnails, zoom and the shared right-side mini-editor.
+- Added Created materials in ordinary chats and projects, date sorting, user attachments and edit versions without mixing conversations.
+- Added bounded download retry, resumable partial files, integrity checks, model-readiness guards, background transfer retention and completion notifications.
+- Gave local image variants distinct seeds and compatible API variants different English instructions; prevented output-name collisions.
+- Fixed Windows temporary-directory aliases in CI and improved regression failure diagnostics.
+- Aligned image-viewer navigation icons and fixed the Obsidian storage icon from first paint.
+- Added app-styled date, media-type, actual producing-model and author filters to Created materials.
+- Removed the separate Use image control; scoped saved-image discovery and safe document placement now work through natural-language requests. Confirmed vision models can inspect pixels; text-only models receive metadata.
+- Allowed documents, charts and a saved plan to be selected together in the plus menu; track each requested output independently.
+- Simplified document/new-plan schemas for models up to 4B, added precise validation diagnostics and bounded invalid-call recovery, and removed a false incomplete-plan warning after a successful save.
+
+- Fixed real local-image step progress from both process output streams; open completed photos while the remaining batch generates.
+- Suppressed completion toasts and unread dots for the active visible chat; acknowledge automatically on focus.
+- Fit portrait previews and keep the editor accessible in narrow windows; unified close SVGs and aligned model/effort text.
+
+- Preserve completed outputs, generation settings and actual progress when continuing interrupted image batches; restart only unfinished variants.
+- Reduce rendering and memory overhead with bounded image preview caches, scoped history/image lookup, exact tool-token caching and coalesced background checks.
+- Resolve exact current-chat saved-image references in ordinary-chat DOCX without needing a project folder; preserve document versions and fail clearly on invalid or out-of-scope references.
+- Distinguish verified preflight failures from unknown write outcomes; bound retries, check only current-request outputs, and retain active artifact, tool and clarification state through context compaction.
+- Defer unrelated initial document schemas while retaining on-demand capabilities.
+
 ## 0.5.0 (beta)
 
 - Added image generation in main chat and project subagents through supported API protocols or a separately installed local stable-diffusion.cpp runtime, with capability-driven parameters, progress, cancellation, and API budget gates.

@@ -1,7 +1,7 @@
 {
   "name": "cosmocode",
   "private": true,
-  "version": "0.5.0",
+  "version": "0.5.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -92,7 +92,15 @@
     "test:resource-queue": "node tools/checks/check-resource-queue.mjs",
     "test:lifecycle-budget": "node tools/checks/check-lifecycle-budget.mjs",
     "test:app-updater": "node tools/checks/check-app-updater.mjs",
-    "test:provider-credentials": "node tools/checks/check-provider-credentials.mjs"
+    "test:provider-credentials": "node tools/checks/check-provider-credentials.mjs",
+    "test:temp-paths": "node tools/checks/check-temp-paths.mjs",
+    "test:image-workspace": "node tools/checks/check-image-workspace.mjs",
+    "test:image-workspace:browser": "node tools/checks/check-image-workspace-browser.mjs",
+    "test:created-capabilities": "node tools/checks/check-created-capabilities.mjs",
+    "test:live-image-visibility": "node tools/checks/check-live-image-visibility.mjs",
+    "test:image-performance": "node tools/checks/check-image-performance.mjs",
+    "test:extra-performance": "node tools/checks/check-extra-performance.mjs",
+    "test:document-stability": "node tools/checks/check-document-stability.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.31.0",

@@ -12,6 +12,7 @@ export const ARCHIVE_RETENTION_MS = 20 * 24 * 60 * 60 * 1000;
 export const CONTEXT_COMPACTION_THRESHOLD = 0.85;
 
 export type DocumentArtifact = {
+  model?: string;
   id: string;
   name: string;
   format: "pdf" | "docx" | "pptx" | "xlsx" | "csv" | "tsv";

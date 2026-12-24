@@ -1,3 +1,4 @@
+import { useCallback, useRef } from "react";
 import type { Dispatch, MouseEvent as ReactMouseEvent, RefObject, SetStateAction } from "react";
 import { t } from "../../i18n";
 import { isRunActive } from "../../lib/chatLifecycle";
@@ -29,6 +30,16 @@ import { SourceList } from "../chat/SourceList";
 import { WelcomeStar } from "../ui/WelcomeStar";
 import { CopyIcon } from "./AppIcons";
 import { AttachmentCard } from "./Attachments";
+
+const imageLists = new WeakMap<Message, NonNullable<Message["generatedImages"]>>();
+function messageImages(message: Message) {
+  const cached=imageLists.get(message); if(cached)return cached;
+  const directImages=message.generatedImages??[];
+  const subagentImages=(message.activity??[]).flatMap(event=>event.subagent?.generatedImages??[]);
+  const seen=new Set<string>();
+  const images=[...directImages,...subagentImages].filter(image=>{if(!image?.id||seen.has(image.id))return false;seen.add(image.id);return true;});
+  imageLists.set(message,images);return images;
+}
 
 type ConversationMessagesProps = {
   selectedChat: Chat | null;
@@ -62,7 +73,7 @@ type ConversationMessagesProps = {
   openChanges: (requestId: string, path?: string) => void;
   latestReplyId: string | undefined;
   setDiffTarget: Dispatch<SetStateAction<{ requestId: string; path?: string } | null>>;
-  setProjectTab: Dispatch<SetStateAction<"files" | "context" | "diff" | "subagents">>;
+  setProjectTab: Dispatch<SetStateAction<"files" | "context" | "diff" | "subagents" | "created">>;
   onOpenSubagent?: (subagentId: string) => void;
   copiedMessage: number | null;
   copyMessage: (text: string, index: number) => Promise<void>;
@@ -116,6 +127,8 @@ export function ConversationMessages({
   setMessageEdit,
   onApplyRecovery,
 }: ConversationMessagesProps) {
+  const openSubagentRef = useRef(onOpenSubagent); openSubagentRef.current=onOpenSubagent;
+  const openSubagent = useCallback((id:string)=>openSubagentRef.current?.(id),[]);
   return (
     <section className={`conversation${railTurns.length >= 2 ? " has-message-rail" : ""}`}>
       {selectedChat && chatSearchOpen && (
@@ -169,6 +182,7 @@ export function ConversationMessages({
                   )}
                   {message.role === "assistant" && message.run ? (
                     <AgentActivity
+                      isImageJob={!!message.imageGeneration && !message.imageGeneration.subagent}
                       questions={(selectedChat?.userQuestions ?? []).filter(
                         (q) => q.requestId === message.id,
                       )}
@@ -219,21 +233,12 @@ export function ConversationMessages({
                     </div>
                   ) : null}
                   {message.role === "assistant" && (() => {
-                    const directImages = message.generatedImages ?? [];
-                    const subagentImages = (message.activity ?? []).flatMap(
-                      (ev) => ev.subagent?.generatedImages ?? [],
-                    );
-                    const seen = new Set<string>();
-                    const combinedImages = [...directImages, ...subagentImages].filter((img) => {
-                      if (!img?.id || seen.has(img.id)) return false;
-                      seen.add(img.id);
-                      return true;
-                    });
-                    return combinedImages.length > 0 || message.imageGeneration?.active ? (
+                    const combinedImages = messageImages(message);
+                    return combinedImages.length > 0 || message.imageGeneration ? (
                       <GeneratedImageGallery
                         images={combinedImages}
                         generation={message.imageGeneration}
-                        onOpenSubagent={onOpenSubagent}
+                        onOpenSubagent={openSubagent}
                       />
                     ) : null;
                   })()}

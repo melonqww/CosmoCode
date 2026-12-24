@@ -27,12 +27,14 @@ function preview(text: string): string {
   return characters.length > 180 ? characters.slice(0, 177).join("") + "…" : plain;
 }
 
-export async function notifyChatFinished(title: string, answer: string, failed = false, target?: string): Promise<void> {
+export async function notifyChatFinished(title: string, answer: string, failed = false, target?: string, shouldNotify?: () => boolean | Promise<boolean>): Promise<void> {
   if (!(await isPermissionGranted()))
     throw new Error(t("Уведомления запрещены. Разрешите их в настройках системы."));
   const name = Array.from(title.replace(/\s+/g, " ").trim() || t("Чат"))
     .slice(0, 80)
     .join("");
+  // Permission lookup yields; the user may have returned to this chat meanwhile.
+  if (shouldNotify && !(await shouldNotify())) return;
   await invoke("show_completion_notification", {
     target,
     title: `CosmoCode · ${name}`,

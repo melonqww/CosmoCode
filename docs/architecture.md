@@ -24,7 +24,7 @@ Per-request thinking controls can override saved preferences for a subagent with
 
 Local model settings expose compatibility history stored in the workspace database. Observations are scoped to exact weights and runtime identity, with older records displayed separately. The history stores operation, status, context and timestamp without prompt contents. A received response or structured call confirms transport behavior, not answer accuracy or successful tool execution. Missing reasoning metadata remains unknown; unverified effort levels are not invented. Runtime installation validates staged files before replacement and restores the previous installation if activation fails.
 
-A request can include instructions, tool schemas, history, attachments, and retrieved task memory. Estimated context usage can differ from provider token counts. Compression can lose information, so original goals and constraints need separate protection.
+A request can include instructions, tool schemas, history, attachments, and retrieved task memory. Estimated context usage can differ from provider token counts. Compression can lose information, so original goals and constraints need separate protection. The current task receives relevant initial document schemas and counts the tools actually offered per turn; other capabilities remain discoverable. A bounded active-tool trace preserves paired calls/results, exact artifact/version IDs, verified outcomes, outstanding errors and clarification answers through compaction without rewriting stored originals. Completion checks are scoped to the current request; known preflight failures and uncertain writes have different recovery paths.
 
 ## Agent and tool boundaries
 
@@ -46,7 +46,7 @@ Stored API credentials remain DPAPI-protected in native preferences. Bootstrap r
 
 ## Application identity and builds
 
-The current application version is 0.5.0. Persistent user/project memory is shared through `src/lib/persistentMemory.ts` and native `persistent_memory.rs`. `/goal` uses the agent loop to continue multi-step work. Scheduled automations are stored through workspace preferences and dispatched by the running React application; they are not a standalone Windows scheduling service. Native `app_updater.rs` checks and downloads the project's GitHub releases.
+The current application version is 0.5.1. Persistent user/project memory is shared through `src/lib/persistentMemory.ts` and native `persistent_memory.rs`. `/goal` uses the agent loop to continue multi-step work. Scheduled automations are stored through workspace preferences and dispatched by the running React application; they are not a standalone Windows scheduling service. Native `app_updater.rs` checks and downloads the project's GitHub releases.
 
 The active bundle ID is `io.github.melonqww.cosmocode`, with CosmoCode as the Windows publisher. The shared profile remains at `%LOCALAPPDATA%/CosmoCode/UserData`. Old bundle IDs and preference-key names remain only where needed for data compatibility. Renaming them blindly would disconnect existing settings and conversations.
 

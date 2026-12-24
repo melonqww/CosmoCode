@@ -1,3 +1,4 @@
+import "./CatalogSelect.css";
 import { useEffect, useRef, useState } from "react";
 import { DisclosureIcon } from "./Icons";
 

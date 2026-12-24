@@ -31,7 +31,7 @@ export function validateArguments(schema, value, maxVisits = 20000) {
                     return error;
             }
         if (s.anyOf && !s.anyOf.some(variant => !check(variant, v, where, depth + 1)))
-            return where + ': does not match any allowed form';
+            return where + ': provide one allowed form (' + s.anyOf.map(variant => check(variant, v, where, depth + 1)).filter(Boolean).slice(0, 3).join('; ') + ')';
         if (s.oneOf && s.oneOf.filter(variant => !check(variant, v, where, depth + 1)).length !== 1)
             return where + ': must match one allowed form';
         if (s.not && !check(s.not, v, where, depth + 1))
@@ -41,7 +41,7 @@ export function validateArguments(schema, value, maxVisits = 20000) {
         if (types.length && !types.some(matches))
             return where + ': expected ' + types.join(' or ');
         if (s.enum && !s.enum.some(item => JSON.stringify(item) === JSON.stringify(v)))
-            return where + ': value is outside the allowed list';
+            return where + ': expected one of ' + s.enum.slice(0, 12).map(item => JSON.stringify(item).slice(0, 120)).join(', ') + (s.enum.length > 12 ? ', ...' : '');
         if ('const' in s && JSON.stringify(s.const) !== JSON.stringify(v))
             return where + ': unexpected constant';
         if (typeof v === 'string') {
@@ -183,7 +183,7 @@ export function outcome(name, result) {
     if (!result || typeof result !== 'object' || Array.isArray(result))
         return { status: 'failed', reason: 'Tool returned no structured result' };
     if (result.error != null || result.isError === true || result.timedOut === true || result.verification?.status === 'failed')
-        return { status: 'failed', reason: String(result.error ?? 'Tool failed') };
+        return { status: 'failed', reason: result.error && typeof result.error === 'object' ? [result.error.code,result.error.message].filter(Boolean).join(': ') || 'Tool failed' : String(result.error ?? 'Tool failed') };
     if (name === 'run_command' && (!Number.isInteger(result.exitCode) || result.exitCode !== 0))
         return { status: 'failed', reason: 'Command did not report a successful exit code' };
     if (name === 'process_session' && ['failed', 'timed_out'].includes(result.status))

@@ -12,8 +12,13 @@ import { ResizablePanel } from "../ui/ResizablePanel";
 import { ProjectContextPanel } from "./ProjectContextPanel";
 import { ProjectFilesPanel } from "./ProjectFilesPanel";
 import { ProjectSubagentsPanel } from "./ProjectSubagentsPanel";
+import {ChatMaterialsPanel} from "./ChatMaterialsPanel";
+import {ImageEditorWorkspace} from "../chat/ImageEditorWorkspace";
+import type {GeneratedImageRecord} from "../../lib/imageGeneration";
 
 type RightPanelsProps = {
+  imageEditorTarget: GeneratedImageRecord|null;
+  setImageEditorTarget: Dispatch<SetStateAction<GeneratedImageRecord|null>>;
   projectPanelOpen: boolean;
   setProjectPanelOpen: Dispatch<SetStateAction<boolean>>;
   projectPanelRetained: boolean;
@@ -29,8 +34,8 @@ type RightPanelsProps = {
   chats: Chat[];
   setChats: Dispatch<SetStateAction<Chat[]>>;
   setProjects: Dispatch<SetStateAction<Project[]>>;
-  projectTab: "files" | "context" | "diff" | "subagents";
-  setProjectTab: Dispatch<SetStateAction<"files" | "context" | "diff" | "subagents">>;
+  projectTab: "files" | "context" | "diff" | "subagents" | "created";
+  setProjectTab: Dispatch<SetStateAction<"files" | "context" | "diff" | "subagents" | "created">>;
   activeSubagentId: string | null;
   setActiveSubagentId: Dispatch<SetStateAction<string | null>>;
   loadSubagentMessages?: (chat: Chat) => Promise<Message[]>;
@@ -55,6 +60,8 @@ type RightPanelsProps = {
 };
 
 export function RightPanels({
+  imageEditorTarget,
+  setImageEditorTarget,
   projectPanelOpen,
   setProjectPanelOpen,
   projectPanelRetained,
@@ -96,7 +103,8 @@ export function RightPanels({
 }: RightPanelsProps) {
   return (
     <>
-      {projectPanelOpen && !settingsOpen && !storageOpen && planPreview && (
+      {imageEditorTarget&&<ResizablePanel inactive={!projectPanelOpen||settingsOpen} className="image-editor-panel-shell" defaultWidth={420}><ImageEditorWorkspace image={imageEditorTarget} onClose={()=>{setImageEditorTarget(null);setProjectPanelOpen(false);}} onSaved={image=>{setImageEditorTarget(image);window.dispatchEvent(new Event("stored-images-changed"));}}/></ResizablePanel>}
+      {projectPanelOpen && !imageEditorTarget && !settingsOpen && !storageOpen && planPreview && (
         <ResizablePanel className="document-panel-shell" defaultWidth={440}>
           <PlanPreviewPanel
             key={planPreview.plan.id}
@@ -109,7 +117,7 @@ export function RightPanels({
           />
         </ResizablePanel>
       )}
-      {projectPanelOpen && !settingsOpen && !storageOpen && !planPreview && documentPreview && (
+      {projectPanelOpen && !imageEditorTarget && !settingsOpen && !storageOpen && !planPreview && documentPreview && (
         <ResizablePanel className="document-panel-shell" defaultWidth={440}>
           <DocumentPreviewPanel
             key={documentPreview}
@@ -125,6 +133,7 @@ export function RightPanels({
       {(projectPanelOpen || projectPanelRetained) &&
         !settingsOpen &&
         !storageOpen &&
+        !imageEditorTarget &&
         !documentPreview &&
         !planPreview &&
         selectedProject && (
@@ -139,7 +148,7 @@ export function RightPanels({
               onKeyDown={(event) => {
                 if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
                 event.preventDefault();
-                const tabs = ["files", "context", "subagents", ...(diffTarget ? ["diff"] : [])] as const;
+                const tabs = ["files", "created", "context", "subagents", ...(diffTarget ? ["diff"] : [])] as const;
                 const index = tabs.indexOf(projectTab);
                 const next =
                   tabs[
@@ -153,7 +162,7 @@ export function RightPanels({
                 document.getElementById("project-" + next + "-tab")?.focus();
               }}
             >
-              {(["files", "context", "subagents", ...(diffTarget ? ["diff"] : [])] as const).map((tab) => {
+              {(["files", "created", "context", "subagents", ...(diffTarget ? ["diff"] : [])] as const).map((tab) => {
                 const subagentCount =
                   tab === "subagents"
                     ? chats.filter(
@@ -173,7 +182,7 @@ export function RightPanels({
                     onClick={() => setProjectTab(tab as typeof projectTab)}
                   >
                     {t(
-                      tab === "files"
+                      tab === "created" ? "Созданные" : tab === "files"
                         ? "Файлы"
                         : tab === "context"
                           ? "Контекст проекта"
@@ -190,7 +199,7 @@ export function RightPanels({
                 );
               })}
             </div>
-            {projectTab === "diff" && diffTarget ? (
+            {projectTab === "created" && selectedChat ? <ChatMaterialsPanel key={selectedChat.id} chat={selectedChat} onClose={()=>setProjectPanelOpen(false)} onDocument={id=>setDocumentPreview(id)} loadMessages={loadSubagentMessages}/> : projectTab === "diff" && diffTarget ? (
               <div
                 id="project-diff-content"
                 role="tabpanel"
@@ -344,6 +353,7 @@ export function RightPanels({
           )}
         </InsightDialog>
       )}
+      {projectPanelOpen&&!settingsOpen&&!storageOpen&&!imageEditorTarget&&!documentPreview&&!planPreview&&!selectedProject&&selectedChat&&<ResizablePanel><ChatMaterialsPanel key={selectedChat.id} chat={selectedChat} onClose={()=>setProjectPanelOpen(false)} onDocument={id=>setDocumentPreview(id)} loadMessages={loadSubagentMessages}/></ResizablePanel>}
     </>
   );
 }

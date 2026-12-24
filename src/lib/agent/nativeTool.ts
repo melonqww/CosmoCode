@@ -1,3 +1,4 @@
+import { documentImageReferences } from "../documentImageReferences";
 import { invoke } from "@tauri-apps/api/core";
 import { marked } from "marked";
 import { sanitizeNoteHtml } from "../personalNotes";
@@ -8,7 +9,17 @@ import type { ToolPolicy, ToolExecutionContext } from "./contracts";
 
 // Native policy is queried for every attempt; approval is bound to its reviewed paths.
 export async function executeNativeTool(context: ToolExecutionContext & { pendingParentWrites: Map<string, string> }): Promise<string> {
-  const { options, name, args, event, guard, onAttempt, onFailure, pendingParentWrites } = context;
+  const { options, name, event, guard, onAttempt, onFailure, pendingParentWrites } = context;
+  let args = context.args;
+  try {
+    if (["create_document","edit_document"].includes(name) && options.materialScope) args=documentImageReferences(args,options.materialScope.images);
+  } catch(error) { onFailure("invalid_arguments",false); throw error; }
+  if(name==="place_saved_image"&&options.materialScope){
+    const scope=options.materialScope;
+    if(!scope.images.some(image=>image.id===args.imageId))throw Error("Image is not part of this chat. Select a saved chat image ID.");
+    if(args.targetKind==="document"&&!scope.documentIds.includes(String(args.targetId)))throw Error("Target document is not part of this chat. Create or select a chat document first.");
+    if(args.targetKind==="note"&&!scope.allowNotes)throw Error("The user has not requested a note target. Use a chat document or ask about the destination.");
+  }
   let output: string;
   const writePathKey = (value: string) => {
     const normalized = value.replace(/\\/g, "/");
@@ -90,6 +101,12 @@ export async function executeNativeTool(context: ToolExecutionContext & { pendin
       approved,
       approvedPaths: approved ? policy.paths : [],
     });
+    if(name==="list_image_materials"&&options.materialScope){
+      const scope=options.materialScope;
+      result.images=(Array.isArray(result.images)?result.images:[]).filter((image:{id?:string})=>scope.images.some(known=>known.id===image.id)).map((image:{id:string})=>({...image,reference:"cosmocode-image:"+encodeURIComponent(image.id)}));
+      result.targets=(Array.isArray(result.targets)?result.targets:[]).filter((target:{id?:string;kind?:string})=>target.kind==="document"&&scope.documentIds.includes(target.id??"")||target.kind==="note"&&scope.allowNotes);
+      result.scope="Current chat images and document artifacts only";
+    }
     if (
       (name === "create_personal_note" || (name==="place_saved_image"&&args.targetKind==="note")) &&
       (result.verification as { status?: string } | undefined)?.status === "verified" &&
@@ -168,7 +185,7 @@ export async function executeNativeTool(context: ToolExecutionContext & { pendin
       typeof artifact.name === "string" &&
       typeof artifact.size === "number"
     )
-      event.artifact = artifact;
+      {event.artifact = {...artifact,model:options.model};if(options.materialScope&&!options.materialScope.documentIds.includes(artifact.id))options.materialScope.documentIds.push(artifact.id); }
     output = JSON.stringify({ ...result, actionOutcome: assessment }, null, 2);
   }
   return output;

@@ -89,7 +89,7 @@ try{
   const seen=[];handler=async args=>{seen.push(JSON.parse(args.request.messages.at(-1).content));return {content:JSON.stringify({...emptySummary(),facts:['unique','unique']}),done:true,doneReason:'stop'}};
   try{const state=await api.compactMemory({...core,previous,taskMemory:revised,summary:JSON.stringify(emptySummary())});
    assert(seen.every(payload=>payload.previous_memory===null||typeof payload.previous_memory==='object'));
-   assert(seen.some(payload=>payload.old_messages.some(item=>item.id==='old'&&item.note?.includes('заменён'))));
+   assert(seen.some(payload=>payload.old_messages.some(item=>item.id==='old'&&item.note?.includes('superseded'))));
    assert.deepEqual(JSON.parse(state.summary).facts,['unique']);
   }finally{handler=undefined}
  });

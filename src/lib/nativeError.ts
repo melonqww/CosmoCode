@@ -14,6 +14,7 @@ const labels: Record<string,string> = {
 export function nativeErrorMessage(reason: unknown): string {
  if(reason && typeof reason === "object" && "code" in reason && typeof reason.code === "string") {
    const code=reason.code;const params="params" in reason&&reason.params&&typeof reason.params==="object"?reason.params:{};
+   if(code==="IMAGE_COMPONENTS_REQUIRED")return t("Для генерации не хватает файлов модели: {{files}}. Установите их в настройках моделей.",{files:"files" in params?String(params.files):""});
    if(labels[code]) return t(labels[code]);
    if(code==="IMAGE_OPERATION_FAILED") return t("Не удалось выполнить операцию с изображением: {{detail}}",{detail:"detail" in params?String(params.detail):code});
    return t("Ошибка операции с изображением ({{code}}).",{code});

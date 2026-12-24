@@ -28,6 +28,7 @@ import { listSubagentModels, resolveSubagentModelOption, resolveSubagentContextL
 import { globalSubagentQueue, SubagentExecutionQueue, registerActiveQueue, unregisterActiveQueue } from "./queue";
 import {
   generateImages,
+  updateImageProgress,
   prepareImageHistory,
   loadImageModelCapabilities,
   normalizeImageSettings,
@@ -416,12 +417,7 @@ export async function runSubagentTask(params: {
             if (slotEvent.image && !collectedImages.some(img => img.id === slotEvent.image!.id)) {
               collectedImages.push({ ...slotEvent.image, subagent: subagentSource });
             }
-            const nextSlots = [...liveImageGeneration.slots];
-            while (nextSlots.length <= slotEvent.index) {
-              nextSlots.push({ index: nextSlots.length, status: "queued", percent: null });
-            }
-            nextSlots[slotEvent.index] = slotEvent;
-            liveImageGeneration = { ...liveImageGeneration, slots: nextSlots };
+            liveImageGeneration = updateImageProgress(liveImageGeneration, slotEvent);
             syncChildChat("running");
             syncParentImageProgress(liveImageGeneration);
           },

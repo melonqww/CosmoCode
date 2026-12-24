@@ -1,3 +1,4 @@
+import { CloseIcon } from "../ui/CloseIcon";
 import {ExtensionTransfer} from "../ExtensionTransfer";
 import {
   useLibraryModels,
@@ -41,6 +42,8 @@ import {
   useAppUpdater,
 } from "../../lib/appUpdater";
 import "./DownloadsCenter.css";
+import {useWorkspaceValue} from "../../lib/workspaceStorage";
+import {enableChatNotifications} from "../../lib/notifications";
 
 function DownloadIcon() {
   return (
@@ -84,6 +87,7 @@ export function DownloadsCenter({ setup }: { setup: ModelSetupState }) {
 }
 
 function DownloadsDialog({ setup, onClose }: { setup: ModelSetupState; onClose: () => void }) {
+  const [downloadNotifications,setDownloadNotifications]=useWorkspaceValue<boolean>("cosmocode.download-notifications.v1",true);
   const records = useTransferActivity();
   const appUpdate = useAppUpdater();
   const hasAppUpdateCard = appUpdate.status === "downloading" || appUpdate.status === "ready" || appUpdate.status === "installing";
@@ -239,11 +243,11 @@ function DownloadsDialog({ setup, onClose }: { setup: ModelSetupState; onClose: 
           }
           if (event.key === "Tab") {
             const controls = [
-              ...root.current!.querySelectorAll<HTMLButtonElement>(
-                'button:not(:disabled):not([tabindex="-1"])',
+              ...root.current!.querySelectorAll<HTMLElement>(
+                'button:not(:disabled):not([tabindex="-1"]),input:not(:disabled),select:not(:disabled)',
               ),
             ];
-            const index = controls.indexOf(document.activeElement as HTMLButtonElement);
+            const index = controls.indexOf(document.activeElement as HTMLElement);
             if (event.shiftKey && index <= 0) {
               event.preventDefault();
               controls[controls.length - 1]?.focus();
@@ -265,9 +269,7 @@ function DownloadsDialog({ setup, onClose }: { setup: ModelSetupState; onClose: 
             onClick={onClose}
             aria-label={t("Закрыть загрузки")}
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="m6 6 12 12M18 6 6 18" />
-            </svg>
+            <CloseIcon size={15} />
           </button>
         </header>
         <div
@@ -564,7 +566,7 @@ function DownloadsDialog({ setup, onClose }: { setup: ModelSetupState; onClose: 
                         <strong>{record.name}</strong>
                         <p>{record.error || t("Установка была прервана. Проверьте её результат.")}</p>
                         {record.kind === "engine" && record.resourceId.startsWith("components:") && (
-                          <button type="button" onClick={() => void startModelComponentsInstall(record.resourceId.slice("components:".length))}>
+                          <button type="button" disabled={active.some(item=>item.resourceId===record.resourceId)} onClick={() => void startModelComponentsInstall(record.resourceId.slice("components:".length))}>
                             {t("Повторить загрузку")}
                           </button>
                         )}
@@ -695,6 +697,7 @@ function DownloadsDialog({ setup, onClose }: { setup: ModelSetupState; onClose: 
           )}
         </div>
         <footer className="downloads-dialog-footer">
+          <label className="download-notification-toggle"><input type="checkbox" checked={downloadNotifications} onChange={event=>{const enabled=event.target.checked;if(!enabled)setDownloadNotifications(false);else void enableChatNotifications().then(allowed=>{setDownloadNotifications(allowed);if(!allowed)setError(t("Уведомления запрещены. Разрешите их в настройках системы."));}).catch(()=>setError(t("Уведомления запрещены. Разрешите их в настройках системы.")));}}/>{t("Уведомлять о завершении загрузок")}</label>
           {error && tab === "active" && <span role="alert">{error}</span>}
           <button type="button" onClick={onClose}>
             {t("Готово")}

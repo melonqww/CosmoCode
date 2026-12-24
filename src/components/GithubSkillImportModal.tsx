@@ -1,3 +1,4 @@
+import { CloseIcon } from "./ui/CloseIcon";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -236,9 +237,7 @@ export function GithubSkillImportModal({
             onClick={dismiss}
             aria-label={t("Закрыть")}
           >
-            <svg viewBox="0 0 20 20" aria-hidden="true">
-              <path d="m5 5 10 10M15 5 5 15" />
-            </svg>
+            <CloseIcon size={15} />
           </button>
         </header>
 

@@ -1,11 +1,14 @@
+import { CloseIcon } from "./components/ui/CloseIcon";
+import { acknowledgeVisibleChat, useChatVisibility } from "./lib/useChatVisibility";
 import { useApiModelContext } from "./lib/useApiModelContext";
+import { IMAGE_EDITOR_EVENT } from "./lib/imageWorkspace";
+import type { GeneratedImageRecord } from "./lib/imageGeneration";
 import { resolveLocalModelContext } from "./lib/modelContext";
 import { thinkingBadge } from "./lib/thinkingBadge";
 import { useModelSpeeds } from "./lib/useModelSpeeds";
 import { warmModelCatalog } from "./lib/huggingFace";
 import { resumeInterruptedLibraryDownloads } from "./lib/modelLibrary";
 import { chatModel } from "./lib/chatModel";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useProjectFolders } from "./lib/useProjectFolders";
 import { listen } from "@tauri-apps/api/event";
 import { mergeTokenUsage, type TokenUsage } from "./lib/tokenUsage";
@@ -320,6 +323,9 @@ function App() {
   const [contextMenuOpen, setContextMenuOpen] = useState(false);
   const [insightWindow, setInsightWindow] = useState<"github" | "tokens" | null>(null);
   const [projectPanelOpen, setProjectPanelOpen] = useState(false);
+  const [imageEditorTarget,setImageEditorTarget]=useState<GeneratedImageRecord|null>(null);
+  function leaveImageEditor(){if(imageEditorTarget&&!window.confirm(t("Закрыть редактор без сохранения правок?")))return false;setImageEditorTarget(null);return true;}
+  useEffect(()=>{let active=true;const open=(event:Event)=>{const image=(event as CustomEvent<GeneratedImageRecord>).detail;if(!image?.path)return;void(async()=>{try{const stored=image.path.startsWith('data:')?await invoke<GeneratedImageRecord>('store_chat_image',{chatId:selectedChatId??'uploads',dataUrl:image.path,name:image.prompt}):image;if(!active)return;setImageEditorTarget(stored);setDocumentPreview(null);setPlanPreview(null);setProjectPanelOpen(true);}catch{if(active)setNotice(t('Не удалось открыть изображение.'));}})();};window.addEventListener(IMAGE_EDITOR_EVENT,open);return()=>{active=false;window.removeEventListener(IMAGE_EDITOR_EVENT,open);};},[selectedChatId]);
   const [projectPanelRetained, setProjectPanelRetained] = useState(false);
   useEffect(() => {
     if (projectPanelOpen) {
@@ -338,16 +344,18 @@ function App() {
   useEffect(() => {
     if (documentPreview) setPlanPreview(null);
   }, [documentPreview]);
-  const [projectTab, setProjectTab] = useState<"files" | "context" | "diff" | "subagents">("files");
+  const [projectTab, setProjectTab] = useState<"files" | "context" | "diff" | "subagents" | "created">("files");
   const [activeSubagentId, setActiveSubagentId] = useState<string | null>(null);
   const [changesRevision, setChangesRevision] = useState(0);
   useEffect(() => {
     setDocumentPreview(null);
+    setImageEditorTarget(null);
     setDiffTarget(null);
     setActiveSubagentId(null);
     setProjectTab((current) => (current === "diff" ? "files" : current));
   }, [selectedChatId]);
   function openSubagentInDrawer(subagentId: string) {
+    if(!leaveImageEditor())return;
     setDocumentPreview(null);
     setPlanPreview(null);
     setActiveSubagentId(subagentId);
@@ -355,6 +363,7 @@ function App() {
     setProjectPanelOpen(true);
   }
   function openChanges(requestId: string, path?: string) {
+    if(!leaveImageEditor())return;
     setDocumentPreview(null);
     setDiffTarget({ requestId, path });
     setProjectTab("diff");
@@ -584,23 +593,12 @@ function App() {
   const sending = useRef(new Set<string>());
   const selectedChatRef = useRef(selectedChatId);
   selectedChatRef.current = selectedChatId;
-  const visibleChatRef = useRef<string | null>(null);
-  const visibleRouteRef = useRef<string | null>(null);
-  visibleRouteRef.current = settingsOpen || storageOpen || automationsOpen ? null : selectedChatId;
-  const [windowActive, setWindowActive] = useState(() => document.visibilityState !== "hidden" && document.hasFocus());
-  visibleChatRef.current = settingsOpen || storageOpen || automationsOpen || !windowActive ? null : selectedChatId;
+  const { visibleChatRef, windowActive, isChatVisible } = useChatVisibility(settingsOpen || storageOpen || automationsOpen ? null : selectedChatId);
   useEffect(() => {
-    const update = () => setWindowActive(document.visibilityState !== "hidden" && document.hasFocus());
-    window.addEventListener("focus", update);
-    window.addEventListener("blur", update);
-    document.addEventListener("visibilitychange", update);
-    let disposed = false;
-    let stop: (() => void) | undefined;
-    if ("__TAURI_INTERNALS__" in window) {
-      void getCurrentWindow().onFocusChanged(({payload}) => { if (!disposed) setWindowActive(payload); }).then((unlisten) => { if (disposed) unlisten(); else stop = unlisten; });
-    }
-    return () => { disposed = true; stop?.(); window.removeEventListener("focus",update); window.removeEventListener("blur",update); document.removeEventListener("visibilitychange",update); };
-  }, []);
+    const id = visibleChatRef.current;
+    if (!id || !chats.some(chat => chat.id === id && chat.hasUnreadCompletion)) return;
+    setChats(current => acknowledgeVisibleChat(current, id));
+  }, [windowActive, selectedChatId, settingsOpen, storageOpen, automationsOpen, chats, setChats]);
   const filePicker = useRef<HTMLInputElement>(null);
   const messageInput = useRef<HTMLTextAreaElement>(null);
   const draftUndo = useTextUndo(composerKey, draft, setDraft, messageInput);
@@ -1470,6 +1468,7 @@ function App() {
     settings.localModel,
   ]);
   function startChat(projectId: string | null = null, folderId: string | null = null) {
+    if(!leaveImageEditor())return;
     const id = crypto.randomUUID();
     setPendingChat({ id, projectId, folderId });
     setSelectedChatId(id);
@@ -1688,6 +1687,7 @@ function App() {
     });
   }
   function selectChat(chat: Chat) {
+    if(!leaveImageEditor())return;
     if (chat.hasUnreadCompletion)
       setChats((current) =>
         current.map((item) => (item.id === chat.id ? { ...item, hasUnreadCompletion: false } : item)),
@@ -1881,15 +1881,11 @@ function App() {
     fallbackTitle = t("Чат"),
   ) {
     if (isAppExiting()) return;
-    let viewing = visibleChatRef.current === chatId;
-    if ("__TAURI_INTERNALS__" in window) {
-      try {
-        const window = getCurrentWindow();
-        const [visible, focused] = await Promise.all([window.isVisible(), window.isFocused()]);
-        viewing = visible && focused && visibleRouteRef.current === chatId;
-      } catch { viewing = false; }
+    const viewing = await isChatVisible(chatId);
+    if (viewing || isAppExiting()) {
+      if (viewing) setChats(current=>acknowledgeVisibleChat(current, chatId));
+      return;
     }
-    if (viewing || isAppExiting()) return;
     if (!failed && complete && answer.trim()) setChats(current=>current.map(chat=>chat.id===chatId?{...chat,hasUnreadCompletion:true}:chat));
     const preference = notificationSettings.current.completionSound ?? defaultCompletionSound;
     if (!failed && complete && answer.trim() && preference?.enabled)
@@ -1898,7 +1894,7 @@ function App() {
       );
     if (!notificationSettings.current.notifications) return;
     const chat = notificationChats.current.find((item) => item.id === chatId);
-    void notifyChatFinished(chat?.title ?? fallbackTitle, answer, failed, "chat:" + chatId).catch((reason) =>
+    void notifyChatFinished(chat?.title ?? fallbackTitle, answer, failed, "chat:" + chatId, async () => !isAppExiting() && !(await isChatVisible(chatId))).catch((reason) =>
       setNotice(t("Не удалось показать системное уведомление.") + " " + String(reason)),
     );
   }
@@ -2063,7 +2059,7 @@ function App() {
       <div
         inert={shuttingDown || profileBackingUp}
       aria-busy={shuttingDown || profileBackingUp}
-      className={`app-shell ${sidebarCollapsed && !settingsOpen ? "sidebar-collapsed" : ""} ${projectPanelOpen && !settingsOpen && !storageOpen && (selectedProject || documentPreview || planPreview) ? "project-panel-open" : ""}`}
+      className={`app-shell ${sidebarCollapsed && !settingsOpen ? "sidebar-collapsed" : ""} ${projectPanelOpen && !settingsOpen && (imageEditorTarget || (!storageOpen && (selectedProject || selectedChat || documentPreview || planPreview))) ? "project-panel-open" : ""}`}
     >
       {settingsOpen ? (
         <SettingsSidebar
@@ -2374,7 +2370,7 @@ function App() {
                   aria-pressed={storageTab === "obsidian"}
                   onClick={() => setStorageTab("obsidian")}
                 >
-                  <img className="obsidian-tab-icon" src={obsidianLogo} alt="" aria-hidden="true" />
+                  <img className="obsidian-tab-icon" src={obsidianLogo} width={16} height={16} style={{width:16,height:16,flex:"none",objectFit:"contain"}} alt="" aria-hidden="true" />
                   <span>Obsidian</span>
                 </button>
               </div>
@@ -2430,6 +2426,7 @@ function App() {
               setEditingTitle={setEditingTitle}
               projectPanelOpen={projectPanelOpen}
               setProjectPanelOpen={setProjectPanelOpen}
+              onOpenMaterials={()=>{if(imageEditorTarget&&!window.confirm(t("Закрыть редактор без сохранения правок?")))return;const editing=!!imageEditorTarget;setImageEditorTarget(null);setDocumentPreview(null);setPlanPreview(null);if(!selectedProject)setProjectTab("created");setProjectPanelOpen(open=>editing||!open);}}
               onOpenGithub={() => setInsightWindow("github")}
               onOpenTokens={() => setInsightWindow("tokens")}
               onOpenLinks={() => setLinkHelpOpen(true)}
@@ -2465,11 +2462,13 @@ function App() {
               saveToNotes={saveToNotes}
               openExternalAttachment={openExternalAttachment}
               onPreviewPlan={(plan, text) => {
+                if(!leaveImageEditor())return;
                 setDocumentPreview(null);
                 setPlanPreview({ plan, text });
                 setProjectPanelOpen(true);
               }}
               onPreviewDocument={(id) => {
+                if(!leaveImageEditor())return;
                 setDocumentPreview(id);
                 setProjectPanelOpen(true);
               }}
@@ -2653,6 +2652,8 @@ function App() {
       </main>
 
       <RightPanels
+        imageEditorTarget={imageEditorTarget}
+        setImageEditorTarget={setImageEditorTarget}
         projectPanelOpen={projectPanelOpen}
         setProjectPanelOpen={setProjectPanelOpen}
         projectPanelRetained={projectPanelRetained}
@@ -2728,9 +2729,7 @@ function App() {
             aria-label={t("Закрыть")}
             onClick={() => setProfileErrorDismissed(true)}
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="m7 7 10 10M17 7 7 17" />
-            </svg>
+            <CloseIcon size={15} />
           </button>
           <span>{profileError}</span>
           <button onClick={() => void flushPreferences().catch(() => {})}>{t("Повторить")}</button>

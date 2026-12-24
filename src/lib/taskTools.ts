@@ -43,7 +43,7 @@ function baseToolProfile(profile: string): ModelToolProfile {
 // Image operations reuse modelBillions/profile metadata, but 4B is explicitly inclusive.
 export function toolProfile(profile:string):ModelToolProfile {return {...baseToolProfile(profile),imageCompact:modelBillions(profile)<=4};}
 export function imageMaterialInstruction(profile:ModelToolProfile):string {
- return profile.imageCompact?"\nSaved images: use real imageId and targetId from list_image_materials. Make one place_saved_image call. Insert appends; replace needs the exact existing index. Do not invent IDs or claim success before the result.":"\nSaved images: list_image_materials supplies real version and target IDs. place_saved_image inserts or replaces one selected object; optional width is pixels with preserved aspect ratio, caption keeps the user's language. Generated documents create a new version; notes update one file block. DOCX image index differs from PPTX slide index. Unsupported layouts and missing images are blockers, not permission to rebuild unrelated content. Verify the returned artifact before claiming success.";
+ return profile.imageCompact?"\nSaved images: use real imageId and targetId from list_image_materials. For multiple requested images make one call per image, carrying forward each returned artifact ID. No project folder is needed. Insert appends; replace needs the exact existing index. Do not invent IDs or claim success before the result.":"\nSaved images: list_image_materials supplies real version and target IDs. place_saved_image inserts or replaces one selected object; optional width is pixels with preserved aspect ratio, caption keeps the user's language. Generated documents create a new version; notes update one file block. DOCX image index differs from PPTX slide index. Unsupported layouts and missing images are blockers, not permission to rebuild unrelated content. Verify the returned artifact before claiming success.";
 }
 export function definitions(catalog: ToolCatalog): ToolDefinition[] {
   return catalog.tools.filter(
@@ -76,6 +76,23 @@ export function selectTaskTools(
   }
   return available.filter(tool => core.has(tool.function.name));
 }
+
+/** Load only relevant document schemas initially; every other tool stays discoverable. */
+export function initialTaskTools(catalog: ToolCatalog, query: string, hasSources=false, tier: ModelCapabilityTier="compact", documentRequested=false) {
+  const selected = new Set(selectTaskTools(catalog, query, hasSources, tier).map(tool=>tool.function.name));
+  if (documentRequested) {
+    selected.add("create_document");
+    if (/edit|change|replace|correct|update|редакт|исправ|замен|измени/iu.test(query)) {
+      selected.add("edit_document"); selected.add("read_word_document");
+    }
+    if (/xlsx|excel|spreadsheet|csv|tsv|таблиц/iu.test(query)) {
+      for (const name of ["create_spreadsheet","read_spreadsheet","edit_spreadsheet"]) selected.add(name);
+    }
+    if (/convert|конверт|преобраз/iu.test(query)) selected.add("convert_document");
+  }
+  return definitions(catalog).filter(tool=>selected.has(tool.function.name));
+}
+
 const capabilityGroups: Record<string, readonly string[]> = {
   project_files: ["read_text_file", "read_multiple_files", "list_directory", "get_file_info", "search_files", "code_search", "write_file", "edit_file", "create_directory", "delete_path"],
   development: ["run_command", "process_session", "apply_patch", "code_intelligence"],
@@ -124,8 +141,9 @@ export function discoveryTool(catalog: ToolCatalog): ToolDefinition {
     },
   };
 }
-export function compactDefinitions(tools: ToolDefinition[], profile: ModelToolProfile, query = "") {
-  const pptxOnly = /pptx|powerpoint|презентаци|слайд|presentation|slides/iu.test(query) &&
+export function compactDefinitions(tools: ToolDefinition[], profile: ModelToolProfile, query = "", existingPlan = true, repairDocument = false) {
+  const pptxRequested = /pptx|powerpoint|презентаци|слайд|presentation|slides/iu.test(query);
+  const pptxOnly = pptxRequested &&
     !/docx|\bpdf\b|\bword\b/iu.test(query);
   const concise = (value: unknown): unknown => {
     if (Array.isArray(value)) return value.map(concise);
@@ -138,6 +156,8 @@ export function compactDefinitions(tools: ToolDefinition[], profile: ModelToolPr
     function: {
       ...tool.function,
       description: tool.function.description?.slice(0, profile.descriptionChars),
+
+      ...(profile.imageCompact&&!existingPlan&&tool.function.name==="update_plan"?(()=>{const schema=structuredClone(tool.function.parameters) as {properties:Record<string,unknown>&{steps:{items:{properties:Record<string,unknown>;required:string[]}}};required:string[]};delete schema.properties.planId;delete schema.properties.replaceSteps;schema.properties.operation={type:"string",enum:["create"]};delete schema.properties.steps.items.properties.id;schema.properties.steps.items.required=["text","status"];schema.required=["operation","title","steps"];return {parameters:schema,description:'Create a new saved plan. Use operation:"create", title and steps:[{text:"Observable action",status:"pending"}]. Omit planId and step IDs; the app assigns them. Do not invent IDs.'};})():{}),
       ...(profile.imageCompact&&tool.function.name==="place_saved_image"?(()=>{const schema=structuredClone(tool.function.parameters) as {properties:Record<string,unknown>};delete schema.properties.caption;delete schema.properties.width;return {parameters:schema,description:"Use an existing imageId and targetId. Insert appends one image. Replace needs the exact index. Source files stay unchanged. Never invent IDs."};})():{}),
       ...(profile.tier === "compact" && tool.function.name === "edit_spreadsheet" ? (() => {
         const schema=structuredClone(tool.function.parameters) as {properties:Record<string,unknown>;required:string[];allOf?:unknown;oneOf?:unknown};
@@ -152,6 +172,11 @@ export function compactDefinitions(tools: ToolDefinition[], profile: ModelToolPr
         schema.properties.sheets.items.properties.rows = {type:"array",description:'Real JSON array of row arrays including headers, e.g. [["Region","Profit"],["North",{"formula":"B2-C2"}]]. NEVER write "=..." formula strings or quoted JSON. Cells: string, number, boolean, null, {"value":...,"numFmt"?,"hyperlink"?}, {"date":"YYYY-MM-DD"}, or {"formula":"SUM(B2:B4)","numFmt"?}.',items:{type:"array",items:{}}};
         return {parameters:schema};
       })() : {}),
+      ...((profile.imageCompact || repairDocument && profile.tier !== "api") && !pptxRequested && tool.function.name === "create_document" ? (() => {
+        const full = structuredClone(tool.function.parameters) as { properties:Record<string,unknown> };
+        const properties = Object.fromEntries(["format","title","name","content",...(/style|design|оформ|дизайн|облож/iu.test(query)?["design"]:[]),...(/header|footer|колонтит|нумерац|table of contents|оглавлен/iu.test(query)?["word"]:[])].filter(k=>full.properties[k]).map(k=>[k,full.properties[k]]));
+        return {parameters:{type:"object",properties,required:["format","content"],additionalProperties:false},description:'Create a complete downloadable file. Required format and content:the full Markdown text. No project folder is required. For saved PNG/JPEG, copy the supplied reference exactly inside Markdown image syntax on its own line; do not encode it again. Optional title/name. To produce DOCX AND PDF, call once per format with the full content each time. Use supplied facts only. No file exists until a successful result.'};
+      })():{}),
       ...(profile.tier === "compact" && pptxOnly && tool.function.name === "create_document" &&
         (tool.function.parameters as { properties?: { format?: { enum?: string[] } } })?.properties?.format?.enum?.includes("pptx") ? (() => {
         const schema = structuredClone(tool.function.parameters) as {

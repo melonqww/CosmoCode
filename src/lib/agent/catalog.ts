@@ -46,6 +46,7 @@ export const toolLabels: Record<string, string> = {
   read_pdf: "Чтение документа",
   read_docx: "Чтение документа",
   create_document: "Создание документа",
+  inspect_saved_image: "Просмотр сохранённого изображения",
   edit_document: "Новая версия документа",
   read_word_document: "Чтение фрагмента Word",
   read_text_file: "Чтение файла",

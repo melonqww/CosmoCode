@@ -53,6 +53,7 @@ export type LocalModel = {
   missingComponents?: MissingModelComponent[];
 };
 export type SavedMessage = {
+  generatedImages?: import("../imageGeneration/types").GeneratedImageRecord[];
   skillInstructions?: SkillInstruction[];
   revisesMessageId?: string;
   supersededBy?: string;

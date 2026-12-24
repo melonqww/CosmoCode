@@ -1,3 +1,4 @@
+import { CloseIcon } from "./ui/CloseIcon";
 import {ExtensionTransfer} from "./ExtensionTransfer";
 import {InstallCancelled} from "../lib/extensionTransfers";
 import { useEffect, useRef, useState } from "react";
@@ -368,9 +369,7 @@ export function SkillsCatalog({
                 onClick={dismiss}
                 aria-label={t("Закрыть")}
               >
-                <svg viewBox="0 0 20 20" aria-hidden="true">
-                  <path d="m5 5 10 10M15 5 5 15" />
-                </svg>
+                <CloseIcon size={15} />
               </button>
             </header>
             <div className="mcp-config-body">

@@ -5,12 +5,36 @@ use std::{
     path::Path,
     sync::{Mutex, OnceLock},
 };
-static OPEN_FOLDERS: OnceLock<Mutex<HashMap<String, File>>> = OnceLock::new();
+#[derive(Default)]
+struct FolderLocks {
+    generation: u64,
+    held: HashMap<String, File>,
+}
+impl FolderLocks {
+    fn apply(
+        &mut self,
+        generation: u64,
+        mut status: FolderStatus,
+        acquired: HashMap<String, File>,
+    ) -> FolderStatus {
+        if self.generation != generation {
+            status.superseded = true;
+            return status;
+        }
+        for root in &status.missing {
+            self.held.remove(root);
+        }
+        self.held.extend(acquired);
+        status
+    }
+}
+static OPEN_FOLDERS: OnceLock<Mutex<FolderLocks>> = OnceLock::new();
 
 #[derive(Serialize)]
 pub struct FolderStatus {
     missing: Vec<String>,
     errors: Vec<String>,
+    superseded: bool,
 }
 
 fn hold_directory(path: &Path) -> std::io::Result<File> {
@@ -35,40 +59,46 @@ pub async fn sync_project_folders(roots: Vec<String>) -> Result<FolderStatus, St
         return Err("Invalid project folders".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
-        let mut held = OPEN_FOLDERS
-            .get_or_init(Default::default)
-            .lock()
-            .map_err(|error| error.to_string())?;
-        let wanted: HashSet<_> = roots.iter().cloned().collect();
-        held.retain(|path, _| wanted.contains(path));
+        let table = OPEN_FOLDERS.get_or_init(Default::default);
+        let wanted: HashSet<_> = roots.into_iter().collect();
+        let (generation, already_held) = {
+            let mut state = table.lock().map_err(|error| error.to_string())?;
+            state.generation = state.generation.wrapping_add(1);
+            state.held.retain(|path, _| wanted.contains(path));
+            (
+                state.generation,
+                state.held.keys().cloned().collect::<HashSet<_>>(),
+            )
+        };
         let mut status = FolderStatus {
             missing: vec![],
             errors: vec![],
+            superseded: false,
         };
+        let mut acquired = HashMap::new();
+        // Neither slow metadata nor Windows directory open holds the shared state lock.
         for root in wanted {
             match std::fs::metadata(&root) {
                 Ok(info) if info.is_dir() => {
-                    if let std::collections::hash_map::Entry::Vacant(entry) = held.entry(root) {
-                        match hold_directory(Path::new(entry.key())) {
+                    if !already_held.contains(&root) {
+                        match hold_directory(Path::new(&root)) {
                             Ok(file) => {
-                                entry.insert(file);
+                                acquired.insert(root, file);
                             }
-                            Err(error) => status.errors.push(format!("{}: {error}", entry.key())),
+                            Err(error) => status.errors.push(format!("{root}: {error}")),
                         }
                     }
                 }
-                Ok(_) => {
-                    held.remove(&root);
-                    status.missing.push(root);
-                }
+                Ok(_) => status.missing.push(root),
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                    held.remove(&root);
-                    status.missing.push(root);
+                    status.missing.push(root)
                 }
                 Err(error) => status.errors.push(format!("{root}: {error}")),
             }
         }
-        Ok(status)
+        let mut state = table.lock().map_err(|error| error.to_string())?;
+        // An obsolete check can never restore a detached directory or remove a new one.
+        Ok(state.apply(generation, status, acquired))
     })
     .await
     .map_err(|error| error.to_string())?
@@ -101,6 +131,43 @@ mod tests {
                 .unwrap();
         assert_eq!(status.missing, vec![path]);
         assert!(status.errors.is_empty());
+    }
+    #[test]
+    fn obsolete_generation_cannot_restore_detached_handle_or_remove_new_handle() {
+        use super::*;
+        let root = std::env::temp_dir().join(format!(
+            "cosmo-folder-stale-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir(&root).unwrap();
+        let path = root.to_string_lossy().into_owned();
+        let status = || FolderStatus {
+            missing: vec![],
+            errors: vec![],
+            superseded: false,
+        };
+        let mut state = FolderLocks {
+            generation: 2,
+            held: HashMap::new(),
+        };
+        let stale = HashMap::from([(path.clone(), hold_directory(&root).unwrap())]);
+        assert!(state.apply(1, status(), stale).superseded);
+        assert!(state.held.is_empty());
+        let current = HashMap::from([(path.clone(), hold_directory(&root).unwrap())]);
+        assert!(!state.apply(2, status(), current).superseded);
+        let gone = FolderStatus {
+            missing: vec![path.clone()],
+            ..status()
+        };
+        assert!(state.apply(1, gone, HashMap::new()).superseded);
+        assert!(state.held.contains_key(&path));
+        assert!(std::fs::remove_dir(&root).is_err());
+        drop(state);
+        std::fs::remove_dir(root).unwrap();
     }
     #[test]
     fn attached_root_cannot_be_renamed_until_released() {

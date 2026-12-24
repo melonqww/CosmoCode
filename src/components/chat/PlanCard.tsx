@@ -1,3 +1,4 @@
+import { CloseIcon } from "../ui/CloseIcon";
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
@@ -136,9 +137,7 @@ export function PlanPreviewPanel({
             data-tooltip={t("Закрыть просмотр плана")}
             onClick={onClose}
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="m6 6 12 12M18 6 6 18" />
-            </svg>
+            <CloseIcon size={15} />
           </button>
         </div>
       </header>

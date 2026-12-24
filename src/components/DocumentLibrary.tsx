@@ -342,7 +342,7 @@ export function DocumentLibrary({
   const uploadedImages=useMemo<GeneratedImageRecord[]>(()=>uploads.filter(f=>/\.(png|jpe?g|webp|gif)$/i.test(f.name)).map(f=>({id:"upload-"+f.id,path:"library-upload:"+f.id,mimeType:/\.jpe?g$/i.test(f.name)?"image/jpeg":/\.webp$/i.test(f.name)?"image/webp":/\.gif$/i.test(f.name)?"image/gif":"image/png",format:f.name.split(".").pop()?.toUpperCase()??"PNG",model:"",prompt:f.name,createdAt:f.date,bytes:f.size})),[uploads]);
   const allImages=useMemo(()=>[...storedImages,...uploadedImages],[storedImages,uploadedImages]);
   const groups = useMemo(() => {
-    const result: LibraryFile[] = [...historyFiles,...storedImages.map(image=>({image,id:"image-"+image.path,name:image.path.split("/").pop()??image.id,size:image.bytes??0,date:image.createdAt,origin:image.editedByUser?"user" as const:"model" as const,groupId:"image-"+(image.originalPath??image.path)}))];
+    const result: LibraryFile[] = [...historyFiles,...storedImages.map(image=>({image,id:"image-"+image.path,name:image.path.split("/").pop()??image.id,size:image.bytes??0,date:image.createdAt,origin:(image.editedByUser||image.userProvided)?"user" as const:"model" as const,groupId:"image-"+(image.originalPath??image.path)}))];
     let previous: Upload | undefined;
     let legacyGroup = "";
     for (const file of [...uploads].sort((a, b) => a.date - b.date)) {
@@ -1140,9 +1140,7 @@ export function DocumentLibrary({
                 data-tooltip={t("Закрыть")}
                 onClick={() => setDraft(null)}
               >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="m6 6 12 12M18 6 6 18" />
-                </svg>
+                <CloseIcon size={15} />
               </button>
             </header>
             <div className="library-edit-content">

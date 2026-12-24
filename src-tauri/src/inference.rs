@@ -590,11 +590,16 @@ pub async fn count_local_tokens(
     messages: Vec<ChatMessage>,
     text: Option<String>,
     think: Option<bool>,
+    cache_tools: Option<bool>,
 ) -> Result<crate::token_count::TokenCount, String> {
     if LocalBackend::for_model(&model) == LocalBackend::Llama {
         if let Some(ep) = app.state::<Engine>().endpoint(&model) {
             let n = if let Some(t) = &text {
-                ep.count(t).await
+                if cache_tools == Some(true) {
+                    ep.count_tools(t).await
+                } else {
+                    ep.count(t).await
+                }
             } else {
                 let body = llama_engine::payload(
                     &json!({"messages":normalize_local_messages(&messages),"think":think}),
@@ -615,7 +620,11 @@ pub async fn count_local_tokens(
     }
     tauri::async_runtime::spawn_blocking(move || {
         if let Some(text) = text {
-            crate::token_count::text_count(&model, &text)
+            if cache_tools == Some(true) {
+                crate::token_count::cached_tool_count(&model, &text)
+            } else {
+                crate::token_count::text_count(&model, &text)
+            }
         } else {
             count_prompt(&model, &messages, think.unwrap_or(true))
         }

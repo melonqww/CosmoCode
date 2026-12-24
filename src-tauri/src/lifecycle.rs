@@ -72,6 +72,7 @@ pub(crate) fn request_exit(app: &tauri::AppHandle) {
         return;
     }
     let state = app.state::<ShutdownState>();
+    show(app);
     if !state.0.swap(true, Ordering::SeqCst)
         && app.emit_to("main", "cosmocode-exit-requested", ()).is_err()
     {

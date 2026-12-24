@@ -24,6 +24,7 @@ type ChatHeaderProps = {
   setEditingTitle: Dispatch<SetStateAction<string>>;
   projectPanelOpen: boolean;
   setProjectPanelOpen: Dispatch<SetStateAction<boolean>>;
+  onOpenMaterials?: () => void;
   onOpenGithub: () => void;
   onOpenTokens: () => void;
   onOpenLinks: () => void;
@@ -52,6 +53,7 @@ export function ChatHeader({
   setEditingTitle,
   projectPanelOpen,
   setProjectPanelOpen,
+  onOpenMaterials,
   onOpenGithub,
   onOpenTokens,
   onOpenLinks,
@@ -164,12 +166,12 @@ export function ChatHeader({
             </svg>
           </button>
         )}
-        {selectedProject && (
+        {(selectedProject || selectedChat?.messages.some(message=>message.unloaded||message.generatedImages?.length||message.attachments?.length||message.activity?.some(event=>event.artifact||event.subagent?.artifacts?.length||event.subagent?.generatedImages?.length))) && (
           <button
             className={`project-panel-toggle ${projectPanelOpen ? "active" : ""}`}
-            onClick={() => setProjectPanelOpen((open) => !open)}
-            aria-label={projectPanelOpen ? t("Скрыть файлы проекта") : t("Показать файлы проекта")}
-            data-tooltip={projectPanelOpen ? t("Скрыть файлы проекта") : t("Показать файлы проекта")}
+            onClick={() => onOpenMaterials?onOpenMaterials():setProjectPanelOpen((open) => !open)}
+            aria-label={selectedProject?(projectPanelOpen ? t("Скрыть файлы проекта") : t("Показать файлы проекта")):(projectPanelOpen?t("Скрыть материалы чата"):t("Показать материалы чата"))}
+            data-tooltip={selectedProject?(projectPanelOpen ? t("Скрыть файлы проекта") : t("Показать файлы проекта")):(projectPanelOpen?t("Скрыть материалы чата"):t("Показать материалы чата"))}
           >
             <FilesPanelIcon />
           </button>

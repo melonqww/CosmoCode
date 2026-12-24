@@ -43,11 +43,11 @@ export async function prepareWordImages(items, input, original) {
             } else if(item.source.startsWith("cosmocode-image:")) {
                 file=await savedImagePath(input,item.source);
             } else {
+                const source = decodeURIComponent(item.source);
+                if (/^(?:[a-z][a-z\d+.-]*:|\/\/|\\\\)/i.test(source) && !/^[a-z]:[\\/]/i.test(source)) throw Error('Word images require local project paths; URLs and data URIs are not supported.');
                 if (!input.config.files) throw Error('Project file access is required to insert a new local Word image.');
                 const roots = await Promise.all((input.projectRoots ?? input.roots ?? []).map(root => realpath(root)));
                 if (!roots.length) throw Error('Choose a project folder containing the Word image.');
-                const source = decodeURIComponent(item.source);
-                if (/^(?:[a-z][a-z\d+.-]*:|\/\/|\\\\)/i.test(source) && !/^[a-z]:[\\/]/i.test(source)) throw Error('Word images require local project paths; URLs and data URIs are not supported.');
                 file = await realpath(path.resolve(roots[0], source));
                 if (!roots.some(root => within(root, file))) throw Error('Word image is outside the project folders.');
             }

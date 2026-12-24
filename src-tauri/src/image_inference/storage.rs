@@ -7,6 +7,19 @@ use std::{
 
 const MAX_IMAGE_BYTES: usize = 40 * 1024 * 1024;
 
+pub(crate) fn image_id(index: usize) -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let time = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    format!(
+        "img-{time:x}-{:x}-{index}",
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    )
+}
+
 pub(crate) fn media_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     let dir = crate::storage::root(app)?.join("generated-images");
     fs::create_dir_all(&dir).map_err(|e| format!("Failed to create image directory: {e}"))?;
@@ -196,6 +209,15 @@ pub(crate) fn read_image_data_url(root: &Path, relative_path: &str) -> Result<St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parallel_slots_never_share_storage_ids() {
+        let ids = (0..1000)
+            .map(|_| image_id(0))
+            .collect::<std::collections::HashSet<_>>();
+        assert_eq!(ids.len(), 1000);
+        assert!(ids.iter().all(|id| id.len() <= 64));
+    }
 
     #[test]
     fn saves_sniffs_and_confines_generated_png() {

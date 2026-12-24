@@ -93,12 +93,17 @@ pub(crate) fn find_model_companion(
     role: &str,
 ) -> Option<PathBuf> {
     let name = model.to_ascii_lowercase();
+    find_companion_in_dirs(dirs, exclude, |file| {
+        model_companion_matches(&name, role, file)
+    })
+}
+fn model_companion_matches(name: &str, role: &str, file: &str) -> bool {
     let qwen = name.contains("qwen-image") || name.contains("qwen_image");
     let qwen21 = qwen && (name.contains("2.1") || name.contains("2_1"));
     let z = name.contains("z-image") || name.contains("z_image") || name.contains("zimage");
     let flux = name.contains("flux");
     let sd3 = name.contains("sd3") || name.contains("stable-diffusion-3");
-    find_companion_in_dirs(dirs, exclude, |file| match role {
+    match role {
         "vae" if qwen21 => {
             file.starts_with("qwen_image_2.1_vae") || file.starts_with("qwen_image_2_1_vae")
         }
@@ -111,7 +116,47 @@ pub(crate) fn find_model_companion(
         "clip_g" if sd3 => matches_clip_g(file),
         "t5xxl" if flux || sd3 => matches_t5(file),
         _ => false,
-    })
+    }
+}
+
+/// Preserve directory precedence and filename sorting while looking for several roles in one scan.
+pub(crate) fn find_model_companions<const N: usize>(
+    dirs: &[PathBuf],
+    exclude: &Path,
+    model: &str,
+    roles: [&str; N],
+) -> [Option<PathBuf>; N] {
+    let name = model.to_ascii_lowercase();
+    let mut found: [Option<PathBuf>; N] = std::array::from_fn(|_| None);
+    for dir in dirs {
+        let Ok(entries) = fs::read_dir(dir) else {
+            continue;
+        };
+        let mut entries: Vec<_> = entries.flatten().collect();
+        entries.sort_by_key(|entry| entry.file_name());
+        for entry in entries {
+            let p = entry.path();
+            if p == exclude || !p.is_file() || !p.metadata().is_ok_and(|m| m.len() > 0) {
+                continue;
+            }
+            let lower = entry.file_name().to_string_lossy().to_ascii_lowercase();
+            if !(lower.ends_with(".gguf")
+                || lower.ends_with(".safetensors")
+                || lower.ends_with(".ckpt"))
+            {
+                continue;
+            }
+            for (i, role) in roles.iter().enumerate() {
+                if found[i].is_none() && model_companion_matches(&name, role, &lower) {
+                    found[i] = Some(p.clone());
+                }
+            }
+            if found.iter().all(Option::is_some) {
+                return found;
+            }
+        }
+    }
+    found
 }
 
 pub(crate) fn matches_clip_l(lower: &str) -> bool {
@@ -575,4 +620,40 @@ mod manifest_tests {
         source.files[0].sha256 = None;
         assert!(component_manifest(&source, &comp).is_err());
     }
+}
+
+#[cfg(test)]
+#[test]
+fn combined_companion_scan_preserves_precedence_and_matches_single_roles() {
+    use std::time::Instant;
+    let temp =
+        crate::runtime_install::TempDir::new(&std::env::temp_dir(), "cosmocode-companion-scan-")
+            .unwrap();
+    let root = temp.path();
+    let nested = root.join("preferred");
+    fs::create_dir_all(&nested).unwrap();
+    let model = root.join("qwen-image-2.1.gguf");
+    fs::write(&model, b"fixture").unwrap();
+    for i in 0..500 {
+        fs::write(root.join(format!("unrelated-{i:04}.gguf")), b"fixture").unwrap();
+    }
+    for name in [
+        "qwen_image_2.1_vae.safetensors",
+        "Qwen3-VL-8B-Instruct-Q4_K_M.gguf",
+    ] {
+        fs::write(root.join(name), b"fixture").unwrap();
+        fs::write(nested.join(name), b"fixture").unwrap();
+    }
+    let dirs = [nested, root.to_path_buf()];
+    let roles = ["vae", "clip_l", "clip_g", "t5xxl", "llm"];
+    let start = Instant::now();
+    let previous = roles.map(|role| find_model_companion(&dirs, &model, "qwen-image-2.1", role));
+    let before = start.elapsed();
+    let start = Instant::now();
+    let combined = find_model_companions(&dirs, &model, "qwen-image-2.1", roles);
+    let after = start.elapsed();
+    assert_eq!(combined, previous);
+    assert!(combined[0].as_ref().unwrap().starts_with(&dirs[0]));
+    assert!(combined[4].as_ref().unwrap().starts_with(&dirs[0]));
+    println!("COMPANION_SCAN five passes {before:?}; combined {after:?}");
 }

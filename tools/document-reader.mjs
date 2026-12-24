@@ -2,7 +2,7 @@ import {indexDelimited} from './delimited.mjs';
 import {createHash} from 'node:crypto';
 import {indexWorkbook} from './spreadsheets.mjs';
 import {xlsxOverview,readXlsxSource} from './xlsx-contract.mjs';
-import { readFile, stat, realpath, mkdir, writeFile } from 'node:fs/promises';
+import { readFile, stat, realpath, lstat, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { createRequire } from 'node:module';
@@ -15,12 +15,19 @@ export async function readAttachment(input) {
     if (typeof input.id !== 'string' || !/^\d+-\d+$/.test(input.id) || !['pdf', 'docx', 'pptx', 'xlsx', 'csv', 'tsv'].includes(input.format))
         throw new Error('Некорректное вложение.');
     // Root is derived internally, never accepted from the model or IPC arguments.
-    const expected = path.join(os.tmpdir(), 'CosmoCode-document-imports');
+    // Windows TEMP may use an 8.3 alias. Canonicalize the trusted parent first,
+    // then independently forbid redirection of our staging directory or file.
+    const parent = await realpath(os.tmpdir());
+    const expected = path.join(parent, 'CosmoCode-document-imports');
     const root = await realpath(expected);
-    if (root.toLowerCase() !== path.resolve(expected).toLowerCase())
+    const samePath = (a, b) => process.platform === 'win32'
+        ? path.normalize(a).toLowerCase() === path.normalize(b).toLowerCase()
+        : path.normalize(a) === path.normalize(b);
+    if (!samePath(root, expected) || (await lstat(expected)).isSymbolicLink())
         throw new Error('Каталог вложений перенаправлен.');
-    const file = await realpath(path.join(root, input.id + '.' + input.format));
-    if (path.dirname(file).toLowerCase() !== root.toLowerCase())
+    const requested = path.join(root, input.id + '.' + input.format);
+    const file = await realpath(requested);
+    if (!samePath(path.dirname(file), root) || (await lstat(requested)).isSymbolicLink())
         throw new Error('Вложение вне хранилища.');
     if(input.format==='csv'||input.format==='tsv'){const bytes=await readFile(file),xlsxSource=indexDelimited(bytes,'Data.'+input.format);xlsxSource.conversionDocumentId=await cacheSource(input,bytes);return {format:input.format,text:JSON.stringify(xlsxOverview(xlsxSource)),totalUnits:1,readUnits:1,truncated:false,warnings:xlsxSource.warnings,xlsxSource};}
     if(input.format==='xlsx'){const bytes=await readFile(file),xlsxSource=await indexWorkbook(bytes);if(input.documentDir){await mkdir(input.documentDir,{recursive:true});const storage=await realpath(input.documentDir),id=xlsxSource.sha256.slice(0,8)+'-'+xlsxSource.sha256.slice(8,12)+'-'+xlsxSource.sha256.slice(12,16)+'-'+xlsxSource.sha256.slice(16,20)+'-'+xlsxSource.sha256.slice(20,32),folder=path.join(storage,id);await mkdir(folder,{recursive:true});if(path.dirname(await realpath(folder))!==storage)throw Error('Attachment snapshot outside document storage.');const target=path.join(folder,'document.xlsx');try{await writeFile(target,bytes,{flag:'wx'});}catch(error){if(error.code!=='EEXIST')throw error;const existing=await realpath(target);if(path.dirname(existing)!==await realpath(folder)||!bytes.equals(await readFile(existing)))throw error;}xlsxSource.documentId=id;}return {name:path.basename(file),format:'xlsx',text:JSON.stringify(xlsxOverview(xlsxSource)),totalUnits:xlsxSource.sheets.length,readUnits:xlsxSource.sheets.length,truncated:false,warnings:xlsxSource.warnings,xlsxSource};}

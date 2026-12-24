@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { readPreference, writePreference } from "./workspaceStorage";
+import {t} from "../i18n";
+import {invoke} from "@tauri-apps/api/core";
 
 export type TransferRecord = {
   id: string;
@@ -19,6 +21,19 @@ const key = "cosmocode.transfer-history.v1";
 let records: TransferRecord[] | undefined;
 const listeners = new Set<() => void>();
 let progressTimer: ReturnType<typeof setTimeout> | undefined;
+let releaseBackgroundLock: (()=>void)|undefined;
+function keepTransfersAlive() {
+  const running=records?.some(record=>record.status==="running")??false;
+  if(!running){releaseBackgroundLock?.();releaseBackgroundLock=undefined;return;}
+  if(releaseBackgroundLock||typeof navigator==="undefined"||!navigator.locks)return;
+  let resolve!:()=>void;
+  const pending=new Promise<void>(done=>{resolve=done;});
+  releaseBackgroundLock=resolve;
+  // WebView2 may suspend a hidden page. A pending Web Lock keeps its async
+  // download callbacks alive without polling, audio, or a busy CPU timer.
+  void navigator.locks.request("cosmocode-active-transfers",()=>pending).catch(()=>{if(releaseBackgroundLock===resolve)releaseBackgroundLock=undefined;});
+}
+export function activeTransferCount(){return snapshot().filter(record=>record.status==="running").length;}
 function retainHistory(items: TransferRecord[]) {
   let finished = 0;
   return items.filter(record => record.status === "running" || record.status === "paused" || ++finished <= 200);
@@ -33,6 +48,7 @@ function snapshot(): TransferRecord[] {
   return records;
 }
 function publish(persist: boolean) {
+  keepTransfersAlive();
   if (!persist) {
     if (!progressTimer)
       progressTimer = setTimeout(() => {
@@ -63,11 +79,11 @@ export function beginTransfer(
   operation: TransferRecord["operation"] = "install",
 ): string {
   const paused = typeof window !== "undefined"
-    ? snapshot().find((record) => record.kind === kind && record.resourceId === resourceId && record.status === "paused")
+    ? snapshot().find((record) => record.kind === kind && record.resourceId === resourceId && ["paused","failed","interrupted"].includes(record.status))
     : undefined;
   if (paused) {
     records = [
-      { ...paused, name: name.slice(0,512), status: "running", phase: "preparing", completedAt: undefined, error: undefined },
+      { ...paused, name: name.slice(0,512), operation, status: "running", phase: "preparing", completedAt: undefined, error: undefined },
       ...snapshot().filter(record => record.id !== paused.id),
     ];
     publish(true);
@@ -110,6 +126,9 @@ export function finishTransfer(id: string, status: "completed" | "failed" | "can
     item.id === id ? { ...item, status, completedAt: Date.now(), error: error?.slice(0, 1000) } : item,
   ));
   publish(true);
+  if(status==="completed" && record.kind!=="catalog" && record.operation!=="check" && readPreference<boolean>("cosmocode.download-notifications.v1",true)){
+    void invoke("show_completion_notification",{title:t("Загрузка завершена"),body:record.name,target:null}).catch(()=>{ /* Transfer history remains the source of truth if Windows blocks toasts. */ });
+  }
 }
 export function useTransferActivity() {
   return useSyncExternalStore(

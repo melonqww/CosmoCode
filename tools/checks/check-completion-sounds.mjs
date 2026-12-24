@@ -58,6 +58,7 @@ for(const volume of [0,50,200]){await audio.playCompletionSound('soft',false,vol
 await audio.removeCompletionSound('custom-123');assert.equal(calls.at(-1).command,'remove_completion_sound');
 await notifications.notifyChatFinished('My task','# Complete');
 assert.equal(calls.at(-1).command,'show_completion_notification');assert.equal(calls.at(-1).args.title,'CosmoCode · My task');assert.equal(calls.at(-1).args.options,undefined);
+const notificationCount=()=>calls.filter(call=>call.command==='show_completion_notification').length;const visibleCount=notificationCount();await notifications.notifyChatFinished('Visible task','Answer',false,'chat:active',()=>false);assert.equal(notificationCount(),visibleCount);await notifications.notifyChatFinished('Background task','Answer',false,'chat:other',()=>true);assert.equal(notificationCount(),visibleCount+1);
 await notifications.enableChatNotifications();assert.equal(calls.at(-1).command,'completion_notifications_enabled');
 globalThis.nativeNotificationsEnabled=false;assert.equal(await notifications.enableChatNotifications(),false);delete globalThis.nativeNotificationsEnabled;
 globalThis.notificationPermission=false;await assert.rejects(notifications.notifyChatFinished('Task','Answer'));delete globalThis.notificationPermission;

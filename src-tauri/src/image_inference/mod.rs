@@ -58,6 +58,8 @@ pub struct ImageGenerationRequest {
     #[serde(default)]
     pub count: Option<usize>,
     #[serde(default)]
+    pub variant_offset: usize,
+    #[serde(default)]
     pub reference_images: Option<Vec<String>>,
     #[serde(default)]
     pub history: Option<Vec<ImageHistoryMessage>>,

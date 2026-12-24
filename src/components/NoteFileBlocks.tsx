@@ -1,3 +1,4 @@
+import { closeIconMarkup } from "./ui/CloseIcon";
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { t } from "../i18n";
@@ -28,7 +29,7 @@ const icons = {
   overlay:
     '<rect x="3" y="4" width="18" height="16" rx="2"/><rect x="11" y="9" width="8" height="7" rx="1"/>',
   footer: '<path d="M4 5h16M4 9h12"/><rect x="4" y="14" width="16" height="6" rx="1"/>',
-  remove: '<path d="m6 6 12 12M6 18 18 6"/>',
+  remove: "",
   grip: '<path d="M12 3v18M3 12h18m-12-6 3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3m12-6 3 3-3 3"/>',
   corner: '<path d="M10 20h10V10M20 20l-8-8"/>',
   row: '<rect x="3" y="9" width="18" height="6" rx="1"/>',
@@ -36,6 +37,7 @@ const icons = {
   rectangle: '<rect x="3" y="6" width="18" height="12" rx="1"/>',
 };
 function icon(name: keyof typeof icons) {
+  if (name === "remove") return closeIconMarkup();
   return '<svg viewBox="0 0 24 24" aria-hidden="true">' + icons[name] + "</svg>";
 }
 function button(label: string, name: keyof typeof icons, action: () => void) {

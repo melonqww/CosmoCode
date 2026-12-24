@@ -285,6 +285,32 @@ fn play_bytes(bytes: Vec<u8>) -> Result<(), String> {
     }
     Ok(())
 }
+/// Check the actual top-level foreground window, not WebView keyboard focus.
+#[tauri::command]
+pub fn completion_window_active(app: tauri::AppHandle) -> bool {
+    let Some(window) = app.get_webview_window("main") else {
+        return false;
+    };
+    if !window.is_visible().unwrap_or(false) || window.is_minimized().unwrap_or(true) {
+        return false;
+    }
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            GetAncestor, GetForegroundWindow, GA_ROOT,
+        };
+        let Ok(hwnd) = window.hwnd() else {
+            return false;
+        };
+        let foreground = unsafe { GetForegroundWindow() };
+        !foreground.is_null() && unsafe { GetAncestor(foreground, GA_ROOT) } == hwnd.0.cast()
+    }
+    #[cfg(not(windows))]
+    {
+        window.is_focused().unwrap_or(false)
+    }
+}
+
 #[tauri::command]
 pub fn show_completion_notification(
     app: tauri::AppHandle,

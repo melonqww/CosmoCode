@@ -111,7 +111,7 @@ Connect your local Obsidian vault directly inside CosmoCode:
 
 ## Quick start (Windows x64 Beta)
 
-CosmoCode is currently in **beta (`0.5.0`)** and targets **Windows x64**.
+CosmoCode is currently in **beta (`0.5.1`)** and targets **Windows x64**.
 
 1. **Download the installer** — get the `-setup.exe` from [GitHub Releases](https://github.com/melonqww/CosmoCode/releases) and verify its SHA-256 checksum against `SHA256SUMS.txt` from the same release. *(GitHub source archives contain source code only.)*
 2. **Install** — setup includes bundled adapters and runtime resources. If WebView2 or the x64 Microsoft Visual C++ Runtime are missing or outdated, setup downloads hash-verified packages from Microsoft (requires Internet access and may require Windows administrator approval). You can choose whether CosmoCode starts at Windows sign-in.
@@ -124,14 +124,20 @@ CosmoCode is currently in **beta (`0.5.0`)** and targets **Windows x64**.
 
 ---
 
-## What's new in 0.5.0
+## What's new in 0.5.1
 
-- **Image generation in chat and subagents** through compatible API providers or separately installed stable-diffusion.cpp and local weights, with capability-driven controls, progress, cancellation, and API budget gates.
-- **An in-app image gallery and mini-editor** with navigation, zoom, crop/resize, color adjustments, undo/redo, basic color-based cutout and erase/restore masks, separate versions, and Downloads export. Originals are preserved; basic cutout is not AI subject segmentation.
-- **Reusable image materials** in the library, personal notes, Word documents, and PowerPoint slides, with source links and embedded document snapshots. English model guidance is simplified for models up to 4B parameters.
-- **Safer credentials, downloads, and updates**: native-only stored API keys, pinned runtime assets with SHA-256 verification, bounded archive/provider processing, and visible update-check/retry errors.
+- **A focused image viewer** with centered images, a left thumbnail strip, navigation, zoom and a shared right-side editor.
+- **Created materials in ordinary chats and projects**, with custom date, media-type, producing-model and author filters, user attachments and edit versions, without mixing conversations.
+- **Images available to the assistant in their own chat**: ask to reuse a saved image in a document without a separate Use image control or a project folder. Confirmed vision models can inspect pixels; text-only models receive metadata.
+- **Documents, charts and a saved plan together** through independent plus-menu selections, with separate verified completion checks.
+- **Clearer document-tool recovery**, simpler schemas for models up to 4B, concrete validation feedback and bounded invalid-call retries. Unrelated document schemas are deferred, and conversation compaction retains active tool state and artifact references. Model/runtime compatibility still varies.
+- **More reliable downloads** with bounded automatic retries, resumable partial files, integrity checks, model-readiness guards and completion notifications. Closing to the tray keeps transfers active; fully exiting asks for confirmation.
+- **Distinct image variants** through per-image seeds for local generation and varied English instructions for API requests. Open completed images immediately and continue unfinished variants without losing completed outputs.
+- **Windows CI path fixes** for temporary-directory aliases and better failure diagnostics.
 
-See [release notes](docs/release-notes/0.5.0.md) and the [image workflow](docs/images.md) for supported operations, checks, and limitations.
+Completion notifications are suppressed for the active visible chat. Image previews and rendering use bounded caches to reduce overhead without changing saved originals.
+
+See [release notes](docs/release-notes/0.5.1.md) and the [image workflow](docs/images.md) for checks and limitations.
 
 ## Supported platforms and models
 

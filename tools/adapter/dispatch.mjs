@@ -37,11 +37,21 @@ export async function executeAdapter(input, resourceDir) {
             throw new Error('Файловый адаптер выключен.');
         return readOfficeDocument(await checkedPath(input, args.path), args);
     }
-    if(name==='place_saved_image')return placeSavedImage(input);
+    if(name==='place_saved_image'){
+        try{return await placeSavedImage(input);}catch(error){
+            if(error.documentPreflight!==true)throw error;
+            return {isError:true,executed:false,error:{code:'DOCUMENT_PREFLIGHT',message:String(error.message??error)},verification:{status:'failed',kind:'preflight',changed:false}};
+        }
+    }
     if (name === 'convert_document') return convertDocument(input);
     if (name === 'create_spreadsheet' || name === 'read_spreadsheet' || name === 'edit_spreadsheet') return executeSpreadsheet(input);
-    if (name === 'create_document' || name === 'edit_document' || name === 'read_word_document')
-        return executeDocument(input);
+    if (name === 'create_document' || name === 'edit_document' || name === 'read_word_document') {
+        try { return await executeDocument(input); }
+        catch (error) {
+            if (error.documentPreflight !== true) throw error;
+            return {isError:true,executed:false,error:{code:'DOCUMENT_PREFLIGHT',message:String(error.message ?? error)},verification:{status:'failed',kind:'preflight',changed:false}};
+        }
+    }
     if (name === "delete_path" || name === "run_command") {
         if (!input.config.files)
             throw new Error("Файловый адаптер выключен.");

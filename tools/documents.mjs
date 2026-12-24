@@ -15,7 +15,7 @@ export function documentTools(config) {
     const enabled = formats.filter(format => config[format]);
     if (!enabled.length)
         return [];
-    const fields = { word: wordSchema, design: designSchema, slides: slidesSchema, title: { type: 'string', description: 'Document title' }, name: { type: 'string', description: 'Suggested download filename' }, content: { type: 'string', description: 'Complete Markdown content. Preserve supplied facts and exact requested counts. Headings, lists, tables and code blocks are supported. For slides use a heading for each slide. DOCX also supports standalone local PNG/JPEG images: ![alt text](project/path.png "caption"). Do not use HTML, remote images or executable content.' } };
+    const fields = { word: wordSchema, design: designSchema, slides: slidesSchema, title: { type: 'string', description: 'Document title' }, name: { type: 'string', description: 'Suggested download filename' }, content: { type: 'string', description: 'Complete Markdown content. Preserve supplied facts and exact requested counts. Headings, lists, tables and code blocks are supported. For slides use a heading for each slide. DOCX supports standalone PNG/JPEG images: Markdown image syntax with the exact supplied reference for a saved chat image, or an authorized local project path. Saved images and document storage need no project folder. Do not use HTML, remote images or executable content.' } };
     const tools = [tool('create_document', 'Create a downloadable PDF, DOCX or PPTX in internal document storage; no project folder is required. Create directly when requirements are clear; no intermediate outline needed. Supply Markdown content OR, for PPTX, designed slides without duplicating content. Returns artifact ID; the app shows its card.', { format: { type: 'string', enum: enabled }, ...fields }, ['format']), tool('edit_document', 'Create a new version while preserving the original. Supply exact documentId and complete replacement Markdown content OR PPTX slides; do not duplicate both.', { documentId: { type: 'string' }, ...fields }, ['documentId'])];
     for (const entry of tools) {
         entry.function.parameters.anyOf = [{ required: ['content'] }, { required: ['slides'] }];
@@ -67,6 +67,8 @@ export async function executeDocument(input) {
     const args = input.args ?? {};
     if (input.name === 'read_word_document') return readWordDocument(input);
     if (input.name === 'edit_document' && args.edits !== undefined) return editWordDocument(input);
+    let persistenceStarted = false;
+    try {
     if (args.path !== undefined) throw Error('A project DOCX path requires edits; full replacement is only available for generated artifacts.');
     if (!input.documentDir)
         throw new Error('Хранилище документов недоступно.');
@@ -102,6 +104,7 @@ export async function executeDocument(input) {
     const manifest = JSON.stringify({ ...artifact, title, content: sourceContent, design: { theme: design.theme, accent: design.accent, cover: design.cover, orientation: design.orientation, template: design.template, font: design.font }, slides: designedSlides, presentation: renderedPresentation?.layout, word, ...(images.length ? { images: images.map(({ data, ...metadata }) => metadata) } : {}) });
     if (Buffer.byteLength(manifest, 'utf8') > 600000)
         throw new Error('Слишком много данных оформления. Сократите презентацию.');
+    persistenceStarted = true;
     await mkdir(folder, { recursive: true });
     if (images.length) {
         await mkdir(path.join(folder, 'images'));
@@ -114,4 +117,11 @@ export async function executeDocument(input) {
     const warnings = [...(format === 'docx' && design.cover === true ? ['design.cover is PDF-only and was not applied to DOCX. The requested Word content was created with normal headings.'] : []), ...(word?.contentsTitle?.trim() ? ['The table of contents has working section links. Refresh fields in Word or LibreOffice to calculate its page numbers after layout changes.'] : [])];
     if (renderedPresentation?.layout.continuations) warnings.push(`Presentation uses ${renderedPresentation.layout.slideCount} slides instead of ${renderedPresentation.layout.sourceSlides} source sections to preserve readable content.`);
     return { artifact, ...(renderedPresentation ? { presentation: renderedPresentation.layout } : {}), ...(warnings.length ? { warnings } : {}), ...(format === 'pdf' ? { pendingPdf: true } : {}), message: 'Документ создан. Пользователь может открыть, просмотреть содержимое и сохранить его из карточки в чате. Не придумывай файловый путь или ссылку для скачивания.' };
+    } catch (error) {
+        // All validation, source reads and rendering finish before any artifact write.
+        // A lost IPC response or any failure after persistence starts stays uncertain.
+        if (persistenceStarted) throw error;
+        error.documentPreflight = true;
+        throw error;
+    }
 }

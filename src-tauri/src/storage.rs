@@ -428,6 +428,7 @@ fn valid_key(key: &str) -> bool {
             | "cosmocode.catalog-auto-updates.v1"
             | "cosmocode.catalog-seen-updates.v1"
             | "cosmocode.transfer-history.v1"
+            | "cosmocode.download-notifications.v1"
             | "cosmocode.model-catalog-display.v1"
             | "cosmocode.model-runtime.v1"
             | "cosmocode.speech-settings.v1"
@@ -470,7 +471,9 @@ fn validate(key: &str, value: &Value) -> Result<(), String> {
                     v["id"].is_string() && v["name"].is_string() && v["prompt"].is_string()
                 })
         }),
-        "cosmocode.catalog-auto-updates.v1" | "cosmocode-demo-rail-seeded-v1" => value.is_boolean(),
+        "cosmocode.catalog-auto-updates.v1"
+        | "cosmocode-demo-rail-seeded-v1"
+        | "cosmocode.download-notifications.v1" => value.is_boolean(),
         "cosmocode.model-runtime.v1" => crate::model_runtime::validate_profiles(value),
         "cosmocode.speech-settings.v1" => crate::speech::valid_settings(value),
         "cosmocode.compaction-settings.v1" => value.as_object().is_some_and(|fields| {

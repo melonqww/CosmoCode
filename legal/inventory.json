@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-22T15:28:56.413Z",
+  "generatedAt": "2026-12-24T07:08:55.225Z",
   "application": {
     "name": "CosmoCode",
     "license": "MIT",
@@ -15102,8 +15102,8 @@
     },
     {
       "file": "rg.exe",
-      "sha256": "7222bfb58c3b1675db4cb04eb6290359b8c7c872b9db21fb2db60f8a548af13a",
-      "version": "ripgrep 15.2.0 (rev 77d4a4b8da)\n\nfeatures:-pcre2\nsimd(compile):+SSE2,-SSSE3,-AVX2\nsimd(runtime):+SSE2,+SSSE3,+AVX2\n\nPCRE2 is not available in this build of ripgrep.",
+      "sha256": "83e70af6de9c66aaa0ada15066fecafd88878522124db9fe105486f5023134d9",
+      "version": "ripgrep 15.2.0 (rev 80a6ca82b2)\n\nfeatures:-pcre2\nsimd(compile):+SSE2,-SSSE3,-AVX2\nsimd(runtime):+SSE2,+SSSE3,+AVX2\n\nPCRE2 is not available in this build of ripgrep.",
       "provenance": {
         "version": "15.2.0",
         "platform": "x86_64-pc-windows-msvc",
@@ -15116,9 +15116,9 @@
           "features": "default; PCRE2 disabled",
           "retrievedAt": "2026-10-07T08:16:33.146Z"
         },
-        "binarySha256": "7222bfb58c3b1675db4cb04eb6290359b8c7c872b9db21fb2db60f8a548af13a",
+        "binarySha256": "83e70af6de9c66aaa0ada15066fecafd88878522124db9fe105486f5023134d9",
         "inventory": "ripgrep/inventory.json",
-        "inventorySha256": "0d56c569e1820568d07c38636d90e524e4a8528fea1f7a92659c290d2686c6cb",
+        "inventorySha256": "556dcbd0f64f8e51bd2df2327706983b89b930c6308214eababba7fbd6290fc2",
         "toolchain": "rustc 1.98.1 (48a229cea 2026-09-01)\nbinary: rustc\ncommit-hash: 48a229ceaefd4985c50990b14116b6d856af0985\ncommit-date: 2026-09-01\nhost: x86_64-pc-windows-msvc\nrelease: 1.98.1\nLLVM version: 22.1.8\n",
         "embeddedDependencyInventory": "Active Cargo normal/build closure with copied full notices; PCRE2 disabled"
       },

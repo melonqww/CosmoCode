@@ -394,11 +394,11 @@ export function ChatComposer({
                       <PlusIcon />
                       {t("Прикрепить файлы")}
                     </button>
-                    <button type="button" role="menuitemcheckbox" aria-checked={visualEnabled} data-tooltip={t("Таблицы, диаграммы и инфографика через инструмент визуализации")} onClick={()=>{setVisualEnabled(value=>!value);setDocumentEnabled(false);setPlanningEnabled(false);setAddMenuOpen(false);}}>
+                    <button type="button" role="menuitemcheckbox" aria-checked={visualEnabled} data-tooltip={t("Таблицы, диаграммы и инфографика через инструмент визуализации")} onClick={()=>{setVisualEnabled(value=>!value);}}>
                       <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="14" height="14" rx="2"/><path d="M6 14V9M10 14V6M14 14v-4"/></svg>
                       {t(visualEnabled?"Выключить визуализацию":"Создать визуализацию")}
                     </button>
-                    <button type="button" role="menuitemcheckbox" aria-checked={documentEnabled} data-tooltip={t("Создать файл PDF, DOCX или PPTX через инструмент документов")} onClick={()=>{setDocumentEnabled(value=>!value);setVisualEnabled(false);setPlanningEnabled(false);setAddMenuOpen(false);}}>
+                    <button type="button" role="menuitemcheckbox" aria-checked={documentEnabled} data-tooltip={t("Создать файл PDF, DOCX или PPTX через инструмент документов")} onClick={()=>{setDocumentEnabled(value=>!value);}}>
                       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3h7l4 4v10H5z"/><path d="M12 3v4h4"/><path d="M8 11h4M8 14h4"/></svg>
                       {t(documentEnabled?"Выключить создание документа":"Создать документ")}
                     </button>
@@ -410,9 +410,6 @@ export function ChatComposer({
                       aria-checked={planningEnabled}
                       onClick={() => {
                         setPlanningEnabled((value) => !value);
-                        setVisualEnabled(false);
-                        setDocumentEnabled(false);
-                        setAddMenuOpen(false);
                       }}
                     >
                       <PlanBookIcon />

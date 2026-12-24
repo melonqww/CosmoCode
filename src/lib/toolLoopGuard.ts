@@ -101,9 +101,9 @@ export class ToolLoopGuard {
   consumeCompletionAction() {
     return !this.completionUsed || ++this.completionActions <= 6;
   }
-  rememberCompletionOutcome(name: string, verified: boolean) {
+  rememberCompletionOutcome(name: string, verified: boolean, knownNotExecuted = false) {
     if (verified) this.completionResults.add(name);
-    else this.completionBlocked = true;
+    else if (!knownNotExecuted) this.completionBlocked = true;
   }
   taskContinuationBlocked() {
     return this.completionBlocked || this.denied.size > 0 || this.uncertain.size > 0 || this.cycling.size > 0;

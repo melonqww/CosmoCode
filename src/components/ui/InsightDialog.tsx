@@ -1,3 +1,4 @@
+import { CloseIcon } from "./CloseIcon";
 import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../../i18n";
@@ -50,9 +51,7 @@ export function InsightDialog({
         <header>
           <h2>{title}</h2>
           <button type="button" aria-label={t("Закрыть")} onClick={onClose}>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="m7 7 10 10M17 7 7 17" />
-            </svg>
+            <CloseIcon size={15} />
           </button>
         </header>
         <div className="insight-dialog-body">{children}</div>

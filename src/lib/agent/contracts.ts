@@ -32,6 +32,8 @@ export type ToolPolicy = {
 export type AgentRunOptions = {
   // Hosts without native tool sessions can retain local/read-only tools without advertising managed integrations.
   managedIntegrations?: boolean;
+  materialScope?: {images:{id:string;prompt?:string;model?:string;width?:number;height?:number}[];documentIds:string[];allowNotes?:boolean};
+  planRequested?: boolean;
   visualRequested?: boolean;
   onVisual?: (block: ReturnType<typeof createVisual>) => void;
   obsidianVaultPath?: string | null;
@@ -60,6 +62,8 @@ export type AgentRunOptions = {
   requestId: string;
   model: string;
   messages: InferenceMessage[];
+  // Start of this request's saved tool trace; older conversation results do not fulfill a new task.
+  currentTraceStart?: number;
   limit: number;
   budget: number;
   effort: string;

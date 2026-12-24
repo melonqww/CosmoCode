@@ -109,8 +109,11 @@ const route=ts.transpileModule('const '+targetHandler,{compilerOptions:{target:t
 const openTarget=Function('disposed','notificationChats','notificationSelectChat',route+';return openTarget;')(false,{current:family},{current:chat=>chosen.push(chat.id)});
 openTarget('chat:fork');openTarget('chat:parent');assert.deepEqual(chosen,['fork','parent']);
 const sent=[];
-const notifyBindings={t:value=>value,isAppExiting:()=>false,visibleChatRef:{current:'fork'},visibleRouteRef:{current:'fork'},window:{__TAURI_INTERNALS__:{}},getCurrentWindow:()=>({isVisible:async()=>false,isFocused:async()=>false}),setChats:noop,notificationSettings:{current:{notifications:true,completionSound:{enabled:false}}},notificationChats:{current:family},notifyChatFinished:(...args)=>{sent.push(args);return Promise.resolve();},setNotice:noop};
+const notifyBindings={t:value=>value,isAppExiting:()=>false,isChatVisible:async()=>false,acknowledgeVisibleChat:(chats,id)=>chats.map(chat=>chat.id===id?{...chat,hasUnreadCompletion:false}:chat),setChats:noop,notificationSettings:{current:{notifications:true,completionSound:{enabled:false}}},notificationChats:{current:family},notifyChatFinished:(...args)=>{sent.push(args);return Promise.resolve();},setNotice:noop};
 const announceCode=ts.transpileModule(announce,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
 await Function(...Object.keys(notifyBindings),announceCode+';return announceChatFinished;')(...Object.values(notifyBindings))('fork','Done',false,true,'Fork');
 assert.equal(sent[0][3],'chat:fork');
 console.log('PASS fork notifications target the fork, and a hidden tray window does not suppress them');
+
+notifyBindings.isChatVisible=async id=>id==='fork';const visibleSent=sent.length;await Function(...Object.keys(notifyBindings),announceCode+';return announceChatFinished;')(...Object.values(notifyBindings))('fork','Done',false,true,'Fork');assert.equal(sent.length,visibleSent);
+console.log('PASS actual completion handler suppresses toast and clears unread state for the foreground chat');

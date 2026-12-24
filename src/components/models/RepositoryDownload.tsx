@@ -1,3 +1,4 @@
+import { CloseIcon } from "../ui/CloseIcon";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
@@ -178,9 +179,7 @@ function RepositoryDownloadDialog({ repo, onClose }: { repo: string; onClose: ()
             <p>{repo}</p>
           </div>
           <button type="button" className="downloads-close" aria-label={t("Закрыть")} onClick={onClose}>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="m6 6 12 12M18 6 6 18" />
-            </svg>
+            <CloseIcon size={15} />
           </button>
         </header>
         <div className="downloads-body">

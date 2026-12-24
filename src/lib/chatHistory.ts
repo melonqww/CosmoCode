@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { isRunActive, recoverRun, type AgentRun } from "./chatLifecycle";
+import {activeTransferCount} from "./transferActivity";
 
 type StoredMessage = {
   id?: string;
@@ -17,6 +18,32 @@ type StoredMessage = {
   run?: AgentRun;
 };
 type StoredChat<M extends StoredMessage> = { id: string; messages: M[] };
+/** Diff only dirty chats and preserve unloaded history placeholders. */
+export function buildHistoryPatch<C extends StoredChat<StoredMessage>>(snapshot: C[], saved: C[]) {
+  const metadata = (chat: C) => {
+    const {messages,...meta}=chat;
+    return meta;
+  };
+  const previous = new Map(saved.map((chat) => [chat.id, chat]));
+  const order = snapshot.map((chat) => chat.id);
+  const ids = new Set(order);
+  const deleted = saved
+    .filter((chat) => !ids.has(chat.id))
+    .map((chat) => chat.id);
+  const updates = snapshot.flatMap((chat) => {
+    const before = previous.get(chat.id);
+    if (before === chat) return [];
+    const messages = chat.messages.flatMap((message, position) =>
+      message.unloaded || before?.messages[position] === message ? [] : [{ position, message }],
+    );
+    return !before || messages.length || JSON.stringify(metadata(before)) !== JSON.stringify(metadata(chat))
+      ? [{ id: chat.id, metadata: metadata(chat), messages }]
+      : [];
+  });
+  const changedOrder = order.join("\0") !== saved.map((chat) => chat.id).join("\0");
+  return { updates, deleted, order, changedOrder };
+}
+
 // Keep one newest pending state, not a queue of every streamed token.
 export function useChatHistory<M extends StoredMessage, C extends StoredChat<M>>(
   normalize: (chats: C[]) => C[],
@@ -50,6 +77,7 @@ export function useChatHistory<M extends StoredMessage, C extends StoredChat<M>>
   evict.current = () => {
     const snapshot = latest.current;
     const baseline = new Map(saved.current.map((chat) => [chat.id, chat]));
+    const indexed = new Map(snapshot.map(chat => [chat.id, chat]));
     let changed = false;
     const next = snapshot.map((chat) => {
       if (chat.messages.some((message) => message.run && isRunActive(message.run))) return chat;
@@ -84,9 +112,9 @@ export function useChatHistory<M extends StoredMessage, C extends StoredChat<M>>
     // Only saved, unchanged objects may be evicted. Dirty data always stays until persisted.
     const replacements = new Map(next.map((chat) => [chat.id, chat]));
     saved.current = saved.current.map((chat) => {
-      const old = snapshot.find((item) => item.id === chat.id);
+      const old = indexed.get(chat.id);
       const replacement = replacements.get(chat.id);
-      return old && replacement
+      return old && replacement && old !== replacement
         ? {
             ...chat,
             messages: chat.messages.map((message, index) =>
@@ -100,7 +128,7 @@ export function useChatHistory<M extends StoredMessage, C extends StoredChat<M>>
     setChats((current) =>
       current.map((chat) => {
         if (chat.messages.some((message) => message.run && isRunActive(message.run))) return chat;
-        const old = snapshot.find((item) => item.id === chat.id);
+        const old = indexed.get(chat.id);
         const replacement = replacements.get(chat.id);
         if (!old || !replacement || old === replacement) return chat;
         return {
@@ -127,30 +155,12 @@ export function useChatHistory<M extends StoredMessage, C extends StoredChat<M>>
     [],
   );
   const isExiting = useCallback(() => exiting.current, []);
-  const metadata = (chat: C) => {
-    const { messages, ...meta } = chat;
-    return meta;
-  };
   drain.current = async () => {
     if (busy.current || !pending.current) return;
     const snapshot = pending.current;
     pending.current = null;
     busy.current = true;
-    const previous = new Map(saved.current.map((chat) => [chat.id, chat]));
-    const deleted = saved.current
-      .filter((chat) => !snapshot.some((item) => item.id === chat.id))
-      .map((chat) => chat.id);
-    const updates = snapshot.flatMap((chat) => {
-      const before = previous.get(chat.id);
-      const messages = chat.messages.flatMap((message, position) =>
-        message.unloaded || before?.messages[position] === message ? [] : [{ position, message }],
-      );
-      return !before || messages.length || JSON.stringify(metadata(before)) !== JSON.stringify(metadata(chat))
-        ? [{ id: chat.id, metadata: metadata(chat), messages }]
-        : [];
-    });
-    const order = snapshot.map((chat) => chat.id);
-    const changedOrder = order.join("\0") !== saved.current.map((chat) => chat.id).join("\0");
+    const { updates, deleted, order, changedOrder } = buildHistoryPatch(snapshot,saved.current);
     try {
       if (updates.length || deleted.length || changedOrder)
         await invoke("save_history_patch", { chats: updates, deleted, order });
@@ -204,15 +214,11 @@ export function useChatHistory<M extends StoredMessage, C extends StoredChat<M>>
     if (!ready) return;
     pending.current = chats;
     const previous = new Map(saved.current.map((chat) => [chat.id, chat]));
-    const finished = chats.some((chat) =>
-      chat.messages.some(
-        (message, index) =>
-          !message.unloaded &&
-          message.run &&
-          !isRunActive(message.run) &&
-          previous.get(chat.id)?.messages[index] !== message,
-      ),
-    );
+    const finished = chats.some((chat) => {
+      const before = previous.get(chat.id);
+      if (before === chat) return false;
+      return chat.messages.some((message,index) => !message.unloaded && message.run && !isRunActive(message.run) && before?.messages[index] !== message);
+    });
     if (finished) {
       if (timer.current) {
         clearTimeout(timer.current);
@@ -253,6 +259,7 @@ export function useChatHistory<M extends StoredMessage, C extends StoredChat<M>>
       setShuttingDown(true);
       try {
         if (!readyRef.current) throw new Error(t("Дождитесь загрузки истории перед выходом."));
+        if(activeTransferCount()>0&&!window.confirm(t("При полном выходе загрузки остановятся. Чтобы продолжить их в фоне, закройте окно в трей. Всё равно выйти?")))throw new Error(t("Выход отменён. Загрузки продолжаются в фоне."));
         await closeHandler.current?.();
         // Force React to commit the final interrupted run and complete tool protocol.
         flushSync(() => setChats((current) => current));

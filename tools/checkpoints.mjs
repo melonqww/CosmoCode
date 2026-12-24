@@ -38,43 +38,49 @@ async function save(input, data) {
 async function checked(roots, file) {
     const requested = path.resolve(file);
     let parent = requested;
+    const missing = [];
+    let target;
     for (;;) {
         try {
             const resolved = await realpath(parent);
-            const canonical = value => process.platform === 'win32' ? path.normalize(value).toLowerCase() : path.normalize(value);
-            const missingRootAncestor = roots.some(root => within(parent, root)) && canonical(parent) === canonical(resolved);
-            if (!roots.some(root => within(root, resolved)) && !missingRootAncestor)
+            target = path.resolve(resolved, ...missing.slice().reverse());
+            if (!roots.some(root => within(root, target)))
                 throw new Error('Путь снимка находится вне проекта.');
             break;
         }
         catch (e) {
-            if (e.code !== 'ENOENT')
-                throw e;
+            if (e.code !== 'ENOENT') throw e;
             const next = path.dirname(parent);
-            if (next === parent)
-                throw e;
+            if (next === parent) throw e;
+            missing.push(path.basename(parent));
             parent = next;
         }
     }
-    if (!roots.some(root => within(root, requested)))
-        throw new Error('Путь снимка находится вне проекта.');
-    // Never follow a link/junction during capture or restoration.
+    // Inspect the original spelling before using its canonical target. Otherwise
+    // resolving first could erase evidence of a child link/junction inside a root.
+    const samePath = (a, b) => process.platform === 'win32'
+        ? path.normalize(a).toLowerCase() === path.normalize(b).toLowerCase()
+        : path.normalize(a) === path.normalize(b);
     let current = requested;
-    while (roots.some(root => within(root, current))) {
+    for (;;) {
         try {
             if ((await lstat(current)).isSymbolicLink())
                 throw new Error('Снимки не изменяют символические ссылки или junction: ' + current);
+            const resolved = await realpath(current);
+            if (roots.some(root => samePath(root, resolved))) break;
         }
         catch (e) {
-            if (e.code !== 'ENOENT')
-                throw e;
+            if (e.code !== 'ENOENT') throw e;
         }
-        if (roots.includes(current))
-            break;
-        current = path.dirname(current);
+        const next = path.dirname(current);
+        if (next === current) break;
+        current = next;
     }
-    return requested;
+    // Preserve previously accepted lexical paths/manifest keys. Only normalize
+    // equivalent root aliases that the former lexical containment check rejected.
+    return roots.some(root => within(root, requested)) ? requested : target;
 }
+
 async function node(input, file, budget) {
     let info;
     try {

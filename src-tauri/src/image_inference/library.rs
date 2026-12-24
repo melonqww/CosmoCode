@@ -107,7 +107,14 @@ fn record(root: &Path, relative: &str) -> Result<Value, String> {
         Err(std::io::Error::from(std::io::ErrorKind::NotFound))
     } {
         if let Ok(saved) = serde_json::from_slice::<Value>(&raw) {
-            for key in ["originalPath", "parentPath", "editedByUser", "createdAt"] {
+            for key in [
+                "originalPath",
+                "parentPath",
+                "editedByUser",
+                "createdAt",
+                "userProvided",
+                "prompt",
+            ] {
                 if let Some(v) = saved.get(key) {
                     r[key] = v.clone();
                 }
@@ -116,44 +123,77 @@ fn record(root: &Path, relative: &str) -> Result<Value, String> {
     }
     Ok(r)
 }
+fn list_folder(root: &Path, directory: &Path, rows: &mut Vec<Value>) -> Result<(), String> {
+    let canonical_root = root.canonicalize().map_err(|e| e.to_string())?;
+    let folder_name = directory.file_name().ok_or("Invalid image folder")?;
+    let actual = match directory.canonicalize() {
+        Ok(path) => path,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e.to_string()),
+    };
+    if actual.parent() != Some(canonical_root.as_path())
+        || actual.file_name() != Some(folder_name)
+        || !directory
+            .symlink_metadata()
+            .map(|m| m.is_dir() && !m.file_type().is_symlink())
+            .unwrap_or(false)
+    {
+        return Err("Image folder redirected".into());
+    }
+    for file in fs::read_dir(directory)
+        .map_err(|e| e.to_string())?
+        .flatten()
+    {
+        let path = file.path();
+        if !file.file_type().map(|t| t.is_file()).unwrap_or(false)
+            || !matches!(
+                path.extension()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("")
+                    .to_ascii_lowercase()
+                    .as_str(),
+                "png" | "jpg" | "jpeg" | "webp" | "gif"
+            )
+        {
+            continue;
+        }
+        if !path
+            .canonicalize()
+            .is_ok_and(|p| p.parent() == Some(actual.as_path()))
+            || fs::metadata(&path)
+                .map(|m| m.len() > 40 * 1024 * 1024)
+                .unwrap_or(true)
+        {
+            continue;
+        }
+        let rel = format!(
+            "{}/{}",
+            folder_name.to_string_lossy(),
+            file.file_name().to_string_lossy()
+        );
+        if let Ok(row) = record(root, &rel) {
+            rows.push(row);
+        }
+    }
+    Ok(())
+}
+pub(crate) fn list_scoped(root: &Path, chat_id: &str) -> Result<Vec<Value>, String> {
+    // Reject aliases instead of allowing an invalid chat ID to select another folder.
+    if chat_id.is_empty() || storage::sanitize_segment(chat_id, "chat") != chat_id {
+        return Err("Invalid image chat ID".into());
+    }
+    let mut rows = Vec::new();
+    list_folder(root, &root.join(chat_id), &mut rows)?;
+    rows.sort_by_key(|r| std::cmp::Reverse(r["createdAt"].as_u64().unwrap_or(0)));
+    Ok(rows)
+}
 pub(crate) fn list(root: &Path) -> Result<Vec<Value>, String> {
     let mut rows = Vec::new();
     for folder in fs::read_dir(root).map_err(|e| e.to_string())?.flatten() {
         if !folder.file_type().map(|t| t.is_dir()).unwrap_or(false) {
             continue;
         }
-        for file in fs::read_dir(folder.path())
-            .map_err(|e| e.to_string())?
-            .flatten()
-        {
-            let path = file.path();
-            if !file.file_type().map(|t| t.is_file()).unwrap_or(false)
-                || !matches!(
-                    path.extension()
-                        .and_then(|s| s.to_str())
-                        .unwrap_or("")
-                        .to_ascii_lowercase()
-                        .as_str(),
-                    "png" | "jpg" | "jpeg" | "webp" | "gif"
-                )
-            {
-                continue;
-            }
-            if fs::metadata(&path)
-                .map(|m| m.len() > 40 * 1024 * 1024)
-                .unwrap_or(true)
-            {
-                continue;
-            }
-            let rel = format!(
-                "{}/{}",
-                folder.file_name().to_string_lossy(),
-                file.file_name().to_string_lossy()
-            );
-            if let Ok(r) = record(root, &rel) {
-                rows.push(r);
-            }
-        }
+        list_folder(root, &folder.path(), &mut rows)?;
     }
     rows.sort_by_key(|r| std::cmp::Reverse(r["createdAt"].as_u64().unwrap_or(0)));
     Ok(rows)
@@ -222,11 +262,96 @@ pub(crate) fn export(dir: &Path, url: &str) -> Result<String, String> {
     Ok(dir.join(name).to_string_lossy().into_owned())
 }
 #[tauri::command]
-pub async fn list_stored_images(app: tauri::AppHandle) -> Result<Vec<Value>, String> {
+pub async fn list_stored_images(
+    app: tauri::AppHandle,
+    chat_id: Option<String>,
+) -> Result<Vec<Value>, String> {
     let root = storage::media_root(&app)?;
-    tauri::async_runtime::spawn_blocking(move || list(&root))
-        .await
+    tauri::async_runtime::spawn_blocking(move || match chat_id {
+        Some(id) => list_scoped(&root, &id),
+        None => list(&root),
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn store_chat_image_at(
+    root: &Path,
+    chat_id: &str,
+    data_url: &str,
+    name: &str,
+) -> Result<Value, String> {
+    use sha2::{Digest, Sha256};
+    let (bytes, ext) = payload(data_url)?;
+    let folder = root.join(storage::sanitize_segment(chat_id, "chat"));
+    fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    if !folder
+        .canonicalize()
         .map_err(|e| e.to_string())?
+        .starts_with(root.canonicalize().map_err(|e| e.to_string())?)
+    {
+        return Err("Image path outside storage boundary".into());
+    }
+    let hash = format!("{:x}", Sha256::digest(&bytes));
+    let target = folder.join(format!("upload-{}.{ext}", &hash[..32]));
+    match fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&target)
+    {
+        Ok(mut file) => {
+            if let Err(error) = file.write_all(&bytes).and_then(|_| file.sync_all()) {
+                drop(file);
+                let _ = fs::remove_file(&target);
+                return Err(error.to_string());
+            }
+            drop(file);
+            let metadata = json!({"userProvided":true,"prompt":name.chars().take(512).collect::<String>(),"createdAt":now()});
+            let sidecar = target.with_extension("image.json");
+            let metadata = serde_json::to_vec(&metadata).map_err(|e| e.to_string())?;
+            if let Err(error) = fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&sidecar)
+                .and_then(|mut sidecar| {
+                    sidecar
+                        .write_all(&metadata)
+                        .and_then(|_| sidecar.sync_all())
+                })
+            {
+                let _ = fs::remove_file(&target);
+                return Err(error.to_string());
+            }
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            let safe = target.canonicalize().map_err(|e| e.to_string())?;
+            if !safe.starts_with(root.canonicalize().map_err(|e| e.to_string())?)
+                || crate::fs_util::file_sha256(&safe)? != hash
+            {
+                return Err("IMAGE_ATTACHMENT_CONFLICT".into());
+            }
+        }
+        Err(error) => return Err(error.to_string()),
+    }
+    let relative = target
+        .strip_prefix(root)
+        .map_err(|e| e.to_string())?
+        .to_string_lossy()
+        .replace('\\', "/");
+    record(root, &relative)
+}
+#[tauri::command]
+pub async fn store_chat_image(
+    app: tauri::AppHandle,
+    chat_id: String,
+    data_url: String,
+    name: String,
+) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        store_chat_image_at(&storage::media_root(&app)?, &chat_id, &data_url, &name)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 #[tauri::command]
 pub async fn save_image_version(
@@ -404,6 +529,47 @@ fn export_stored_for_app(app: &tauri::AppHandle, path: &str) -> Result<String, S
 mod tests {
     use super::*;
     #[test]
+    fn scoped_image_listing_matches_global_subset_and_avoids_other_chats() {
+        use std::time::Instant;
+        let temp =
+            crate::runtime_install::TempDir::new(&std::env::temp_dir(), "cosmocode-scope-check-")
+                .unwrap();
+        let root = temp.path();
+        let bytes=base64::engine::general_purpose::STANDARD.decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X5dAAAAAASUVORK5CYII=").unwrap();
+        for i in 0..20 {
+            let dir = root.join(format!("chat-{i}"));
+            fs::create_dir_all(&dir).unwrap();
+            for j in 0..50 {
+                fs::write(dir.join(format!("image-{j}.png")), &bytes).unwrap();
+            }
+        }
+        let start = Instant::now();
+        let global = list(root).unwrap();
+        let global_time = start.elapsed();
+        let start = Instant::now();
+        let scoped = list_scoped(root, "chat-7").unwrap();
+        let scoped_time = start.elapsed();
+        assert_eq!(global.len(), 1000);
+        assert_eq!(scoped.len(), 50);
+        let mut expected = global
+            .into_iter()
+            .filter(|row| row["path"].as_str().unwrap().starts_with("chat-7/"))
+            .map(|r| r["path"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>();
+        let mut actual = scoped
+            .into_iter()
+            .map(|r| r["path"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>();
+        expected.sort();
+        actual.sort();
+        assert_eq!(actual, expected);
+        assert!(list_scoped(root, "../chat-7").is_err());
+        assert!(list_scoped(root, "chat-7/../chat-8").is_err());
+        assert!(list_scoped(root, "missing").unwrap().is_empty());
+        println!("SCOPED_LIBRARY global=1000 ({global_time:?}) scoped=50 ({scoped_time:?})");
+    }
+
+    #[test]
     fn versions_export_provenance_and_rejection() {
         let root =
             std::env::temp_dir().join(format!("cosmo-edit-{}-{}", std::process::id(), now()));
@@ -535,5 +701,37 @@ mod tests {
         )
         .is_err());
         fs::remove_dir_all(root).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod attachment_tests {
+    use super::*;
+    #[test]
+    fn chat_attachment_deduplicates_without_modifying_original_and_is_scoped() {
+        let fixture =
+            crate::runtime_install::TempDir::new(&std::env::temp_dir(), "cosmo-chat-image-")
+                .unwrap();
+        let url="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLttAAAAABJRU5ErkJggg==";
+        let one = store_chat_image_at(fixture.path(), "chat-a", url, "Photo.png").unwrap();
+        let again = store_chat_image_at(fixture.path(), "chat-a", url, "Photo.png").unwrap();
+        assert_eq!(one["path"], again["path"]);
+        assert_eq!(one["userProvided"], true);
+        assert_eq!(one["prompt"], "Photo.png");
+        let other = store_chat_image_at(fixture.path(), "chat-b", url, "Photo.png").unwrap();
+        assert_ne!(one["path"], other["path"]);
+        let original = fixture.path().join(one["path"].as_str().unwrap());
+        let before = fs::read(&original).unwrap();
+        save_version(fixture.path(), one["path"].as_str().unwrap(), url).unwrap();
+        assert_eq!(fs::read(&original).unwrap(), before);
+        assert!(store_chat_image_at(
+            fixture.path(),
+            "chat-a",
+            "data:image/svg+xml;base64,PHN2Zy8+",
+            "bad.svg"
+        )
+        .is_err());
+        fs::write(&original, b"corrupt").unwrap();
+        assert!(store_chat_image_at(fixture.path(), "chat-a", url, "Photo.png").is_err());
     }
 }

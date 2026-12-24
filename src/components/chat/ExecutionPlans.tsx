@@ -1,3 +1,4 @@
+import { CloseIcon } from "../ui/CloseIcon";
 import { isExecutionPlanClosed } from "../../lib/executionPlans";
 import { visualFingerprint } from "../../lib/visualBlocks";
 import { memo, useState, useEffect, useMemo, useCallback } from "react";
@@ -84,9 +85,7 @@ const ExecutionPlanRow = memo(function ExecutionPlanRow({
           data-tooltip={t("Только скрыть визуально до следующего изменения. План сохранится.")}
           onClick={() => onHide(plan)}
         >
-          <svg viewBox="0 0 20 20" aria-hidden="true">
-            <path d="m6 6 8 8M14 6l-8 8" />
-          </svg>
+          <CloseIcon size={15} />
         </button>
       </div>
       {!open && current && (

@@ -114,3 +114,8 @@ export function countLocalPrompt(model: string, messages: InferenceMessage[], th
 export function countLocalText(model: string, text: string) {
   return invoke<TokenCount>("count_local_tokens", { model: model.startsWith("api:") ? "qwen3.5:context-estimate" : model, messages: [], text, think: false });
 }
+
+/** Count exact tool schema bytes using the active native tokenizer; cached by its actual identity. */
+export function countLocalToolTokens(model: string, tools: unknown[]) {
+  return invoke<TokenCount>("count_local_tokens", { model: model.startsWith("api:") ? "qwen3.5:context-estimate" : model, messages: [], text: JSON.stringify(tools), think: false, cacheTools: true });
+}
