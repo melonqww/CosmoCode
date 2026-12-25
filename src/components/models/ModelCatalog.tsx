@@ -35,6 +35,7 @@ function normalizeDisplay(value: CatalogDisplay): CatalogDisplay {
 function downloadError(error: string) {
   const messages: Record<string, string> = {
     connection: "Не удалось связаться с локальным движком llama-server. Перезапустите его и попробуйте снова.",
+    IMAGE_MODEL_PATH_INVALID: "Папка или файл модели не прошли проверку безопасности. Выберите безопасное расположение модели.",
     hf_network: "Нет соединения с Hugging Face. Проверьте интернет и попробуйте снова.",
     hf_rate_limit: "Hugging Face временно ограничил запросы. Попробуйте немного позже.",
     hf_access: "Эта модель требует доступа в аккаунте Hugging Face.",
@@ -129,7 +130,7 @@ export function ModelCatalog({
     [modelLanguage, setModelLanguage] = useState(""),
     [compatibleOnly, setCompatibleOnly] = useState(false),
     [speedIndex, setSpeedIndex] = useState(0);
-  const minSpeed = speedLimits[speedIndex] ?? 0;
+  const minSpeed = task === "text-to-image" ? 0 : (speedLimits[speedIndex] ?? 0);
   const [filtersOpen, setFiltersOpen] = useState(false),
     [familySearch, setFamilySearch] = useState(""),
     [quantSearch, setQuantSearch] = useState("");
@@ -244,6 +245,7 @@ export function ModelCatalog({
     censorship,
     compatibleOnly,
     speedIndex,
+    task,
   ]);
   const matchesExtraFilters = (model: HfModel) => {
     if (compatibleOnly && !hasCompatibleDownload(model, quants, diskLimit)) return false;
@@ -251,6 +253,8 @@ export function ModelCatalog({
   };
   const rows = locals
     .filter((model) => {
+      if (task === "text-to-image" && model.task !== task) return false;
+      if (["text-generation","image-text-to-text"].includes(task) && model.task === "text-to-image") return false;
       if (query && !model.name.toLowerCase().includes(query.trim().toLowerCase())) return false;
       if (families.length && !families.includes(model.family)) return false;
       if (censorship && censorship !== (model.censorship ?? "unknown")) return false;
@@ -353,6 +357,10 @@ export function ModelCatalog({
     else void remote.goTo(next - 1);
     document.querySelector(".catalog-toolbar")?.scrollIntoView({ block: "start" });
   }
+  function changeTask(value:string) {
+    setTask(value);setSpeedIndex(0);if(value==="text-to-image"&&sort==="newest")setSort("popular");setFamilies([]);setQuants([]);setFamilySearch("");setQuantSearch("");
+    if (!["text-to-video","text-to-audio","automatic-speech-recognition"].includes(value)) setModelLanguage("");
+  }
   function resetFilters() {
     setAvailability("all");
     setSizeIndex(parameterLimits.length - 1);
@@ -402,14 +410,15 @@ export function ModelCatalog({
       <div className="catalog-layout">
         <div className="catalog-results">
           <div className="catalog-controls">
+            <CatalogSelect label={t("Model category")} value={task} onChange={changeTask} options={[{value:"",label:t("Текст и мультимодальные")},{value:"text-to-image",label:t("Генерация картинок")},...(!["","text-to-image"].includes(task)?[{value:task,label:t("Other models")}]:[])]}/>
             <div className="catalog-control-sort">
               <CatalogSelect
                 label={t("Сортировка моделей")}
                 value={sort}
                 onChange={setSort}
                 options={[
-                  { value: "popular", label: t("По популярности") },
-                  { value: "newest", label: t("Сначала новые") },
+                  { value: "popular", label: task==="text-to-image"?t("Curated order"):t("По популярности") },
+                  ...(task==="text-to-image"?[]:[{ value: "newest", label: t("Сначала новые") }]),
                   { value: "name", label: t("По названию") },
                 ]}
               />
@@ -641,15 +650,7 @@ export function ModelCatalog({
               <CatalogSelect
                 label={t("Тип задачи")}
                 value={task}
-                onChange={(value) => {
-                  setTask(value);
-                  setFamilies([]);
-                  setQuants([]);
-                  setFamilySearch("");
-                  setQuantSearch("");
-                  if (!["text-to-video", "text-to-audio", "automatic-speech-recognition"].includes(value))
-                    setModelLanguage("");
-                }}
+                onChange={changeTask}
                 options={[
                   { value: "", label: t("Текст и мультимодальные") },
                   { value: "text-generation", label: t("Текст") },
@@ -717,7 +718,7 @@ export function ModelCatalog({
               <span>{t("Все")}</span>
             </div>
           </fieldset>
-          <fieldset>
+          {task !== "text-to-image" && <fieldset>
             <legend>{t("Скорость генерации")}</legend>
             <div className="catalog-size-value">
               {t("Минимум")}{" "}
@@ -737,7 +738,7 @@ export function ModelCatalog({
               <span>{t("Любая")}</span>
               <span>120+ {t("ток/с")}</span>
             </div>
-          </fieldset>
+          </fieldset>}
           <fieldset>
             <legend>{t("Размер на диске")}</legend>
             <CatalogSelect

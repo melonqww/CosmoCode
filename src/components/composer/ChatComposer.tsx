@@ -1,3 +1,5 @@
+import { ImageSpeedValue } from "../models/ImageSpeedValue";
+import { measuredImageSpeed } from "../../lib/modelSpeed";
 import { useEffect, useMemo, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { CloseIcon } from "../ui/CloseIcon";
@@ -203,6 +205,7 @@ export function ChatComposer({
 
   return (
     <div className="composer-area">
+      {hideGenerationSpeed && !isActiveApiModel && <div className="generation-speed"><ImageSpeedValue sample={measuredImageSpeed(modelPickerProps.modelSetup.models.find(model=>model.name===activeModelId),modelPickerProps.speedCache.data)}/></div>}
       {!hideGenerationSpeed && (
         <GenerationSpeed
           isApiModel={isActiveApiModel}

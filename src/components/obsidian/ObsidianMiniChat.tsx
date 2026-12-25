@@ -8,7 +8,6 @@ import { formatTurnNavigationHint, matchesHotkey, resolveHotkeys, type HotkeyMap
 import { resolveLocalModelContext } from "../../lib/modelContext";
 import { useApiModelContext } from "../../lib/useApiModelContext";
 import { DEFAULT_API_CONTEXT_WINDOW, getEnabledApiModels, parseApiModelRef } from "../../lib/apiPresets";
-import { CatalogSelect } from "../ui/CatalogSelect";
 import { ModelCapabilityIcons } from "../models/ModelCapabilityIcons";
 import { loadRegistryModalities, resolveApiModelModalities, resolveLocalModelModalities } from "../../lib/modelModalities";
 import {
@@ -263,16 +262,12 @@ export function ObsidianMiniChat({
   const [modelTab,setModelTab]=useState<"local"|"api">("local");
   const [composerError,setComposerError]=useState("");
   const [stored, setStored] = useState<StoredMiniChat>(() => readStoredChat(vaultPath));
-  const materialSource=materialChats.some(chat=>chat.id===stored.materialChatId)?stored.materialChatId??"":"";
-  const sourceScope=materialChats.find(chat=>chat.id===materialSource);
-  const scopeFor=(id:string)=>storageMaterialScope(materialChats,id,agentExclusions);
-  const scopeKeyFor=(id:string)=>storageScopeSignature(scopeFor(id));
-  const storageScope=scopeFor(materialSource);
-  const autoStorageLabel=t(agentExclusions.length?"Storage unavailable with file exclusions":"Search Storage");
-  const materialScopeKey=scopeKeyFor(materialSource);
+  // Standalone vaults automatically search eligible Storage; never inherit an old explicit project source.
+  const materialSource: string = "";
+  const storageScope=storageMaterialScope(materialChats,materialSource,agentExclusions);
+  const materialScopeKey=storageScopeSignature(storageScope);
   const liveStorageScopeKey=useRef(materialScopeKey);liveStorageScopeKey.current=materialScopeKey;
-  function chooseMaterialChat(id:string){setStored(prev=>({...prev,materialChatId:id,materialScopeKey:scopeKeyFor(id),summary:"",summaryUpdatedAt:undefined,historyStart:prev.messages.length}));}
-  useEffect(()=>{if(stored.materialChatId && !materialSource)chooseMaterialChat("");},[stored.materialChatId,materialSource]);
+  useEffect(()=>{if(stored.materialChatId)setStored(prev=>({...prev,materialChatId:"",materialScopeKey,storageRevision:undefined,summary:"",summaryUpdatedAt:undefined,historyStart:prev.messages.length}));},[stored.materialChatId,materialScopeKey]);
   const [draft, setDraft] = useState(()=>{try{return localStorage.getItem(storageKey(vaultPath)+":draft") ?? "";}catch{return "";}});
   const [attachments, setAttachments] = useState<MiniAttachment[]>([]);
   const [running, setRunning] = useState(false);
@@ -846,7 +841,7 @@ export function ObsidianMiniChat({
           obsidianVaultPath: vaultPath,
           obsidianPrimary: true,
           obsidianMaterialChatId: materialSource || undefined,obsidianStorageScope:effectiveStorageScope,
-          obsidianExclusions:agentExclusions,obsidianAllowAttachments:!agentExclusions.length,obsidianMaterialAttachments:sourceScope?.allowAttachments,obsidianMaterialGenerated:sourceScope?.allowMaterials,restrictedScope:agentExclusions.length>0||sourceScope?.allowAttachments===false||sourceScope?.allowMaterials===false,
+          obsidianExclusions:agentExclusions,obsidianAllowAttachments:!agentExclusions.length,restrictedScope:agentExclusions.length>0,
           pdfAttachments: nextMessages.slice(historyStart).flatMap(message=>message.attachments ?? []),
           obsidianAttachments: currentAttachments
             .filter((a) => a.type.startsWith("image/") && a.dataUrl)
@@ -1151,7 +1146,6 @@ export function ObsidianMiniChat({
         <div className="obsidian-mini-generation-meta">
           <GenerationSpeed records={isApiModel?stored.tokenUsage:stored.tokenUsage?.filter(record=>record.model===selectedModel)} generating={running} requestId={activeReqIdRef.current || undefined} isApiModel={isApiModel} />
         </div>
-        <div className="obsidian-material-source">{!running ? <CatalogSelect label={t("Storage search scope")} value={materialSource} options={[{value:"",label:autoStorageLabel},...materialChats.map(chat=>({value:chat.id,label:chat.title}))]} onChange={chooseMaterialChat}/> : <span>{t("Storage search scope")}: {materialChats.find(chat=>chat.id===materialSource)?.title??autoStorageLabel}</span>}</div>
         <form className="composer obsidian-mini-composer" onSubmit={(e) => void submitComposer(e)}>
           <div className="obsidian-mini-grip" role="button" tabIndex={0} aria-label={t("Переместить чат")} data-tooltip={t("Перетащите чат в нужный угол")} onPointerDown={startHeaderDrag} onKeyDown={event=>{if(event.key.startsWith("Arrow")){event.preventDefault();setLayout(current=>({...current,side:event.key==="ArrowLeft"?"left":event.key==="ArrowRight"?"right":current.side,edge:event.key==="ArrowUp"?"top":event.key==="ArrowDown"?"bottom":current.edge}));}}}><span /></div>
 

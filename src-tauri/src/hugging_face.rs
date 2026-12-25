@@ -66,6 +66,8 @@ pub struct Model {
     pub languages: Vec<String>,
     #[serde(default)]
     pub speech_files: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_companion_bytes: Option<u64>,
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -137,6 +139,12 @@ pub fn valid_hf_tag(tag: &str) -> bool {
 async fn details(root: &std::path::Path, id: &str) -> Result<(Model, bool), String> {
     if !valid_repo(id) {
         return Err("hf_invalid_model".into());
+    }
+    if let Some(model) = crate::model_library::image_catalog::models()
+        .into_iter()
+        .find(|m| m.id.eq_ignore_ascii_case(id))
+    {
+        return Ok((model, false));
     }
     let (data, stale) = fetch(root, &format!("{ORIGIN}/api/models/{id}?blobs=true")).await?;
     Ok((normalize(&data.data).ok_or("hf_no_gguf")?, stale))
@@ -230,16 +238,21 @@ pub async fn validate_download(app: &tauri::AppHandle, tag: &str) -> Result<(), 
         .unwrap();
     let root = app.path().app_cache_dir().map_err(|e| e.to_string())?;
     let (model, stale) = details(&root, id).await?;
+    validate_download_model(&model, quant, stale)
+}
+fn validate_download_model(model: &Model, quant: &str, stale: bool) -> Result<(), String> {
     if stale {
         return Err("hf_network".into());
     }
     if model.gated {
         return Err("hf_access".into());
     }
+    // Curated static image metadata is the only automatic image-download source.
     if !matches!(
         model.task.as_str(),
         "" | "text-generation" | "image-text-to-text"
-    ) {
+    ) && !(model.task == "text-to-image" && model.image_companion_bytes.is_some())
+    {
         return Err("hf_no_variant".into());
     }
     if !model
@@ -318,6 +331,70 @@ async fn catalog(root: &std::path::Path, mut query: Query) -> Result<Page, Strin
         && !language_codes().contains(&query.language)
     {
         return Err("hf_invalid_query".into());
+    }
+    if query.task == "text-to-image" {
+        let token = query.cursor.take();
+        let key = format!(
+            "{:x}",
+            Sha256::digest(serde_json::to_vec(&query).map_err(|_| "hf_invalid_query")?)
+        );
+        let offset = match token {
+            None => 0,
+            Some(cursor) => {
+                if cursor.len() > 100 {
+                    return Err("hf_invalid_cursor".into());
+                }
+                let (offset, supplied) = cursor.split_once(':').ok_or("hf_invalid_cursor")?;
+                if supplied != key {
+                    return Err("hf_invalid_cursor".into());
+                }
+                offset.parse::<usize>().map_err(|_| "hf_invalid_cursor")?
+            }
+        };
+        let search = query.search.trim().to_ascii_lowercase();
+        let mut items = crate::model_library::image_catalog::models();
+        let scanned = items.len();
+        items.retain_mut(|model| {
+            model.variants.retain(|v| {
+                (query.quants.is_empty() || query.quants.contains(&v.quant))
+                    && query.max_bytes.is_none_or(|max| {
+                        v.bytes.is_some_and(|b| {
+                            b.saturating_add(model.image_companion_bytes.unwrap_or(0)) <= max
+                        })
+                    })
+            });
+            !model.variants.is_empty()
+                && (search.is_empty()
+                    || format!("{} {}", model.id, model.name)
+                        .to_ascii_lowercase()
+                        .contains(&search))
+                && (query.families.is_empty() || query.families.contains(&model.family))
+                && !query
+                    .exclude_repos
+                    .iter()
+                    .any(|id| id.eq_ignore_ascii_case(&model.id))
+                && query
+                    .max_parameters
+                    .is_none_or(|max| model.billions > 0.0 && model.billions <= max)
+                && matches!(query.language.as_str(), "" | "unknown")
+                && matches!(query.censorship.as_str(), "" | "all" | "unknown")
+        });
+        if query.sort == "name" {
+            items.sort_by(|a, b| a.name.cmp(&b.name));
+        }
+        if offset > items.len() {
+            return Err("hf_invalid_cursor".into());
+        }
+        let end = offset.saturating_add(query.limit).min(items.len());
+        let next_cursor = (end < items.len()).then(|| format!("{end}:{key}"));
+        let items = items.into_iter().skip(offset).take(query.limit).collect();
+        return Ok(Page {
+            items,
+            next_cursor,
+            scanned,
+            stale: false,
+            partial_errors: 0,
+        });
     }
     let gguf_only = matches!(
         query.task.as_str(),
@@ -1052,5 +1129,127 @@ mod tests {
             page.items.len(),
             files.variants.len()
         );
+    }
+}
+
+#[cfg(test)]
+mod curated_image_catalog_tests {
+    use super::*;
+    #[test]
+    fn actual_download_validation_accepts_only_curated_image_variants() {
+        for model in crate::model_library::image_catalog::models() {
+            for variant in &model.variants {
+                assert!(valid_hf_tag(&format!(
+                    "hf.co/{}:{}",
+                    model.id, variant.quant
+                )));
+                assert!(validate_download_model(&model, &variant.quant, false).is_ok());
+            }
+            assert!(validate_download_model(&model, "wrong-quant", false).is_err());
+            let mut generic = model.clone();
+            generic.image_companion_bytes = None;
+            assert!(validate_download_model(&generic, &generic.variants[0].quant, false).is_err());
+        }
+    }
+    #[tokio::test]
+    async fn offline_image_catalog_is_bounded_and_filtered() {
+        let root = std::env::temp_dir();
+        let page = catalog(
+            &root,
+            Query {
+                task: "text-to-image".into(),
+                limit: 12,
+                compatible_only: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(page.items.len(), 12);
+        let next = page
+            .next_cursor
+            .clone()
+            .expect("image catalog has more than one page");
+        let second = catalog(
+            &root,
+            Query {
+                task: "text-to-image".into(),
+                limit: 12,
+                compatible_only: true,
+                cursor: Some(next),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert!(!second.items.is_empty());
+        assert!(second
+            .items
+            .iter()
+            .all(|m| !page.items.iter().any(|p| p.id == m.id)));
+        assert!(page
+            .items
+            .iter()
+            .all(|m| m.image_companion_bytes.is_some() && m.variants.iter().all(|v| v.complete)));
+        let mut ids = std::collections::HashSet::new();
+        let mut cursor = None;
+        loop {
+            let page = catalog(
+                &root,
+                Query {
+                    task: "text-to-image".into(),
+                    limit: 4,
+                    cursor,
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+            for model in page.items {
+                assert!(ids.insert(model.id));
+            }
+            cursor = page.next_cursor;
+            if cursor.is_none() {
+                break;
+            }
+        }
+        assert_eq!(ids.len(), 33);
+        assert!(catalog(
+            &root,
+            Query {
+                task: "text-to-image".into(),
+                limit: 4,
+                cursor: Some("100:invalid".into()),
+                ..Default::default()
+            }
+        )
+        .await
+        .is_err());
+        let page = catalog(
+            &root,
+            Query {
+                task: "text-to-image".into(),
+                search: "Z-Image".into(),
+                quants: vec!["Q3_K".into()],
+                limit: 12,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(page.items.len(), 1);
+        assert_eq!(page.items[0].variants.len(), 1);
+        let page = catalog(
+            &root,
+            Query {
+                task: "text-to-image".into(),
+                search: "unverified".into(),
+                limit: 12,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert!(page.items.is_empty());
     }
 }

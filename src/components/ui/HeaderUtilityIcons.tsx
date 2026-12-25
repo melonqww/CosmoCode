@@ -12,11 +12,15 @@ export function HeaderUtilityIcons({
   tokensAvailable,
   onGithub,
   onTokens,
+  agentAccessAvailable = false,
+  onAgentAccess,
 }: {
   githubAvailable: boolean;
   tokensAvailable: boolean;
   onGithub: () => void;
   onTokens: () => void;
+  agentAccessAvailable?: boolean;
+  onAgentAccess?: () => void;
   plans?: ExecutionPlan[];
   linksAvailable: boolean;
   onLinks: () => void;
@@ -74,7 +78,7 @@ export function HeaderUtilityIcons({
     ...order.filter((item) => visible.includes(item)),
     ...visible.filter((item) => !order.includes(item)),
   ];
-  if (!ordered.length && !githubAvailable) return null;
+  if (!ordered.length && !githubAvailable && !agentAccessAvailable) return null;
   return (
     <div className="header-utility-icons">
       {githubAvailable && (
@@ -124,6 +128,9 @@ export function HeaderUtilityIcons({
           </button>
         ),
       )}
+        {agentAccessAvailable && <button type="button" className="collapse-button utility-icon" data-tooltip={t("Agent data access")} aria-label={t("Agent data access")} onClick={onAgentAccess}>
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s7-3.5 7-10V5l-7-3-7 3v7c0 6.5 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/></svg>
+        </button>}
     </div>
   );
 }

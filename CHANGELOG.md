@@ -2,6 +2,13 @@
 
 Changes are recorded here before publication. A section under Unreleased does not mean that its installer has been published or independently tested on every supported machine.
 
+## 0.6.1 (beta)
+
+- 33 curated local image recipes (168 variants) and pinned model-specific VAE/CLIP/T5/LLM downloads.
+- Measured successful image-generation time, separated by model, device, runtime and settings.
+- Automatic scoped Obsidian Storage lookup; ordered data-access icon and styled accessible dialog.
+- See the [release notes](docs/release-notes/0.6.1.md).
+
 ## 0.6.0 (beta)
 
 - Focused initial tool schemas and bounded context sources, preserving active operation state, exact artifact references, and denied-scope filtering.

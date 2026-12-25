@@ -111,7 +111,7 @@ Connect your local Obsidian vault directly inside CosmoCode:
 
 ## Quick start (Windows x64 Beta)
 
-CosmoCode is currently in **beta (`0.6.0`)** and targets **Windows x64**.
+CosmoCode is currently in **beta (`0.6.1`)** and targets **Windows x64**.
 
 1. **Download the installer** — get the `-setup.exe` from [GitHub Releases](https://github.com/melonqww/CosmoCode/releases) and verify its SHA-256 checksum against `SHA256SUMS.txt` from the same release. *(GitHub source archives contain source code only.)*
 2. **Install** — setup includes bundled adapters and runtime resources. If WebView2 or the x64 Microsoft Visual C++ Runtime are missing or outdated, setup downloads hash-verified packages from Microsoft (requires Internet access and may require Windows administrator approval). You can choose whether CosmoCode starts at Windows sign-in.
@@ -123,6 +123,14 @@ CosmoCode is currently in **beta (`0.6.0`)** and targets **Windows x64**.
 > **Beta notes:** Current beta installers may be unsigned; check the release notes for signing status and do not bypass Windows security warnings for unverified files. Export important chats and back up project files before testing new builds.
 
 ---
+
+## What's new in 0.6.1
+
+- Curated local image catalog: 33 documented recipes, 168 GGUF/checkpoint/split weight variants, exact model-specific companion files.
+- Measured per-image generation time (instead of token throughput), with no estimate before valid local observations.
+- Automatic permitted Storage retrieval in Obsidian, plus ordered data-access controls and a styled keyboard-accessible dialog.
+
+See the [0.6.1 release notes](docs/release-notes/0.6.1.md).
 
 ## What's new in 0.6.0
 - **More compact model context** with relevant tool schemas, bounded retrieval, exact source and artifact references, and retained active-task recovery state.

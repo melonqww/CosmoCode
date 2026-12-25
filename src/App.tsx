@@ -1,5 +1,5 @@
 import {removeChatTestEnvironment} from "./lib/testEnvironment";
-import { AgentAccessSettings } from "./components/modals/AgentAccessSettings";
+import { AgentAccessDialog } from "./components/modals/AgentAccessSettings";
 import { effectiveAgentAccess, pathWithinScope } from "./lib/agentAccess";
 import { CloseIcon } from "./components/ui/CloseIcon";
 import { acknowledgeVisibleChat, useChatVisibility } from "./lib/useChatVisibility";
@@ -2830,12 +2830,8 @@ function App() {
           onSave={saveChatRenameDialog}
         />
       )}
-      {agentAccessChatId&&(()=>{const chat=chats.find(item=>item.id===agentAccessChatId);if(!chat)return null;const project=projects.find(item=>item.id===chat.projectId);return <div className="modal-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget)setAgentAccessChatId(null);}}>
-        <section className="agent-access-dialog" role="dialog" aria-label={t("Agent data access")}>
-          <AgentAccessSettings value={chat.agentAccess} parent={project?.agentAccess} disabled={activeInference.current.size>0||obsidianAccessBusy} onChange={agentAccess=>setChats(current=>current.map(item=>item.id===chat.id?{...item,agentAccess}:item))}/>
-          <button className="create-button" type="button" onClick={()=>setAgentAccessChatId(null)}>{t("Done")}</button>
-        </section>
-      </div>;})()}
+      {agentAccessChatId&&(()=>{const chat=chats.find(item=>item.id===agentAccessChatId);if(!chat)return null;const project=projects.find(item=>item.id===chat.projectId);return <AgentAccessDialog value={chat.agentAccess} parent={project?.agentAccess} disabled={activeInference.current.size>0||obsidianAccessBusy} onChange={agentAccess=>setChats(current=>current.map(item=>item.id===chat.id?{...item,agentAccess}:item))} onClose={()=>setAgentAccessChatId(null)}/>;})()}
+
       {projectEditor && (
         <ProjectEditorModal
           editor={projectEditor}

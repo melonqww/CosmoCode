@@ -10,7 +10,7 @@ A useful private report includes the version or commit, prerequisites, reproduct
 
 ## System and scope
 
-CosmoCode 0.6.0 is a Windows desktop application. React renders the interface, Tauri/Rust handles native operations and storage, and a bundled Node adapter executes tools and integrations. A local llama.cpp server runs compatible GGUF models. Existing Ollama weight stores can be read without contacting an Ollama service. API inference, search, catalogs, runtime installation, and optional integrations can contact external services.
+CosmoCode 0.6.1 is a Windows desktop application. React renders the interface, Tauri/Rust handles native operations and storage, and a bundled Node adapter executes tools and integrations. A local llama.cpp server runs compatible GGUF models. Existing Ollama weight stores can be read without contacting an Ollama service. API inference, search, catalogs, runtime installation, and optional integrations can contact external services.
 
 Assets include project and vault files, conversations, credentials, download/update integrity, Git operations, and execution under the user's account. Application code, build scripts, packaging, and dependency preparation are within review scope. Third-party services are separate systems, but unsafe use of them by CosmoCode remains in scope.
 

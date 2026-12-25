@@ -281,7 +281,15 @@ pub(super) fn installed_ggufs(root: &Path, wanted: Option<&str>) -> Result<Vec<L
             if is_projector(&model.path) {
                 continue;
             }
-            let Some(parts) = shards(&model.path) else {
+            let declared_image = super::image_catalog::declared_primary(&entry, model);
+            if super::image_catalog::curated_revision(&entry) && !declared_image {
+                continue;
+            }
+            let parts = if declared_image {
+                vec![model.path.clone()]
+            } else if let Some(parts) = shards(&model.path) {
+                parts
+            } else {
                 continue;
             };
             let name = entry
@@ -297,6 +305,12 @@ pub(super) fn installed_ggufs(root: &Path, wanted: Option<&str>) -> Result<Vec<L
             let Some(files) = parts.iter().map(|p| resolve(p)).collect::<Option<Vec<_>>>() else {
                 continue;
             };
+            let pinned_image = files
+                .first()
+                .and_then(|f| super::image_catalog::pinned_primary_valid(f));
+            if (declared_image && pinned_image != Some(true)) || pinned_image == Some(false) {
+                continue;
+            }
             let mut hash = Sha256::new();
             hash.update(&entry.revision);
             hash.update(&name);
@@ -311,12 +325,22 @@ pub(super) fn installed_ggufs(root: &Path, wanted: Option<&str>) -> Result<Vec<L
                 .unwrap_or_else(|e| e.into_inner())
                 .get(&digest)
                 .cloned();
-            let is_image_task =
-                crate::models_registry::image_params::is_local_image_task(&entry.task);
+            // A repository task alone does not turn a text encoder into diffusion weights.
+            let is_image_task = pinned_image == Some(true);
             let meta = if let Some(m) = cached {
                 m
             } else {
-                let Ok(m) = crate::gguf::inspect(&files) else {
+                let m = if pinned_image == Some(true)
+                    && !model.path.to_ascii_lowercase().ends_with(".gguf")
+                {
+                    crate::gguf::Metadata {
+                        bytes: model.bytes,
+                        split_count: 1,
+                        ..Default::default()
+                    }
+                } else if let Ok(meta) = crate::gguf::inspect(&files) {
+                    meta
+                } else {
                     continue;
                 };
                 let is_diffusion = is_image_task

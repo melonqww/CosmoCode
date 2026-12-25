@@ -1,5 +1,6 @@
 import {t} from "../i18n";
 const labels: Record<string,string> = {
+ IMAGE_REFERENCE_UNSUPPORTED:"Эта локальная модель настроена для генерации из текста, а не для редактирования по изображению.", IMAGE_MODEL_PATH_INVALID:"Папка или файл модели не прошли проверку безопасности. Выберите безопасное расположение модели.", IMAGE_COMPONENT_UNVERIFIED:"Дополнительный файл не прошёл проверку совместимости или расположения.",
  CREDENTIAL_ENDPOINT_CHANGED:"Адрес провайдера изменился. Сохраните ключ заново для этого адреса.",
  CREDENTIAL_ENDPOINT_INVALID:"Некорректный адрес API-провайдера.", CREDENTIAL_PROVIDER_MISSING:"API-провайдер не настроен.", CREDENTIAL_WRITE_ONLY:"Ключ можно изменить только через защищённый ввод.", CREDENTIAL_INVALID:"Некорректное значение API-ключа.",
  RUNTIME_CANCELLED:"Установка отменена", RUNTIME_INTEGRITY_FAILED:"Проверка целостности движка не пройдена.", RUNTIME_DOWNLOAD_SIZE:"Размер загрузки движка не совпадает с проверенным.", RUNTIME_DOWNLOAD_FAILED:"Не удалось загрузить движок изображений. Повторите попытку.",

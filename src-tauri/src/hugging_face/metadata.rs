@@ -279,5 +279,6 @@ pub(crate) fn normalize(data: &Value) -> Option<Model> {
         task: data["pipeline_tag"].as_str().unwrap_or("").into(),
         downloads: data["downloads"].as_u64().unwrap_or(0),
         gated: data["gated"].as_bool() == Some(true) || data["gated"].is_string(),
+        image_companion_bytes: None,
     })
 }

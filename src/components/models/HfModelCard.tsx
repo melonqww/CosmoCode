@@ -4,7 +4,9 @@ import { locale, t } from "../../i18n";
 import { hfRepo, useHfFiles, type HfModel } from "../../lib/huggingFace";
 import { modelCatalog, installedModel } from "../../lib/modelCatalog";
 import type { ModelSetupState } from "../../lib/modelSetup";
-import type { SpeedData } from "../../lib/modelSpeed";
+import { measuredImageSpeed, type SpeedData } from "../../lib/modelSpeed";
+import { ImageSpeedValue } from "./ImageSpeedValue";
+import { MissingComponentsBanner } from "./MissingComponentsBanner";
 import {
   estimateCatalogSpeed,
   estimateQuantBytes,
@@ -66,6 +68,7 @@ export function HfModelCard({
     found &&
     (hfRepo(found.name) !== null || modelCatalog.some((known) => installedModel([found], known.localModel)));
   const bytes = found?.size ?? variant?.bytes ?? (model.libraryId ? model.variants[0]?.bytes : null);
+  const isImage=model.task === "text-to-image" || found?.capabilities?.includes("image-generation") === true;
   const installable = isModelInstallable(model);
   const modelCompatible = isModelCompatible(model);
   const variantIncompatible = installable && !!variant && !variant.complete;
@@ -85,7 +88,7 @@ export function HfModelCard({
   const precisionBits = variant ? quantPrecisionBits(variant.quant) : null;
 
   const loadInfo = (() => {
-    if (!modelCompatible || variantIncompatible || !estimatedBytesForLoad || !speedData?.deviceInfo?.ramGB)
+    if (isImage || !modelCompatible || variantIncompatible || !estimatedBytesForLoad || !speedData?.deviceInfo?.ramGB)
       return null;
     const ramGB = speedData.deviceInfo.ramGB;
     const vramGB = speedData.deviceInfo.gpus?.reduce((sum, gpu) => sum + (gpu.totalGB ?? 0), 0) ?? 0;
@@ -183,8 +186,9 @@ export function HfModelCard({
           </span>
         )}
         <span>{t(model.family)}</span>
-        {(entry.localTag || model.format || model.variants.length > 0) && (
-          <span>{entry.localTag ? "GGUF" : model.format || "GGUF"}</span>
+        {isImage && <span>{t("Генерация картинок")}</span>}
+        {(model.format || (!isImage && (entry.localTag || model.variants.length > 0))) && (
+          <span>{model.format || "GGUF"}</span>
         )}
         {model.gated && <span>{t("Требуется доступ")}</span>}
         {(!modelCompatible || variantIncompatible) && (
@@ -206,6 +210,8 @@ export function HfModelCard({
             {loadInfo.label}
           </span>
         )}
+        {isImage && <ImageSpeedValue sample={measuredImageSpeed(found,speedData)}/>}
+        {(model.imageCompanionBytes ?? 0) > 0 && <span data-tooltip={t("Required compatible VAE and text encoder; download after primary model")}>{t("Additional files: {{size}} GiB",{size:((model.imageCompanionBytes ?? 0)/1024**3).toLocaleString(locale(),{maximumFractionDigits:1})})}</span>}
         {modelCompatible && !variantIncompatible && selectedSpeed && (
           <span
             className="catalog-tag-speed"
@@ -227,9 +233,9 @@ export function HfModelCard({
       </div>
       {variants.length > 0 && (
         <div className="catalog-variant">
-          <span>{t("Квантование")}</span>
+          <span>{isImage?t("Weight variant"):t("Квантование")}</span>
           <CatalogSelect
-            label={t("Квантование {{name}}", { name: model.name })}
+            label={isImage?t("Weight variant"):t("Квантование {{name}}", { name: model.name })}
             value={variant?.quant ?? ""}
             onChange={setChoice}
             options={variants.map((item) => {
@@ -248,6 +254,7 @@ export function HfModelCard({
           />
         </div>
       )}
+      {isImage && found && !!found.missingComponents?.length && <MissingComponentsBanner model={found.name} components={found.missingComponents} onInstalled={()=>setup.refresh(true)}/>}
       {files.error && (
         <p className="catalog-error" role="alert">
           {t("Не удалось получить список файлов модели.")}
@@ -295,8 +302,8 @@ export function HfModelCard({
                 ? "На диске"
                 : installable
                   ? bytes
-                    ? "Размер файлов GGUF"
-                    : "Примерный размер GGUF"
+                    ? (isImage?"Model file size":"Размер файлов GGUF")
+                    : (isImage?"Estimated model file size":"Примерный размер GGUF")
                   : "Страница модели",
             )}
           </small>
@@ -304,7 +311,7 @@ export function HfModelCard({
         <div className="catalog-model-actions">
           {model.libraryId ||
           (!installable && !model.speechFiles?.length) ||
-          (!setup.connected && !entry.localTag && !model.speechFiles?.length) ? (
+          (!setup.connected && !isImage && !entry.localTag && !model.speechFiles?.length) ? (
             <RepositoryDownloadAction repo={model.id} />
           ) : model.speechFiles?.length ? (
             <SpeechCatalogAction model={model} />
@@ -357,7 +364,7 @@ export function HfModelCard({
                     : "Скачать модель",
               )}
               disabled={
-                !setup.connected ||
+                (!setup.connected && !isImage) ||
                 !!setup.starting ||
                 !!setup.deleting ||
                 model.gated ||

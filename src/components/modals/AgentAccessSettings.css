@@ -12,3 +12,8 @@
 .project-edit-modal{max-height:calc(100vh - 42px);overflow-y:auto;}
 
 .project-edit-modal .project-edit-actions{position:sticky;bottom:-1px;background:var(--side);padding-top:8px;z-index:1;}
+
+.agent-access-dialog{position:relative;border:1px solid var(--line-strong);background:var(--side);}
+.agent-access-dialog .agent-access-settings h3{padding-right:28px;}
+.agent-access-close{position:absolute;right:12px;top:12px;}
+.agent-access-dialog .project-edit-actions{justify-content:flex-end;margin-top:14px;}

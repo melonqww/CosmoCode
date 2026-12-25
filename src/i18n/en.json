@@ -3089,5 +3089,22 @@
   "Allow this exact public HTTPS page to be read and its bounded browser snapshot sent to the external API model.": "Allow this exact public HTTPS page to be read and its bounded browser snapshot sent to the external API model.",
   "Allow one read-only browser navigation to this exact public HTTPS URL. No site scripts, redirects, private network or credentials.": "Allow one read-only browser navigation to this exact public HTTPS URL. No site scripts, redirects, private network or credentials.",
   "Allow this exact browser snapshot to be used by the external API model.": "Allow this exact browser snapshot to be used by the external API model.",
-  "Confirm browser operation.": "Confirm browser operation."
+  "Confirm browser operation.": "Confirm browser operation.",
+  "Measured image time: {{width}}×{{height}}, {{steps}} steps, {{count}} successful images on this device": "Measured image time: {{width}}×{{height}}, {{steps}} steps, {{count}} successful images on this device",
+  "No successful image timing for this model on this device": "No successful image timing for this model on this device",
+  "≈ {{seconds}} s/image": "≈ {{seconds}} s/image",
+  "Image time not measured": "Image time not measured",
+  "Required compatible VAE and text encoder; download after primary model": "Required compatible VAE and text encoder; download after primary model",
+  "Additional files: {{size}} GiB": "Additional files: {{size}} GiB",
+  "Model category": "Model category",
+  "Text models": "Text models",
+  "Other models": "Other models",
+  "{{steps}} steps": "{{steps}} steps",
+  "Эта локальная модель настроена для генерации из текста, а не для редактирования по изображению.": "This local model is configured for text-to-image generation, not reference-image editing.",
+  "Папка или файл модели не прошли проверку безопасности. Выберите безопасное расположение модели.": "The model folder or file failed the safety check. Choose a safe model location.",
+  "Дополнительный файл не прошёл проверку совместимости или расположения.": "The companion file failed the compatibility or location check.",
+  "Curated order": "Curated order",
+  "Model file size": "Model file size",
+  "Estimated model file size": "Estimated model file size",
+  "Weight variant": "Weight variant"
 }

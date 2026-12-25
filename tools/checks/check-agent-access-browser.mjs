@@ -8,7 +8,11 @@ import {build} from 'esbuild';
 const out=path.resolve('Architecture/validation/agent-access-browser');fs.mkdirSync(out,{recursive:true});
 const entry=String.raw`
 import React,{useState} from 'react';import {createRoot} from 'react-dom/client';
-import {AgentAccessSettings} from './src/components/modals/AgentAccessSettings';
+import {AgentAccessDialog} from './src/components/modals/AgentAccessSettings';
+import {HeaderUtilityIcons} from './src/components/ui/HeaderUtilityIcons';
+import {ImageSpeedValue} from './src/components/models/ImageSpeedValue';
+import {HfModelCard} from './src/components/models/HfModelCard';
+import './src/components/models/ModelCatalog.css';
 import {TestEnvironmentBadge} from './src/components/app/TestEnvironmentBadge';
 import {AgentBrowserBadge} from './src/components/app/AgentBrowserBadge';
 import {ProjectEditorModal} from './src/components/modals/WorkspaceModals';
@@ -20,7 +24,7 @@ async function capture(name){globalThis.fixtureCaptureDone=false;globalThis.fixt
 const errors=[];window.addEventListener('error',event=>errors.push(event.error?.stack||String(event.error||event.message)));window.addEventListener('unhandledrejection',event=>errors.push(event.reason?.stack||String(event.reason)));
 const container=document.getElementById('fixture'),root=createRoot(container);const noop=()=>{};
 function Project(){const[editor,setEditor]=useState({id:'project',name:'Example project',emoji:'🚀',folders:['D:/fixture-project'],agentExcludedPaths:['D:/fixture-project/private']});globalThis.fixtureEditor=editor;return <ProjectEditorModal editor={editor} projects={[]} onChange={setEditor} onEmojiChange={noop} onAddFolder={noop} onAddExclusion={directory=>setEditor(prev=>({...prev,agentExcludedPaths:[...(prev.agentExcludedPaths??[]),directory?'D:/fixture-project/folder':'D:/fixture-project/secret.txt']}))} onDeleteProject={noop} onClose={noop} onSave={noop}/>;}
-function Chat(){const[value,setValue]=useState({obsidian:true});globalThis.chatAccess=value;return <div className="modal-backdrop"><section className="agent-access-dialog"><AgentAccessSettings value={value} parent={{obsidian:false}} onChange={setValue}/></section></div>;}
+function Chat(){const[value,setValue]=useState({obsidian:true});globalThis.chatAccess=value;const[open,setOpen]=useState(true);return open?<AgentAccessDialog value={value} parent={{obsidian:false}} onChange={setValue} onClose={()=>setOpen(false)}/>:<button id="access-reopen" onClick={()=>setOpen(true)}>Open</button>;}
 function Vault(){const[exclusions,setExclusions]=useState(['D:/fixture-vault/private.md']);globalThis.vaultExclusions=exclusions;return <div style={{display:'flex',height:'100vh',width:'100vw'}}><ObsidianWorkspace vaultPath="D:/fixture-vault" onVaultChange={noop} localModels={[]} materialChats={exclusions.length?[]:[{id:'ordinary',title:'Ordinary chat',allowAttachments:true,allowMaterials:true,autoEligible:true},{id:'project',title:'Project chat',allowAttachments:false,allowMaterials:true}]} agentExclusions={exclusions} onAgentExclusionsChange={setExclusions}/></div>;}
 async function run(){
  const params=new URLSearchParams(location.search);document.documentElement.dataset.theme=params.get('theme')||'dark';await initializeWorkspace();await setLanguage(params.get('lang')||'en');
@@ -38,7 +42,15 @@ async function run(){
  root.render(<Chat/>);await wait(()=>document.querySelector('.agent-access-dialog'));
  check(switches()[0].disabled&&switches()[0].getAttribute('aria-checked')==='false','project denial cannot be overridden in chat');
  switches()[2].click();await wait(()=>globalThis.chatAccess.materials===false);check(switches()[1].getAttribute('aria-checked')==='true','chat categories independent');
+ const done=document.querySelector('.agent-access-dialog .create-button');check(done&&getComputedStyle(done).backgroundColor===getComputedStyle(document.querySelector('.agent-access-dialog')).color,'styled primary Done');check(document.activeElement===done,'focus placed in access dialog');
  await capture('chat');
+ done.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));await wait(()=>document.querySelector('#access-reopen'));check(!document.querySelector('.agent-access-dialog'),'Escape dismisses dialog');
+ root.render(<div className="main-header"><div className="header-sidebar-controls"><button className="collapse-button main-collapse-button">Sidebar</button><HeaderUtilityIcons scope="fixture" githubAvailable tokensAvailable linksAvailable plans={[{id:"plan",title:"Completed",requestId:"r",createdAt:1,updatedAt:2,completedAt:2,completionReason:"completed",steps:[{id:"step",text:"Check",status:"completed"}]}]} onGithub={noop} onTokens={noop} onLinks={noop} agentAccessAvailable onAgentAccess={noop}/></div></div>);await wait(()=>document.querySelectorAll('.header-utility-icons button').length===5);
+ const controls=[...document.querySelectorAll('.header-utility-icons button')];check(controls[4].getAttribute('aria-label')===t('Agent data access'),'shield last in existing vertical group');check(controls.every((button,i)=>i===0||button.getBoundingClientRect().top>=controls[i-1].getBoundingClientRect().bottom),'all utility icons non-overlapping');
+ check(controls[0].getBoundingClientRect().top>=document.querySelector('.main-collapse-button').getBoundingClientRect().bottom,'utility group below sidebar icon');await capture('header');
+ root.render(<div><ImageSpeedValue sample={{model:'test',digest:'x',width:512,height:512,steps:4,count:2,generationMs:12300,updatedAt:1}}/><ImageSpeedValue sample={null}/></div>);await wait(()=>document.querySelectorAll('.catalog-tag-speed').length===2);check(document.body.innerText.includes('512×512')&&document.body.innerText.includes(t('Image time not measured')),'timing shows measured profile and no invented estimate');
+ const entry={id:'leejet/Z-Image-Turbo-GGUF',name:'Z-Image Turbo',family:'Z-Image',billions:6,task:'text-to-image',downloads:0,gated:false,imageCompanionBytes:2832585508,format:'GGUF',variants:[{quant:'Q4_K',files:['z_image_turbo-Q4_K.gguf'],bytes:3864250304,complete:true}]};const setup={models:[],downloads:[],busyModels:[],connected:false,start:tag=>{globalThis.imageCatalogDownload=tag;},refresh:noop};
+ root.render(<HfModelCard entry={entry} setup={setup} quants={[]} diskLimit="all" speedData={null} onDelete={noop}/>);await wait(()=>document.querySelector('.catalog-primary'));check(document.querySelector('.catalog-model-card').innerText.includes(t('Image time not measured'))&&document.querySelector('.catalog-model-card').innerText.includes(t('Генерация картинок'))&&document.querySelector('.catalog-model-card').innerText.includes(t('Model file size')),'image catalog card uses latency, image tag and format-neutral size');check(document.querySelector('.catalog-model-card').innerText.includes(t('Additional files: {{size}} GiB',{size:(entry.imageCompanionBytes/1024**3).toLocaleString(params.get('lang')||'en',{maximumFractionDigits:1})}))||document.querySelector('[data-tooltip="'+t('Required compatible VAE and text encoder; download after primary model')+'"]'),'pinned companion size is visible');document.querySelector('.catalog-primary').click();check(globalThis.imageCatalogDownload==='hf.co/leejet/Z-Image-Turbo-GGUF:Q4_K','exact primary tag sent for selected quant even without text runtime');await capture('image-catalog');
  root.render(<Vault/>);const note=await wait(()=>[...document.querySelectorAll('.obsidian-tree-row')].find(row=>row.innerText.includes('private')));
  check(note.querySelector('.obsidian-agent-denied')!==null,'excluded note marker visible in manual tree');
  note.click();await wait(()=>[...document.querySelectorAll('textarea')].some(el=>el.value.includes('Fixture manual note')));
@@ -51,12 +63,10 @@ async function run(){
  await capture('vault');
  document.querySelector('.obsidian-agent-exclusions summary').click();document.querySelector('.obsidian-agent-exclusions button').click();await wait(()=>globalThis.vaultExclusions.length===0);
  check(!document.querySelector('.obsidian-agent-denied'),'remove exclusion updates manual tree');
- const source=await wait(()=>document.querySelector('.obsidian-material-source button'));
- source.click();const choice=await wait(()=>[...document.querySelectorAll('.obsidian-material-source [role="menu"] button')].find(button=>button.textContent.trim()==='Project chat'));
- await capture('source');choice.click();await wait(()=>source.innerText.includes('Project chat'));check(true,'actual source-chat dropdown selects project chat');
+ check(!document.querySelector('.obsidian-material-source'),'vault source dropdown removed; automatic Storage scope');
 
  note.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:70,clientY:130}));const exclude=await wait(()=>[...document.querySelectorAll('.obsidian-context-menu button')].find(b=>b.textContent===t('Exclude from agent')));exclude.click();await wait(()=>globalThis.vaultExclusions.length===1);
- check(!!document.querySelector('.obsidian-agent-denied'),'context menu restores exclusion');await wait(()=>source.innerText.includes(t('Storage unavailable with file exclusions')));check(true,'revoking available source clears selection');
+ check(!!document.querySelector('.obsidian-agent-denied'),'context menu restores exclusion');check(!document.querySelector('.obsidian-material-source'),'revocation has no visible source selector');
  // Same actual header badge, only native storage backend is the isolated fixture.
  globalThis.testEnvState={exists:false};globalThis.testEnvCalls=[];
  root.render(<div style={{position:'absolute',right:20,top:20}}><TestEnvironmentBadge chatId="fixture-chat" projectId="fixture-project"/></div>);

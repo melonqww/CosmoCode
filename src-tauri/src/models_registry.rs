@@ -254,7 +254,11 @@ pub async fn local_image_capabilities(
 ) -> Result<Value, String> {
     if let Ok(gguf) = crate::model_library::gguf(&app, &model).await {
         if gguf.is_image_generator {
-            return Ok(local_sd_image_capabilities(true));
+            return Ok(local_sd_image_capabilities(
+                gguf.primary_file()
+                    .and_then(|p| crate::model_library::image_catalog::generation_recipe(p))
+                    .is_none(),
+            ));
         }
     }
     Ok(json!({

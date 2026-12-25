@@ -28,6 +28,7 @@ export function estimateQuantBytes(model: HfModel, quant: string, knownBytes: nu
 }
 
 export function variantBillions(model: HfModel, variant?: HfVariant | null): number {
+  if (model.task === "text-to-image") return Math.max(0,model.billions);
   if (variant?.files?.length) {
     for (const file of variant.files) {
       const base = file.split("/").pop() ?? file;
@@ -63,7 +64,7 @@ export function quantPrecisionBits(quant: string): number | null {
 }
 
 export function isModelInstallable(model: HfModel): boolean {
-  return model.variants.length > 0 && ["", "text-generation", "image-text-to-text"].includes(model.task);
+  return model.variants.length > 0 && (["", "text-generation", "image-text-to-text"].includes(model.task) || (model.task === "text-to-image" && (typeof model.imageCompanionBytes === "number" || !!model.localTag)));
 }
 
 export function isModelCompatible(model: HfModel): boolean {
@@ -83,7 +84,7 @@ export function filterModelVariants(
     (variant) =>
       (!compatibleOnly || variant.complete) &&
       (!quants.length || quants.includes(variant.quant)) &&
-      (diskLimit === "all" || (variant.bytes !== null && variant.bytes <= Number(diskLimit) * 1024 ** 3)),
+      (diskLimit === "all" || (variant.bytes !== null && variant.bytes + (model.imageCompanionBytes ?? 0) <= Number(diskLimit) * 1024 ** 3)),
   );
 }
 
@@ -116,6 +117,7 @@ function quantPreferenceRank(quant: string): number {
 
 export function pickDefaultVariant(variants: HfVariant[]): HfVariant | undefined {
   if (!variants.length) return undefined;
+  if (variants.some(v=>v.quant==="CHECKPOINT")) {const half=variants.find(v=>v.quant==="F16"&&v.complete);if(half)return half;}
   const compatible = variants.filter((variant) => variant.complete);
   const pool = compatible.length > 0 ? compatible : variants;
   const ranked = [...pool].sort((a, b) => {
@@ -180,7 +182,7 @@ export function estimateCatalogSpeed(
   speedData: SpeedData | null,
   localModels: LocalModel[],
 ): CatalogSpeedEstimate | null {
-  if (!isModelInstallable(model) && !model.localTag) return null;
+  if (model.task === "text-to-image" || (!isModelInstallable(model) && !model.localTag)) return null;
   if (/embed|\bbge\b|\bgte\b/i.test(`${model.id} ${model.name}`)) return null;
 
   const candidateTag = model.localTag ?? `hf.co/${model.id}:${quantName}`;

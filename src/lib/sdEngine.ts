@@ -163,6 +163,8 @@ export async function cancelSdEngineInstall(receipt?: string): Promise<void> {
 
 export function modelComponentError(reason: unknown): string {
   const raw = String(reason);
+  if(raw === "IMAGE_COMPONENT_UNVERIFIED") return t("Дополнительный файл не прошёл проверку совместимости или расположения.");
+  if(raw === "IMAGE_MODEL_PATH_INVALID") return t("Папка или файл модели не прошли проверку безопасности. Выберите безопасное расположение модели.");
   const download = /^Failed to download (.+?): ([\s\S]*)$/.exec(raw);
   if (download) return t("Не удалось загрузить {{filename}}: {{error}}", { filename: download[1], error: download[2].startsWith("DOWNLOAD_NETWORK:")?t("Соединение прервано. Скачанная часть сохранена; повторите загрузку для продолжения."):download[2] });
   const inspect = /^Failed to inspect (.+?): ([\s\S]*)$/.exec(raw);

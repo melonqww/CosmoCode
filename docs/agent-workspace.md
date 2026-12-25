@@ -1,4 +1,4 @@
-# Agent workspace in CosmoCode 0.6.0
+# Agent workspace in CosmoCode 0.6.1
 
 The **Test environment** is a disposable, app-managed workspace for a chat or agent. It is not a VM and does not replace the normal project shell.
 

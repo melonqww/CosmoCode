@@ -149,7 +149,18 @@ pub(crate) async fn run_local_sd_generation(
 ) -> Result<Vec<GeneratedImageRecord>, String> {
     let sd_cli = find_sd_cli(app).ok_or_else(|| "SD_RUNTIME_REQUIRED".to_owned())?;
     let gguf = crate::model_library::gguf(app, &request.model).await?;
+    if !gguf.is_image_generator {
+        return Err("IMAGE_MODEL_NOT_FOUND".into());
+    }
     let model_file = gguf.primary_file().ok_or("IMAGE_MODEL_NOT_FOUND")?.clone();
+    if crate::model_library::image_catalog::generation_recipe(&model_file).is_some()
+        && request
+            .reference_images
+            .as_ref()
+            .is_some_and(|images| !images.is_empty())
+    {
+        return Err("IMAGE_REFERENCE_UNSUPPORTED".into());
+    }
     let models_root = crate::storage::root(app)?.join("models");
     let missing = crate::model_library::components::detect_missing_components(
         &gguf.name,
@@ -177,18 +188,45 @@ pub(crate) async fn run_local_sd_generation(
             .as_nanos() as u64
             % 2_147_483_648
     });
+    let recipe = crate::model_library::image_catalog::generation_recipe(&model_file);
+    let dimensions_hint = if recipe.is_some_and(|r| r.default_size == 512) {
+        "sd15"
+    } else {
+        request.model.as_str()
+    };
     let (width, height) = dimensions_for_aspect(
         request.aspect_ratio.as_deref(),
         request.resolution.as_deref(),
-        &request.model,
+        dimensions_hint,
     );
-    let steps = quality_steps(
-        request.quality.as_deref(),
-        &request.model.to_ascii_lowercase(),
-    );
+    let model_lower = request.model.to_ascii_lowercase();
+    let steps = if let Some(recipe) = recipe.filter(|r| r.preferred_steps > 0) {
+        let base = recipe.preferred_steps;
+        match request.quality.as_deref() {
+            Some("draft" | "low") => (base / 2).max(2),
+            Some("high") => base.saturating_mul(3) / 2,
+            _ => base,
+        }
+    } else {
+        quality_steps(
+            request.quality.as_deref(),
+            if recipe.is_some_and(|r| r.fast) {
+                "turbo"
+            } else if recipe.is_some() {
+                "standard"
+            } else {
+                &model_lower
+            },
+        )
+    };
     let temp_guard = crate::runtime_install::TempDir::new(&std::env::temp_dir(), "cosmocode-sd-")?;
     let temp_dir = temp_guard.path().to_path_buf();
 
+    let timing_device = crate::model_speed::machine()
+        .await
+        .ok()
+        .and_then(|v| v["device"].as_str().map(str::to_owned));
+    let timing_runtime = crate::model_speed::image_runtime_identity(&sd_cli);
     let mut records = Vec::new();
     for idx in 0..count {
         let _lease = crate::resource_scheduler::acquire(
@@ -234,13 +272,35 @@ pub(crate) async fn run_local_sd_generation(
                 &companion_name,
                 ["vae", "clip_l", "clip_g", "t5xxl", "llm"],
             );
+        if let Some(roles) = crate::model_library::image_catalog::requires_roles(&model_file) {
+            let resolved = [
+                ("vae", &vae_file),
+                ("clip_l", &clip_l_file),
+                ("clip_g", &clip_g_file),
+                ("t5xxl", &t5_file),
+                ("llm", &llm_file),
+            ];
+            if roles.iter().any(|role| {
+                !resolved
+                    .iter()
+                    .any(|(name, path)| name == role && path.is_some())
+            }) {
+                return Err("IMAGE_COMPONENTS_REQUIRED".into());
+            }
+        }
         let has_companions = vae_file.is_some()
             || clip_l_file.is_some()
             || clip_g_file.is_some()
             || t5_file.is_some()
             || llm_file.is_some();
+        let checkpoint = recipe.map_or(!has_companions, |r| r.checkpoint);
+        cmd.arg(if checkpoint {
+            "-m"
+        } else {
+            "--diffusion-model"
+        })
+        .arg(&model_file);
         if has_companions {
-            cmd.arg("--diffusion-model").arg(&model_file);
             if let Some(ref f) = vae_file {
                 cmd.arg("--vae").arg(f);
             }
@@ -256,8 +316,17 @@ pub(crate) async fn run_local_sd_generation(
             if let Some(ref f) = llm_file {
                 cmd.arg("--llm").arg(f);
             }
-        } else {
-            cmd.arg("-m").arg(&model_file);
+        }
+        if let Some(recipe) = recipe {
+            if recipe.cfg > 0.0 {
+                cmd.arg("--cfg-scale")
+                    .arg(recipe.cfg.to_string())
+                    .arg("--sampling-method")
+                    .arg("euler");
+            }
+            if recipe.flow_shift > 0.0 {
+                cmd.arg("--flow-shift").arg(recipe.flow_shift.to_string());
+            }
         }
         cmd.arg("-p")
             .arg(&request.prompt)
@@ -277,6 +346,7 @@ pub(crate) async fn run_local_sd_generation(
         cmd.creation_flags(CREATE_NO_WINDOW);
 
         cmd.kill_on_drop(true);
+        let generation_started = std::time::Instant::now();
         let mut child = cmd.spawn().map_err(|e| format!("SD_LAUNCH_FAILED: {e}"))?;
 
         let (sender, mut output) = mpsc::channel(32);
@@ -370,6 +440,17 @@ pub(crate) async fn run_local_sd_generation(
             image: Some(rec.clone()),
             error: None,
         });
+        if let (Some(device), Some(runtime)) = (&timing_device, &timing_runtime) {
+            let _ = crate::model_speed::save_image(
+                app,
+                &rec,
+                &gguf.digest,
+                device,
+                runtime,
+                (width, height, steps),
+                generation_started.elapsed().as_millis() as u64,
+            );
+        }
         records.push(rec);
         drop(_lease);
         tokio::task::yield_now().await;

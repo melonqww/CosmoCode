@@ -19,6 +19,7 @@ export type HfModel = {
   localTag?: string;
   speechFiles?: string[];
   libraryId?: string;
+  imageCompanionBytes?: number;
 };
 export type HfQuery = {
   search: string;
@@ -36,7 +37,7 @@ export type HfQuery = {
 };
 export type HfPage = { items: HfModel[]; nextCursor: string | null; scanned: number; stale: boolean; partialErrors?: number };
 const pageRequests = new Map<string, Promise<HfPage>>();
-const cacheKey = "cosmocode.hf-pages.cache.v2";
+const cacheKey = "cosmocode.hf-pages.cache.v3";
 type SavedPage = { key: string; at: number; page: HfPage };
 let savedPages: SavedPage[] = [];
 try {
@@ -209,7 +210,7 @@ export function localHfModels(models: LocalModel[]): HfModel[] {
       family: /deepseek/i.test(model.name) ? "DeepSeek" : familyForLocal(model.details?.family ?? model.name),
       billions,
       variants: [{ quant, files: [], bytes: model.size ?? null, complete: true }],
-      task: "",
+      task: model.capabilities?.includes("image-generation") ? "text-to-image" : "",
       downloads: 0,
       gated: false,
       censorship,

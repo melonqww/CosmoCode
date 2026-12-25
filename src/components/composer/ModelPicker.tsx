@@ -1,3 +1,5 @@
+import { ImageSpeedValue } from "../models/ImageSpeedValue";
+import { measuredImageSpeed } from "../../lib/modelSpeed";
 import { ApiModelPrice } from "../models/ApiModelPrice";
 import { ModelCapabilityIcons } from "../models/ModelCapabilityIcons";
 import { chatModel } from "../../lib/chatModel";
@@ -282,7 +284,7 @@ export function ModelPicker({
                     );
                 const speed = speedConfig ? modelSpeed(model, speedCache.data, speedConfig) : null;
                 const isDirectLocal =
-                  model.name.startsWith("gguf:") ||
+                  isImageGen || model.name.startsWith("gguf:") ||
                   model.name.startsWith("local:") ||
                   model.name.startsWith("local-image:");
                 const unavailableTooltip = needsSdEngine
@@ -320,6 +322,7 @@ export function ModelPicker({
                         <small>
                           {subLabel}
                           {!unavailable && speed && <ModelSpeedValue speed={speed} />}
+                          {!unavailable && isImageGen && <ImageSpeedValue sample={measuredImageSpeed(model,speedCache.data)}/>}
                         </small>
                         <ModelCapabilityIcons
                           modalities={resolveLocalModelModalities(model)}

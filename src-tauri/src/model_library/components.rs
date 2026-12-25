@@ -126,6 +126,9 @@ pub(crate) fn find_model_companions<const N: usize>(
     model: &str,
     roles: [&str; N],
 ) -> [Option<PathBuf>; N] {
+    if let Some(pinned) = super::image_catalog::companions(exclude, roles) {
+        return pinned;
+    }
     let name = model.to_ascii_lowercase();
     let mut found: [Option<PathBuf>; N] = std::array::from_fn(|_| None);
     for dir in dirs {
@@ -199,6 +202,9 @@ pub(crate) fn detect_missing_components(
     model_file: &Path,
     models_root: &Path,
 ) -> Vec<MissingComponent> {
+    if let Some(pinned) = super::image_catalog::missing(model_file) {
+        return pinned;
+    }
     let fname_lower = model_file
         .file_name()
         .and_then(|s| s.to_str())
@@ -429,6 +435,9 @@ pub async fn install_model_components(
             let url = super::manifest::resolve_url(&repo, &revision, &file.path)?;
             let dest = super::vision_projectors::ensure_cache_file(&models_root, &file)?;
             (dest, file, url)
+        } else if super::image_catalog::is_pinned(&primary) {
+            super::image_catalog::resolve_companion(&primary, comp)
+                .ok_or("IMAGE_COMPONENT_UNVERIFIED")?
         } else {
             let dest = target_dir.join(&comp.filename);
             let source = tokio::select! {

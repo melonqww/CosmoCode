@@ -127,6 +127,145 @@ pub fn save(
     }
     Ok(())
 }
+// Separate measured image latency from token throughput; one row per successful image.
+fn initialize_image(db: &Connection) -> Result<(), String> {
+    db.execute_batch("CREATE TABLE IF NOT EXISTS image_speed_samples(id TEXT PRIMARY KEY,model TEXT NOT NULL,digest TEXT NOT NULL,device TEXT NOT NULL,runtime TEXT NOT NULL,width INTEGER NOT NULL,height INTEGER NOT NULL,steps INTEGER NOT NULL,ms INTEGER NOT NULL,updated_at INTEGER NOT NULL);").map_err(|e|e.to_string())
+}
+#[allow(clippy::too_many_arguments)] // Explicit immutable sample identity and generation settings.
+fn record_image(
+    db: &Connection,
+    id: &str,
+    model: &str,
+    digest: &str,
+    device: &str,
+    runtime: &str,
+    dimensions: (u32, u32, u32),
+    ms: u64,
+    at: u64,
+) -> Result<(), String> {
+    if ms == 0 || ms > 86_400_000 || dimensions.0 == 0 || dimensions.1 == 0 || dimensions.2 == 0 {
+        return Ok(());
+    }
+    initialize_image(db)?;
+    db.execute(
+        "INSERT OR IGNORE INTO image_speed_samples VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
+        params![
+            id,
+            model,
+            digest,
+            device,
+            runtime,
+            dimensions.0,
+            dimensions.1,
+            dimensions.2,
+            ms as i64,
+            at as i64
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+    db.execute("DELETE FROM image_speed_samples WHERE id IN (SELECT id FROM image_speed_samples ORDER BY updated_at DESC LIMIT -1 OFFSET 256)",[]).map_err(|e|e.to_string())?;
+    Ok(())
+}
+/// Timing identity is a metadata snapshot, not a runtime trust decision. Actual generation
+/// still calls sd_runtime::trusted_in and hashes the full runtime. Speed refreshes must not
+/// hash gigabytes of CUDA libraries after every ordinary token response.
+pub fn image_runtime_identity(path: &std::path::Path) -> Option<String> {
+    let path = path.canonicalize().ok()?;
+    let root = path.parent()?;
+    let receipt = root.join("engine-meta.json");
+    let md = std::fs::symlink_metadata(&receipt).ok()?;
+    if !md.is_file() || md.file_type().is_symlink() || md.len() > 128 * 1024 {
+        return None;
+    }
+    let bytes = std::fs::read(receipt).ok()?;
+    let doc: Value = serde_json::from_slice(&bytes).ok()?;
+    if doc["version"] != crate::sd_runtime::TAG {
+        return None;
+    }
+    let files = doc["files"].as_object()?;
+    if files.is_empty() || files.len() > 512 || !files.contains_key(path.file_name()?.to_str()?) {
+        return None;
+    }
+    let mut keys = files.keys().collect::<Vec<_>>();
+    keys.sort_unstable();
+    let mut hash = Sha256::new();
+    hash.update(env!("CARGO_PKG_VERSION"));
+    hash.update(format!("{path:?}"));
+    hash.update(bytes);
+    for name in keys {
+        if name.is_empty()
+            || name.len() > 200
+            || name.contains(['/', '\\', ':'])
+            || name == "."
+            || name == ".."
+        {
+            return None;
+        }
+        let candidate = root.join(name);
+        let md = std::fs::symlink_metadata(&candidate).ok()?;
+        if !md.is_file() || md.file_type().is_symlink() {
+            return None;
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            if md.file_attributes() & 0x400 != 0 {
+                return None;
+            }
+        }
+        hash.update(format!("{name}:{:?}:{}", md.modified().ok()?, md.len()));
+    }
+    Some(format!("{:x}", hash.finalize()))
+}
+fn current_image_runtime_identity(app: &tauri::AppHandle) -> Option<String> {
+    use tauri::Manager;
+    let candidates = [
+        crate::storage::root(app).ok(),
+        app.path().resource_dir().ok(),
+    ];
+    let name = if cfg!(windows) {
+        "sd-cli.exe"
+    } else {
+        "sd-cli"
+    };
+    for root in candidates.into_iter().flatten() {
+        if let Some(identity) = image_runtime_identity(&root.join("sd").join(name)) {
+            return Some(identity);
+        }
+    }
+    None
+}
+pub fn save_image(
+    app: &tauri::AppHandle,
+    record: &crate::image_inference::GeneratedImageRecord,
+    digest: &str,
+    device: &str,
+    runtime: &str,
+    dimensions: (u32, u32, u32),
+    ms: u64,
+) -> Result<(), String> {
+    let db = crate::storage::workspace_db(&crate::storage::root(app)?)?;
+    record_image(
+        &db,
+        &record.id,
+        &record.model,
+        digest,
+        device,
+        runtime,
+        dimensions,
+        ms,
+        record.created_at,
+    )?;
+    let _ = app.emit("cosmocode-model-speed-updated", ());
+    Ok(())
+}
+fn image_rows(db: &Connection, device: &str, runtime: &str) -> Result<Vec<Value>, String> {
+    initialize_image(db)?;
+    let mut stmt=db.prepare("SELECT model,digest,width,height,steps,AVG(ms),COUNT(*),MAX(updated_at) FROM image_speed_samples WHERE device=?1 AND runtime=?2 GROUP BY model,digest,width,height,steps ORDER BY MAX(updated_at) DESC").map_err(|e|e.to_string())?;
+    let rows=stmt.query_map(params![device,runtime],|row|Ok(json!({"model":row.get::<_,String>(0)?,"digest":row.get::<_,String>(1)?,"width":row.get::<_,u32>(2)?,"height":row.get::<_,u32>(3)?,"steps":row.get::<_,u32>(4)?,"generationMs":row.get::<_,f64>(5)?,"count":row.get::<_,i64>(6)?,"updatedAt":row.get::<_,i64>(7)?}))).map_err(|e|e.to_string())?;
+    rows.collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())
+}
 #[tauri::command]
 pub async fn model_speed_history(app: tauri::AppHandle) -> Result<Value, String> {
     let mut data = machine().await?;
@@ -137,12 +276,23 @@ pub async fn model_speed_history(app: tauri::AppHandle) -> Result<Value, String>
     data["profiles"] = crate::storage::preference(&app, "cosmocode.model-runtime.v1")?;
     data["speech"] = crate::storage::preference(&app, crate::speech::SETTINGS_KEY)?;
     data["thinking"] = crate::storage::preference(&app, "cosmocode.thinking-controls.v1")?;
-    data["samples"] = json!(tauri::async_runtime::spawn_blocking(move || {
-        let db = crate::storage::workspace_db(&crate::storage::root(&app)?)?;
-        rows(&db)
-    })
-    .await
-    .map_err(|e| e.to_string())??);
+    let device = data["device"].as_str().unwrap_or_default().to_owned();
+    let (samples, image_samples) =
+        tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
+            let db = crate::storage::workspace_db(&crate::storage::root(&app)?)?;
+            let runtime = current_image_runtime_identity(&app);
+            Ok((
+                rows(&db)?,
+                runtime
+                    .map(|id| image_rows(&db, &device, &id))
+                    .transpose()?
+                    .unwrap_or_default(),
+            ))
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+    data["samples"] = json!(samples);
+    data["imageSamples"] = json!(image_samples);
     Ok(data)
 }
 // Opt-in debug verification exercises the real inference/meter/storage path.
@@ -195,7 +345,25 @@ pub fn verify_native(app: &tauri::AppHandle, report: String) {
                 }
                 }
             }
+            let mut image_catalog_verification=Value::Null;
+            if crate::verification_mode()&&std::env::var("COSMOCODE_VERIFY_IMAGE_CATALOG").as_deref()==Ok("1"){
+                let models=crate::model_library::image_catalog::models();let mut checked=0;
+                for model in &models{for variant in &model.variants{let tag=format!("hf.co/{}:{}",model.id,variant.quant);crate::hugging_face::validate_download(&app,&tag).await?;checked+=1;}}
+                let invalid=format!("hf.co/{}:not-real",models[0].id);if crate::hugging_face::validate_download(&app,&invalid).await.is_ok(){return Err("Invalid image quant passed native download validation".to_owned());}
+                image_catalog_verification=json!({"models":models.len(),"verifiedDownloadTags":checked,"invalidRejected":true,"weightsDownloaded":false});
+            }
+            let mut image_verification=Value::Null;
+            if crate::verification_mode() {
+                if let Ok(model)=std::env::var("COSMOCODE_VERIFY_IMAGE_MODEL") {
+                    if !model.starts_with("local-image:"){return Err("Verification requires an isolated local image model".to_owned());}
+                    let request=serde_json::from_value(json!({"requestId":"native-image-verify","chatId":"native-image-verify","model":model,"apiProtocol":"local-sd","prompt":"A single green apple on a white table, product photograph","aspectRatio":"1:1","resolution":"512","quality":"draft","count":1})).map_err(|e|e.to_string())?;
+                    let out=tokio::time::timeout(Duration::from_secs(180),crate::image_inference::generate_images(app.clone(),request,tauri::ipc::Channel::new(|_|Ok(())),app.state::<crate::image_inference::ImageInferenceState>())).await.map_err(|_|"Image verification timeout".to_string())?.map_err(|e|format!("{e:?}"))?;
+                    if out.images.len()!=1{return Err("Expected one successful native image".to_owned());}
+                    image_verification=json!({"count":out.images.len(),"width":out.images[0].width,"height":out.images[0].height,"format":out.images[0].format});
+                }
+            }
             let data = model_speed_history(app.clone()).await?;
+            if !image_verification.is_null()&&data["imageSamples"].as_array().is_none_or(|rows|rows.is_empty()){return Err("Native result not recorded in image speed history".to_owned());}
             let mut thinking_support=Value::Null;
             if std::env::var("COSMOCODE_VERIFY_THINKING").as_deref()==Ok("1") {
                 let model=std::env::var("COSMOCODE_VERIFY_SPEED_MODEL").map_err(|e|e.to_string())?;
@@ -206,7 +374,7 @@ pub fn verify_native(app: &tauri::AppHandle, report: String) {
                 }
                 if !matches!(thinking_support["mode"].as_str(),Some("configurable"|"always")){return Err(format!("Reasoning detection not confirmed: {thinking_support}"));}
             }
-            Ok::<_,String>(json!({"ok":true,"cache":data,"response":response_summary,"thinkingSupport":thinking_support}))
+            Ok::<_,String>(json!({"ok":true,"cache":data,"imageVerification":image_verification,"imageCatalogVerification":image_catalog_verification,"response":response_summary,"thinkingSupport":thinking_support}))
         }.await;
         let report_value = result.unwrap_or_else(|error| json!({"ok":false,"error":error}));
         let _ = std::fs::write(report, report_value.to_string());
@@ -278,5 +446,102 @@ mod tests {
         assert!(!record_at(&db, "bad", &sample, 0, 0.0, 4).unwrap());
         drop(db);
         std::fs::remove_file(path).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod image_speed_tests {
+    use super::*;
+    #[test]
+    fn image_runtime_identity_changes_with_receipt_or_files_without_hashing_weights() {
+        let temp = crate::runtime_install::TempDir::new(
+            &std::env::temp_dir(),
+            "cosmocode-image-identity-",
+        )
+        .unwrap();
+        let root = temp.path();
+        let path = root.join("sd-cli.exe");
+        std::fs::write(&path, b"fixture").unwrap();
+        std::fs::write(root.join("engine.dll"), b"fixture").unwrap();
+        let mut receipt = json!({"version":crate::sd_runtime::TAG,"files":{"sd-cli.exe":"fake","engine.dll":"fake"}});
+        std::fs::write(root.join("engine-meta.json"), receipt.to_string()).unwrap();
+        let first = image_runtime_identity(&path).unwrap();
+        std::fs::write(root.join("engine.dll"), b"different length").unwrap();
+        assert_ne!(image_runtime_identity(&path).unwrap(), first);
+        receipt["version"] = json!("wrong");
+        std::fs::write(root.join("engine-meta.json"), receipt.to_string()).unwrap();
+        assert!(image_runtime_identity(&path).is_none());
+    }
+    #[test]
+    fn image_measurements_deduplicate_and_keep_profiles_separate() {
+        let db = Connection::open_in_memory().unwrap();
+        for (id, ms) in [("a", 1000), ("b", 3000), ("b", 8000)] {
+            record_image(
+                &db,
+                id,
+                "model",
+                "digest",
+                "device",
+                "runtime",
+                (512, 512, 4),
+                ms,
+                1,
+            )
+            .unwrap();
+        }
+        record_image(
+            &db,
+            "c",
+            "model",
+            "digest",
+            "device",
+            "runtime",
+            (1024, 512, 8),
+            4000,
+            2,
+        )
+        .unwrap();
+        record_image(
+            &db,
+            "d",
+            "model",
+            "digest",
+            "other",
+            "runtime",
+            (512, 512, 4),
+            8000,
+            3,
+        )
+        .unwrap();
+        record_image(
+            &db,
+            "e",
+            "model",
+            "digest",
+            "device",
+            "other",
+            (512, 512, 4),
+            8000,
+            4,
+        )
+        .unwrap();
+        record_image(
+            &db,
+            "f",
+            "model",
+            "digest",
+            "device",
+            "runtime",
+            (512, 512, 4),
+            0,
+            5,
+        )
+        .unwrap();
+        let rows = image_rows(&db, "device", "runtime").unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0]["generationMs"], 4000.0);
+        assert_eq!(rows[1]["generationMs"], 2000.0);
+        assert_eq!(rows[1]["count"], 2);
+        assert!(image_rows(&db, "wrong", "runtime").unwrap().is_empty());
     }
 }

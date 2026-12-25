@@ -16,6 +16,7 @@ use tokio::sync::Notify;
 
 pub(crate) mod components;
 mod download;
+pub(crate) mod image_catalog;
 mod inventory;
 mod manifest;
 mod variants;
@@ -163,6 +164,9 @@ fn repository_cache() -> &'static Mutex<HashMap<String, (std::time::Instant, Rep
 pub async fn model_repository_files(repo: String) -> Result<Repository, String> {
     if !crate::hugging_face::valid_repo(&repo) {
         return Err("Некорректный репозиторий".into());
+    }
+    if let Some(source) = image_catalog::repository(&repo) {
+        return Ok(source);
     }
     if let Ok(cache) = repository_cache().lock() {
         if let Some((at, source)) = cache.get(&repo) {
@@ -862,7 +866,15 @@ impl LocalGguf {
         });
         if self.is_image_generator {
             v["capabilities"] = serde_json::json!(["image-generation"]);
-            v["inputModalities"] = serde_json::json!(["text", "image"]);
+            v["inputModalities"] = if self
+                .primary_file()
+                .and_then(|p| image_catalog::generation_recipe(p))
+                .is_some()
+            {
+                serde_json::json!(["text"])
+            } else {
+                serde_json::json!(["text", "image"])
+            };
             v["outputModalities"] = serde_json::json!(["image"]);
             let has_quant = v
                 .pointer("/details/quantization_level")
@@ -927,7 +939,13 @@ pub(crate) async fn download_gguf_tag(
         _ = cancel.notified() => return Err("cancelled".into()),
         value = model_repository_files(repo.to_string()) => value.map_err(|_| "hf_network".to_string())?,
     };
-    let selected = pick_gguf_variant_files(&source.files, quant);
+    if crate::models_registry::image_params::is_local_image_task(&source.task)
+        && image_catalog::repository(&source.repo).is_none()
+    {
+        return Err("hf_no_variant".into());
+    }
+    let selected = image_catalog::primary_variant(&source.repo, quant)
+        .unwrap_or_else(|| pick_gguf_variant_files(&source.files, quant));
     if selected.is_empty() {
         return Err("hf_no_variant".into());
     }
@@ -949,11 +967,25 @@ pub(crate) async fn download_gguf_tag(
         .read_timeout(Duration::from_secs(60))
         .build()
         .map_err(|e| e.to_string())?;
+    let pinned_image = image_catalog::repository(&source.repo).is_some();
+    if pinned_image
+        && fs::canonicalize(&folder)
+            .ok()
+            .as_ref()
+            .and_then(|p| p.parent())
+            != Some(base.as_path())
+    {
+        return Err("IMAGE_MODEL_PATH_INVALID".into());
+    }
     let mut completed = 0u64;
     on_progress("downloading", 0, total);
     let mut last = std::time::Instant::now();
     for entry in &selected {
-        let path = folder.join(&entry.path);
+        let path = if pinned_image {
+            image_catalog::prepare_download_path(&folder, &entry.path)?
+        } else {
+            folder.join(&entry.path)
+        };
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }

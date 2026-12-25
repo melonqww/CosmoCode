@@ -4,7 +4,7 @@ Work inside this repository's checkout. Preserve existing changes, user data, an
 
 ## Build
 
-The current version is 0.6.0. Keep it unchanged until the maintainer requests another version change. Identify local rebuilds by their SHA-256 and build record. Keep public documentation consistent with the application manifests.
+The current version is 0.6.1. Keep it unchanged until the maintainer requests another version change. Identify local rebuilds by their SHA-256 and build record. Keep public documentation consistent with the application manifests.
 
 Prepare dependencies and adapters as described in `CONTRIBUTING.md`. After changes, build the application with this command:
 

@@ -3089,5 +3089,22 @@
   "Allow this exact public HTTPS page to be read and its bounded browser snapshot sent to the external API model.": "Разрешить чтение этой точной публичной HTTPS-страницы и передачу ограниченного снимка внешней API-модели.",
   "Allow one read-only browser navigation to this exact public HTTPS URL. No site scripts, redirects, private network or credentials.": "Разрешить одно чтение по этому точному публичному HTTPS-адресу. Без скриптов сайта, перенаправлений, частной сети и учётных данных.",
   "Allow this exact browser snapshot to be used by the external API model.": "Разрешить использование этого конкретного снимка браузера внешней API-моделью.",
-  "Confirm browser operation.": "Подтвердить действие браузера."
+  "Confirm browser operation.": "Подтвердить действие браузера.",
+  "Measured image time: {{width}}×{{height}}, {{steps}} steps, {{count}} successful images on this device": "Измеренное время: {{width}}×{{height}}, {{steps}} шагов, {{count}} успешно созданных изображений на этом устройстве",
+  "No successful image timing for this model on this device": "Нет замеров успешной генерации этой модели на данном устройстве",
+  "≈ {{seconds}} s/image": "≈ {{seconds}} с/изображение",
+  "Image time not measured": "Время генерации не измерено",
+  "Required compatible VAE and text encoder; download after primary model": "Необходимые совместимые VAE и текстовый энкодер; скачиваются после основной модели",
+  "Additional files: {{size}} GiB": "Доп. файлы: {{size}} ГиБ",
+  "Model category": "Категория моделей",
+  "Text models": "Текстовые модели",
+  "Other models": "Другие модели",
+  "{{steps}} steps": "{{steps}} шагов",
+  "Эта локальная модель настроена для генерации из текста, а не для редактирования по изображению.": "Эта локальная модель настроена для генерации из текста, а не для редактирования по изображению.",
+  "Папка или файл модели не прошли проверку безопасности. Выберите безопасное расположение модели.": "Папка или файл модели не прошли проверку безопасности. Выберите безопасное расположение модели.",
+  "Дополнительный файл не прошёл проверку совместимости или расположения.": "Дополнительный файл не прошёл проверку совместимости или расположения.",
+  "Curated order": "Порядок каталога",
+  "Model file size": "Размер файлов модели",
+  "Estimated model file size": "Примерный размер файлов модели",
+  "Weight variant": "Вариант весов"
 }
