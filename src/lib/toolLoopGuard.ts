@@ -199,6 +199,11 @@ export class ToolLoopGuard {
   key(name: string, args: Record<string, unknown>): string {
     const canonical = { ...args };
     if (typeof canonical.path === "string") canonical.path = normalizedPath(canonical.path);
+    if (name === "read_text_file" && canonical.head === undefined && canonical.tail === undefined) {
+      // These aliases are the same native read, not a new attempt.
+      canonical.startLine ??= 1;
+      canonical.lineCount ??= 200;
+    }
     if (name === "ask_user" && typeof canonical.question === "string") {
       canonical.question = clarificationKey(canonical.question);
       delete canonical.options;
@@ -260,6 +265,8 @@ export class ToolLoopGuard {
     if (failure?.epoch === this.epoch && !retryableRead)
       return "Этот вызов уже завершился ошибкой без изменения ситуации. Используй сохранённую причину, исправь параметры или проверь состояние; неизменённый вызов не выполняется.";
     const previous = this.attempts.get(key);
+    if (previous?.epoch === this.epoch && previous.count >= 2 && name === "read_text_file")
+      return "This exact read range was already attempted twice without a file change. Use the saved visible lines, the nextStartLine cursor with a smaller lineCount, or code_search. Do not repeat the same range.";
     if (previous?.epoch === this.epoch && previous.count >= 2 && !(name === "process_session" && ["poll", "list"].includes(String(args.action))))
       return "Это же действие уже выполнено два раза без изменения ситуации. Следующий повтор заблокирован. Используй прошлые результаты, измени подход или закончи ответ с объяснением проблемы.";
     return null;

@@ -3,6 +3,7 @@ pub mod library;
 pub(crate) mod local_sd;
 pub mod materials;
 pub(crate) mod providers;
+mod sd_session;
 pub(crate) mod storage;
 
 use serde::{Deserialize, Serialize};

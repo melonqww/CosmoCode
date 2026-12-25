@@ -21,7 +21,9 @@ pub(super) fn shards(path: &str) -> Option<Vec<String>> {
 pub(super) fn pick_gguf_variant_files(files: &[ModelFile], quant: &str) -> Vec<ModelFile> {
     let is_proj = |p: &str| {
         let lower = p.to_ascii_lowercase();
-        lower.contains("mmproj") || lower.contains("projector")
+        lower.contains("mmproj")
+            || lower.contains("projector")
+            || super::mtp_companions::is_head_name(p)
     };
     let ggufs: Vec<&ModelFile> = files
         .iter()
@@ -111,6 +113,22 @@ mod tests {
             bytes: 5,
             sha256: None,
         }
+    }
+    #[test]
+    fn mtp_companions_are_not_primary_variants() {
+        let files = vec![
+            file("MTP/mtp-gemma-4-E2B-it-Q8_0.gguf"),
+            file("mtp-gemma-4-E2B-it.gguf"),
+            file("gemma-4-E2B-it-Q4_K_M.gguf"),
+        ];
+        let selected = pick_gguf_variant_files(&files, "Q4_K_M");
+        assert_eq!(selected.len(), 1);
+        assert_eq!(selected[0].path, files[2].path);
+        assert!(pick_gguf_variant_files(&files[..2], "Q8_0").is_empty());
+        assert_eq!(
+            pick_gguf_variant_files(&[file("Qwen3.5-4B-Q4_K_M-MTP.gguf")], "Q4_K_M").len(),
+            1
+        );
     }
     #[test]
     fn upper_case_extension_preserves_remote_paths_and_complete_first_shard() {

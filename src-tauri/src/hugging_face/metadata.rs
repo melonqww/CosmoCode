@@ -135,7 +135,11 @@ pub(super) fn languages(data: &Value) -> Vec<String> {
 }
 pub fn quant_from_name(name: &str) -> Option<String> {
     let upper = name.to_ascii_uppercase();
-    if !upper.ends_with(".GGUF") || upper.contains("MMPROJ") || upper.contains("PROJECTOR") {
+    if !upper.ends_with(".GGUF")
+        || upper.contains("MMPROJ")
+        || upper.contains("PROJECTOR")
+        || crate::model_library::mtp_companions::is_head_name(name)
+    {
         return None;
     }
     let stem = upper.trim_end_matches(".GGUF");
@@ -175,7 +179,7 @@ pub(super) fn shard(name: &str) -> Option<(usize, usize)> {
 }
 pub(crate) fn normalize(data: &Value) -> Option<Model> {
     let id = data["id"].as_str()?;
-    if !valid_repo(id) {
+    if !valid_repo(id) || data["gguf"]["architecture"].as_str() == Some("gemma4-assistant") {
         return None;
     }
     let mut grouped: BTreeMap<String, Vec<(&str, Option<u64>)>> = BTreeMap::new();
@@ -280,5 +284,7 @@ pub(crate) fn normalize(data: &Value) -> Option<Model> {
         downloads: data["downloads"].as_u64().unwrap_or(0),
         gated: data["gated"].as_bool() == Some(true) || data["gated"].is_string(),
         image_companion_bytes: None,
+        image_recipe_verified: false,
+        image_companions_required: false,
     })
 }

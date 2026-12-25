@@ -19,7 +19,7 @@ import {
   type SpeechModel,
 } from "../../lib/speechModels";
 import {
-  startModelComponentsInstall,
+  retryModelComponentsTransfer,
   cancelModelComponentsInstall,
   cancelSdEngineInstall,
   isModelComponentsTransfer,
@@ -566,7 +566,7 @@ function DownloadsDialog({ setup, onClose }: { setup: ModelSetupState; onClose: 
                         <strong>{record.name}</strong>
                         <p>{record.error || t("Установка была прервана. Проверьте её результат.")}</p>
                         {record.kind === "engine" && record.resourceId.startsWith("components:") && (
-                          <button type="button" disabled={active.some(item=>item.resourceId===record.resourceId)} onClick={() => void startModelComponentsInstall(record.resourceId.slice("components:".length))}>
+                          <button type="button" disabled={active.some(item=>item.resourceId===record.resourceId)} onClick={() => void retryModelComponentsTransfer(record.resourceId)}>
                             {t("Повторить загрузку")}
                           </button>
                         )}

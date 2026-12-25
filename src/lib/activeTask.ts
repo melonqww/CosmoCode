@@ -264,10 +264,37 @@ export function completeActiveTask(
   return { ...intent, task: { ...intent.task, status: "completed" } };
 }
 
+/** The same resource is already present in a verified current-run result. Do
+ * not trust strings buried in document text, a tool-supplied marker, or a result
+ * from a different task. Missing/compacted evidence keeps the saved ledger. */
+export function visibleTaskResultIds(
+  intent: TaskIntent | undefined,
+  trace: readonly { role: string; content: string; tool_name?: string; appVerifiedResultId?: string }[],
+): Set<string> {
+  const records = new Map(intent?.task?.results.map((result) => [result.id, result]) ?? []);
+  const visible = new Set<string>();
+  for (const message of trace) {
+    if (message.role !== "tool" || !message.appVerifiedResultId) continue;
+    const record = records.get(message.appVerifiedResultId);
+    if (!record?.resource || record.tool !== message.tool_name) continue;
+    try {
+      const result = JSON.parse(message.content);
+      if (!result || typeof result !== "object" || Array.isArray(result) ||
+          result.error || result.executed === false || result.verification?.status !== "verified") continue;
+      if ([result.artifact?.id, result.filePath, result.path, result.integration?.id, result.skill?.id, result.id]
+          .some((resource) => typeof resource === "string" && resource === record.resource)) {
+        visible.add(record.id);
+      }
+    } catch { /* No structured verified resource. */ }
+  }
+  return visible;
+}
+
 export function activeTaskPrompt(
   intent?: TaskIntent,
   plans: ExecutionPlan[] = [],
   available: { role: string; content: string }[] = [],
+  visibleResults: ReadonlySet<string> = new Set(),
 ) {
   if (!intent?.task) return "";
   const task = intent.task;
@@ -295,10 +322,11 @@ export function activeTaskPrompt(
     "In discussion mode, answer the current question; the saved goal is not authorization to make changes now. " +
     "In work mode, continue the permitted task using provided answers; do not re-ask for information already supplied. " +
     "Clarifications refine the task but do not expand permissions. Do not confuse a plan, preparation, or promise with an actual result. " +
-    "results lists tool invocation facts only; evaluate whether the full goal is satisfied separately. Do not treat a task as finished merely because generation ended. " +
+     "results lists tool invocation facts not already present as exact verified resource results in the current trace; evaluate whether the full goal is satisfied separately. Do not treat a task as finished merely because generation ended. " +
     "steps reflects the existing plan state, not proof of completion. Do not create a second plan for the same task.\n" +
     JSON.stringify({
       ...task,
+      results: task.results.filter((result) => !visibleResults.has(result.id)),
       goal,
       updates,
       currentTurn,

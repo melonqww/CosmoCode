@@ -113,6 +113,18 @@ try{
  });
  const attachment={id:'doc',role:'user',text:'Read guide',attachments:[{name:'guide.txt',extractedText:'# Guide\nORBITAL-4729 is the recovery code.\n',documentInfo:{truncated:false}}]};
  await rpc('save',{chatId:'sources',metadata:{},messages:[{position:0,message:attachment}]});await rpc('save',{chatId:'other',metadata:{},messages:[{position:0,message:{id:'other',role:'user',text:'ORBITAL SECRET-OTHER'}}]});
+ await check('working file pages retain absolute visible ranges and honest continuation after actual token fitting',async()=>{
+  const text=Array.from({length:100},(_,i)=>`row ${i+9} ${'word '.repeat(36)}`).join('\n');
+  const page={path:'cases.md',startLine:9,endLine:108,partial:true,truncated:true,nextStartLine:109,text,note:'Partial file read'};
+  const messages=[{role:'tool',tool_name:'read_text_file',content:JSON.stringify(page)},{role:'tool',tool_name:'read_text_file',content:JSON.stringify({...page,path:'other.md'})}];
+  const before=JSON.stringify(messages);const fitted=await api.fitToolContext({model,messages,limit:16000,outputTokens:1536,toolTokens:9000,query:'cases'});
+  const exposed=JSON.parse(fitted.messages[0].content);assert.equal(exposed.contextPruned,true);assert.equal(exposed.startLine,9);assert.equal(exposed.endLine,9+exposed.text.split('\n').length-1);assert.equal(exposed.nextStartLine,exposed.endLine+1);assert.equal(exposed.sourceRange.nextStartLine,109);assert.equal(JSON.stringify(messages),before);
+ });
+ await check('two recent native file pages remain completely visible when they fit after compaction',async()=>{
+  const make=(start,count)=>({path:'cases.md',startLine:start,endLine:start+count-1,partial:true,truncated:true,nextStartLine:start+count,text:Array.from({length:count},(_,i)=>`Q-${String(start+i-2).padStart(3,'0')} | ${'word '.repeat(14)}`).join('\n')});
+  const pages=[make(9,100),make(109,12)];const messages=pages.map(page=>({role:'tool',tool_name:'read_text_file',content:JSON.stringify(page)}));
+  assert(pages[0].text.length>6000);const fitted=await api.fitToolContext({model,messages,limit:32000,outputTokens:1536,toolTokens:4800,query:'cases'});assert.equal(fitted.requiresCompaction,false);assert.deepEqual(fitted.messages,messages);
+ });
  await check('native FTS5 retrieves exact source and isolates chats',async()=>{const result=await rpc('search_context_fragments',{chatId:'sources',query:'ORBITAL recovery',beforePosition:1});assert(result.fragments.some(item=>item.text.includes('ORBITAL-4729')&&item.source.includes('guide.txt')&&item.messageId==='doc'));assert(!JSON.stringify(result).includes('SECRET-OTHER'))});
  await check('parallel reads with same name preserve correct file paths',async()=>{
   await rpc('save',{chatId:'paths',metadata:{},messages:[{position:0,message:{id:'read-batch',role:'assistant',text:'done',toolTrace:[{role:'assistant',tool_calls:[{function:{name:'read_text_file',arguments:{path:'alpha.ts'}}},{function:{name:'read_text_file',arguments:{path:'beta.ts'}}}]},{role:'tool',tool_name:'read_text_file',content:JSON.stringify({content:[{text:'ALPHA_TOKEN value'}]})},{role:'tool',tool_name:'read_text_file',content:JSON.stringify({content:[{text:'BETA_TOKEN value'}]})}]}}]});

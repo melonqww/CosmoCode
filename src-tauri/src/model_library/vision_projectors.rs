@@ -9,106 +9,6 @@ use std::{
     sync::{Mutex, OnceLock},
 };
 
-#[derive(Clone, Copy, Debug)]
-pub(super) struct Pin {
-    pub repo: &'static str,
-    pub revision: &'static str,
-    pub sha: &'static str,
-    pub bytes: u64,
-    dim: u64,
-    blocks: u64,
-    legacy_ollama: &'static str,
-    legacy_blob: &'static str,
-    current_blob: &'static str,
-}
-// Verified immutable Hugging Face LFS pointers; these are conversions of the exact
-// Qwen/Qwen3.5 base variant, not interchangeable projectors for the whole family.
-const PINS: [Pin; 3] = [
-    Pin {
-        repo: "unsloth/Qwen3.5-2B-GGUF",
-        revision: "ad58fda0b2cafd120a3aa652d60ce54e64a10b56",
-        sha: "f17196c0d8fc756bc65be60075bd4a359917eee8a438505639511727c585d3c2",
-        bytes: 671372992,
-        dim: 2048,
-        blocks: 24,
-        legacy_ollama: "qwen3.5:2b",
-        legacy_blob: "b709d81508a078a686961de6ca07a953b895d9b286c46e17f00fb267f4f2d297",
-        current_blob: "e8bf47d40c5ba68baf8f3e503ee36710da6e8641cb0a670a508cff5b3f0cfbf7",
-    },
-    Pin {
-        repo: "unsloth/Qwen3.5-4B-GGUF",
-        revision: "aa2827d69e3b4401f33eaa9a8e3af07d83e489b5",
-        sha: "302b92d565080b9cc0281186979ae75a7429ec23d14f6f7607a035539b21f3a6",
-        bytes: 675569344,
-        dim: 2560,
-        blocks: 32,
-        legacy_ollama: "qwen3.5:4b",
-        legacy_blob: "81fb60c7daa80fc1123380b98970b320ae233409f0f71a72ed7b9b0d62f40490",
-        current_blob: "a9d0a3e1d8c91732a3812becd31f8d4a8ff57414903f226306069f0437e2ac50",
-    },
-    Pin {
-        repo: "unsloth/Qwen3.5-9B-GGUF",
-        revision: "9f870da1e1c96da710c13926d36c6946bb7ebb38",
-        sha: "853698ce7aa6c7ba732478bad280240969ddf7b0fcbf93900046f63903a83383",
-        bytes: 921705024,
-        dim: 4096,
-        blocks: 32,
-        legacy_ollama: "qwen3.5:9b-q4_K_M",
-        legacy_blob: "dec52a44569a2a25341c4e4d3fee25846eed4f6f0b936278e3a3c900bb99d37c",
-        current_blob: "02d45dc1cf451ba2475ac33b301c2dd8f985abe4c182ce04a1f2f5bf0260278d",
-    },
-];
-impl Pin {
-    pub fn file(self) -> ModelFile {
-        ModelFile {
-            path: "mmproj-BF16.gguf".into(),
-            bytes: self.bytes,
-            sha256: Some(self.sha.into()),
-        }
-    }
-    pub fn component(self) -> MissingComponent {
-        MissingComponent {
-            role: "vision_projector".into(),
-            label: format!(
-                "Vision projector ({})",
-                self.repo.split('/').nth(1).unwrap_or(self.repo)
-            ),
-            filename: "mmproj-BF16.gguf".into(),
-            repo: self.repo.into(),
-            repo_path: "mmproj-BF16.gguf".into(),
-            size_bytes: self.bytes,
-        }
-    }
-    fn matches(self, meta: &Metadata) -> bool {
-        meta.arch() == "qwen35"
-            && meta.number("embedding_length") == self.dim
-            && meta.number("block_count") == self.blocks
-            && meta.expects_vision_projector()
-    }
-}
-pub(super) fn for_repo(repo: &str, meta: &Metadata) -> Option<Pin> {
-    PINS.iter()
-        .copied()
-        .find(|p| p.repo == repo && p.matches(meta))
-}
-pub(super) fn for_ollama(name: &str, blob: &Path, meta: &Metadata) -> Option<Pin> {
-    let digest = blob.file_name()?.to_str()?.strip_prefix("sha256-")?;
-    PINS.iter().copied().find(|p| {
-        p.legacy_ollama == name
-            && [p.legacy_blob, p.current_blob].contains(&digest)
-            && p.matches(meta)
-    })
-}
-pub(super) fn from_component(c: &MissingComponent, meta: &Metadata) -> Option<Pin> {
-    PINS.iter().copied().find(|p| {
-        c.role == "vision_projector"
-            && c.repo == p.repo
-            && c.size_bytes == p.bytes
-            && c.repo_path == p.file().path
-            && p.matches(meta)
-    })
-}
-
 fn is_projector(path: &str) -> bool {
     let p = path.to_ascii_lowercase();
     p.ends_with(".gguf") && (p.contains("mmproj") || p.contains("projector"))
@@ -116,7 +16,11 @@ fn is_projector(path: &str) -> bool {
 fn primary_files(files: &[ModelFile]) -> Vec<&ModelFile> {
     files
         .iter()
-        .filter(|f| !is_projector(&f.path) && super::variants::shards(&f.path).is_some())
+        .filter(|f| {
+            !is_projector(&f.path)
+                && !super::mtp_companions::is_head_name(&f.path)
+                && super::variants::shards(&f.path).is_some()
+        })
         .collect()
 }
 fn checked_file(f: &ModelFile) -> bool {
@@ -178,11 +82,13 @@ impl Declared {
             repo: self.repo.clone(),
             repo_path: self.file.path.clone(),
             size_bytes: self.file.bytes,
+            local_candidate: None,
         }
     }
 }
 pub(super) fn declared(entry: &super::InstalledModel, meta: &Metadata) -> Option<Declared> {
-    if !meta.expects_vision_projector()
+    if !super::companion_sources::trusted_publisher(&entry.repo)
+        || !meta.expects_vision_projector()
         || primary_files(&entry.files).len() != 1
         || entry.revision.len() != 40
         || !entry.revision.bytes().all(|b| b.is_ascii_hexdigit())
@@ -236,7 +142,7 @@ pub(super) fn declared_for_model(
     None
 }
 
-fn regular(path: &Path) -> bool {
+pub(super) fn regular(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| {
         if !m.is_file() || m.is_symlink() {
             return false;
@@ -251,7 +157,7 @@ fn regular(path: &Path) -> bool {
         true
     })
 }
-fn plain_directory(path: &Path) -> bool {
+pub(super) fn plain_directory(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| {
         if !m.is_dir() || m.is_symlink() {
             return false;
@@ -355,9 +261,6 @@ fn compatible_header(path: &Path, meta: &Metadata) -> bool {
             && meta.number("embedding_length") > 0
     })
 }
-pub(super) fn cached(root: &Path, pin: Pin, meta: &Metadata) -> Option<PathBuf> {
-    cached_file(root, &pin.file(), meta)
-}
 pub(super) fn cached_file(root: &Path, expected: &ModelFile, meta: &Metadata) -> Option<PathBuf> {
     let sha = expected
         .sha256
@@ -399,27 +302,6 @@ mod tests {
             info: json!({"general.architecture":"qwen35","qwen35.embedding_length":dim,"qwen35.block_count":blocks}),
             ..Default::default()
         }
-    }
-    #[test]
-    fn pinned_origins_are_specific_and_unknown_blob_does_not_match() {
-        let m = model(2560, 32);
-        let p = for_repo("unsloth/Qwen3.5-4B-GGUF", &m).unwrap();
-        assert_eq!(p.bytes, 675569344);
-        assert!(for_repo("unsloth/Qwen3.5-2B-GGUF", &m).is_none());
-        assert!(for_repo("unverified/Qwen3.5-4B-GGUF", &m).is_none());
-        assert!(for_ollama("qwen3.5:4b", Path::new("sha256-unverified"), &m).is_none());
-        assert!(for_ollama(
-            "qwen3.5:4b",
-            Path::new(&format!("sha256-{}", p.legacy_blob)),
-            &m
-        )
-        .is_some());
-        assert!(for_ollama(
-            "qwen3.5:2b",
-            Path::new(&format!("sha256-{}", p.legacy_blob)),
-            &m
-        )
-        .is_none());
     }
     fn fixture_gguf(dim: u32) -> Vec<u8> {
         fn string(out: &mut Vec<u8>, text: &str) {
@@ -490,31 +372,6 @@ mod tests {
         assert!(!validated(&truncated, None, &m));
         for path in [exact, foreign, damaged, truncated] {
             fs::remove_file(path).unwrap();
-        }
-        fs::remove_dir(root).unwrap();
-    }
-    #[test]
-    #[ignore = "read-only smoke against explicitly selected installed Ollama Qwen model identities"]
-    fn live_existing_ollama_models_offer_scoped_vision_download() {
-        let models = std::env::var("COSMOCODE_TEST_VISION_MODELS").expect("explicit model names");
-        let root =
-            std::env::temp_dir().join(format!("cosmocode-vision-native-{}", std::process::id()));
-        fs::create_dir(&root).unwrap();
-        for name in models.split(',') {
-            let mut found = super::super::inventory::installed_ggufs(&root, Some(name)).unwrap();
-            let actual = found.pop().expect("installed model must resolve");
-            let details = actual.details();
-            assert_eq!(details["readiness"], "text_only_missing_mmproj");
-            assert_eq!(details["inputModalities"], json!(["text"]));
-            assert!(actual.projector.is_none());
-            let missing = actual
-                .missing_components
-                .first()
-                .expect("verified model-specific projector source");
-            assert_eq!(missing.role, "vision_projector");
-            let pin = for_ollama(name, &actual.files[0], &actual.meta).unwrap();
-            assert_eq!(missing.size_bytes, pin.bytes);
-            println!("PASS {}: {} bytes, {}", name, pin.bytes, pin.repo);
         }
         fs::remove_dir(root).unwrap();
     }

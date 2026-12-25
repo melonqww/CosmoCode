@@ -113,30 +113,7 @@ static PINS: [Pin; 33] = [
                 },
             ),
         ],
-        companions: &[
-            Companion {
-                role: "vae",
-                repo: "Comfy-Org/Qwen-Image",
-                revision: "1f12b17be14c89b026c51a91d67c32f84bb047bc",
-                blob: Blob {
-                    path: "split_files/vae/qwen_image_vae.safetensors",
-                    bytes: 253806246,
-                    sha: "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f",
-                },
-                filename: "qwen_image_vae.safetensors",
-            },
-            Companion {
-                role: "llm",
-                repo: "Comfy-Org/Qwen-Image",
-                revision: "1f12b17be14c89b026c51a91d67c32f84bb047bc",
-                blob: Blob {
-                    path: "split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
-                    bytes: 9384670680,
-                    sha: "cb5636d852a0ea6a9075ab1bef496c0db7aef13c02350571e388aea959c5c0b4",
-                },
-                filename: "qwen_2.5_vl_7b_fp8_scaled.safetensors",
-            },
-        ],
+        roles: &["vae", "llm"],
         recipe: Recipe {
             checkpoint: false,
             cfg: 2.5,
@@ -210,30 +187,7 @@ static PINS: [Pin; 33] = [
                 },
             ),
         ],
-        companions: &[
-            Companion {
-                role: "vae",
-                repo: "Comfy-Org/Qwen-Image-2.1",
-                revision: "aacf31a6d48e707f352ecba714cee0680da3479b",
-                blob: Blob {
-                    path: "vae/qwen_image_2.1_vae_bf16.safetensors",
-                    bytes: 675509688,
-                    sha: "bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9",
-                },
-                filename: "qwen_image_2.1_vae_bf16.safetensors",
-            },
-            Companion {
-                role: "llm",
-                repo: "Qwen/Qwen3-VL-8B-Instruct-GGUF",
-                revision: "f982a07559d4a2f6c8744d840bf6fccab30eea96",
-                blob: Blob {
-                    path: "Qwen3VL-8B-Instruct-Q4_K_M.gguf",
-                    bytes: 5027784800,
-                    sha: "67d1659bfe71b89d50b45a4ad1a9e5b997e5bb16ce5da66a6a6167abd569e9e2",
-                },
-                filename: "Qwen3VL-8B-Instruct-Q4_K_M.gguf",
-            },
-        ],
+        roles: &["vae", "llm"],
         recipe: Recipe {
             checkpoint: false,
             cfg: 6.0,
@@ -307,30 +261,7 @@ static PINS: [Pin; 33] = [
                 },
             ),
         ],
-        companions: &[
-            Companion {
-                role: "vae",
-                repo: "Comfy-Org/Z-Image-Turbo",
-                revision: "6fc90a3b1b653e935a0d175e260736de25b84df5",
-                blob: Blob {
-                    path: "split_files/vae/ae.safetensors",
-                    bytes: 335304388,
-                    sha: "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38",
-                },
-                filename: "ae.safetensors",
-            },
-            Companion {
-                role: "llm",
-                repo: "unsloth/Qwen3-4B-Instruct-2507-GGUF",
-                revision: "a06e946bb6b655725eafa393f4a9745d460374c9",
-                blob: Blob {
-                    path: "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
-                    bytes: 2497281120,
-                    sha: "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597",
-                },
-                filename: "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
-            },
-        ],
+        roles: &["vae", "llm"],
         recipe: Recipe {
             checkpoint: false,
             cfg: 1.0,
@@ -476,30 +407,7 @@ static PINS: [Pin; 33] = [
                 },
             ),
         ],
-        companions: &[
-            Companion {
-                role: "vae",
-                repo: "Comfy-Org/Z-Image-Turbo",
-                revision: "6fc90a3b1b653e935a0d175e260736de25b84df5",
-                blob: Blob {
-                    path: "split_files/vae/ae.safetensors",
-                    bytes: 335304388,
-                    sha: "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38",
-                },
-                filename: "ae.safetensors",
-            },
-            Companion {
-                role: "llm",
-                repo: "unsloth/Qwen3-4B-Instruct-2507-GGUF",
-                revision: "a06e946bb6b655725eafa393f4a9745d460374c9",
-                blob: Blob {
-                    path: "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
-                    bytes: 2497281120,
-                    sha: "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597",
-                },
-                filename: "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
-            },
-        ],
+        roles: &["vae", "llm"],
         recipe: Recipe {
             checkpoint: false,
             cfg: 5.0,
@@ -557,41 +465,7 @@ static PINS: [Pin; 33] = [
                 },
             ),
         ],
-        companions: &[
-            Companion {
-                role: "vae",
-                repo: "Comfy-Org/Z-Image-Turbo",
-                revision: "6fc90a3b1b653e935a0d175e260736de25b84df5",
-                blob: Blob {
-                    path: "split_files/vae/ae.safetensors",
-                    bytes: 335304388,
-                    sha: "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38",
-                },
-                filename: "ae.safetensors",
-            },
-            Companion {
-                role: "clip_l",
-                repo: "comfyanonymous/flux_text_encoders",
-                revision: "6af2a98e3f615bdfa612fbd85da93d1ed5f69ef5",
-                blob: Blob {
-                    path: "clip_l.safetensors",
-                    bytes: 246144152,
-                    sha: "660c6f5b1abae9dc498ac2d21e1347d2abdb0cf6c0c0c8576cd796491d9a6cdd",
-                },
-                filename: "clip_l.safetensors",
-            },
-            Companion {
-                role: "t5xxl",
-                repo: "city96/t5-v1_1-xxl-encoder-gguf",
-                revision: "005a6ea51a7d0b84d677b3e633bb52a8c85a83d9",
-                blob: Blob {
-                    path: "t5-v1_1-xxl-encoder-Q4_K_M.gguf",
-                    bytes: 2896123072,
-                    sha: "6be2b0b7e2de7cf2919340c88cb802a103a997ce46c53131cec91958c1db1af4",
-                },
-                filename: "t5-v1_1-xxl-encoder-Q4_K_M.gguf",
-            },
-        ],
+        roles: &["vae", "clip_l", "t5xxl"],
         recipe: Recipe {
             checkpoint: false,
             cfg: 1.0,
@@ -649,41 +523,7 @@ static PINS: [Pin; 33] = [
                 },
             ),
         ],
-        companions: &[
-            Companion {
-                role: "vae",
-                repo: "Comfy-Org/Z-Image-Turbo",
-                revision: "6fc90a3b1b653e935a0d175e260736de25b84df5",
-                blob: Blob {
-                    path: "split_files/vae/ae.safetensors",
-                    bytes: 335304388,
-                    sha: "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38",
-                },
-                filename: "ae.safetensors",
-            },
-            Companion {
-                role: "clip_l",
-                repo: "comfyanonymous/flux_text_encoders",
-                revision: "6af2a98e3f615bdfa612fbd85da93d1ed5f69ef5",
-                blob: Blob {
-                    path: "clip_l.safetensors",
-                    bytes: 246144152,
-                    sha: "660c6f5b1abae9dc498ac2d21e1347d2abdb0cf6c0c0c8576cd796491d9a6cdd",
-                },
-                filename: "clip_l.safetensors",
-            },
-            Companion {
-                role: "t5xxl",
-                repo: "city96/t5-v1_1-xxl-encoder-gguf",
-                revision: "005a6ea51a7d0b84d677b3e633bb52a8c85a83d9",
-                blob: Blob {
-                    path: "t5-v1_1-xxl-encoder-Q4_K_M.gguf",
-                    bytes: 2896123072,
-                    sha: "6be2b0b7e2de7cf2919340c88cb802a103a997ce46c53131cec91958c1db1af4",
-                },
-                filename: "t5-v1_1-xxl-encoder-Q4_K_M.gguf",
-            },
-        ],
+        roles: &["vae", "clip_l", "t5xxl"],
         recipe: Recipe {
             checkpoint: false,
             cfg: 1.0,
@@ -813,30 +653,7 @@ static PINS: [Pin; 33] = [
                 },
             ),
         ],
-        companions: &[
-            Companion {
-                role: "vae",
-                repo: "Comfy-Org/Flux-2-Klein-4B",
-                revision: "5b3abca5c0dc1ecd4eaf3340868d09063fc1c965",
-                blob: Blob {
-                    path: "split_files/vae/flux2-vae.safetensors",
-                    bytes: 336211292,
-                    sha: "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3",
-                },
-                filename: "flux2-vae.safetensors",
-            },
-            Companion {
-                role: "llm",
-                repo: "unsloth/Mistral-Small-3.2-24B-Instruct-2506-GGUF",
-                revision: "b750ec2299225e492f1bd27cab88a0a595fa848f",
-                blob: Blob {
-                    path: "Mistral-Small-3.2-24B-Instruct-2506-Q4_K_M.gguf",
-                    bytes: 14333922848,
-                    sha: "a3cc56310807ed0d145eaf9f018ccda9ae7ad8edb41ec870aa2454b0d4700b3c",
-                },
-                filename: "Mistral-Small-3.2-24B-Instruct-2506-Q4_K_M.gguf",
-            },
-        ],
+        roles: &["vae", "llm"],
         recipe: Recipe {
             checkpoint: false,
             cfg: 1.0,
@@ -870,30 +687,7 @@ static PINS: [Pin; 33] = [
                 },
             ),
         ],
-        companions: &[
-            Companion {
-                role: "vae",
-                repo: "Comfy-Org/Flux-2-Klein-4B",
-                revision: "5b3abca5c0dc1ecd4eaf3340868d09063fc1c965",
-                blob: Blob {
-                    path: "split_files/vae/flux2-vae.safetensors",
-                    bytes: 336211292,
-                    sha: "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3",
-                },
-                filename: "flux2-vae.safetensors",
-            },
-            Companion {
-                role: "llm",
-                repo: "unsloth/Qwen3-4B-GGUF",
-                revision: "22c9fc8a8c7700b76a1789366280a6a5a1ad1120",
-                blob: Blob {
-                    path: "Qwen3-4B-Q4_K_M.gguf",
-                    bytes: 2497281312,
-                    sha: "f6f851777709861056efcdad3af01da38b31223a3ba26e61a4f8bf3a2195813a",
-                },
-                filename: "Qwen3-4B-Q4_K_M.gguf",
-            },
-        ],
+        roles: &["vae", "llm"],
         recipe: Recipe {
             checkpoint: false,
             cfg: 1.0,
@@ -927,30 +721,7 @@ static PINS: [Pin; 33] = [
                 },
             ),
         ],
-        companions: &[
-            Companion {
-                role: "vae",
-                repo: "Comfy-Org/Flux-2-Klein-4B",
-                revision: "5b3abca5c0dc1ecd4eaf3340868d09063fc1c965",
-                blob: Blob {
-                    path: "split_files/vae/flux2-vae.safetensors",
-                    bytes: 336211292,
-                    sha: "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3",
-                },
-                filename: "flux2-vae.safetensors",
-            },
-            Companion {
-                role: "llm",
-                repo: "unsloth/Qwen3-4B-GGUF",
-                revision: "22c9fc8a8c7700b76a1789366280a6a5a1ad1120",
-                blob: Blob {
-                    path: "Qwen3-4B-Q4_K_M.gguf",
-                    bytes: 2497281312,
-                    sha: "f6f851777709861056efcdad3af01da38b31223a3ba26e61a4f8bf3a2195813a",
-                },
-                filename: "Qwen3-4B-Q4_K_M.gguf",
-            },
-        ],
+        roles: &["vae", "llm"],
         recipe: Recipe {
             checkpoint: false,
             cfg: 4.0,
@@ -992,30 +763,7 @@ static PINS: [Pin; 33] = [
                 },
             ),
         ],
-        companions: &[
-            Companion {
-                role: "vae",
-                repo: "Comfy-Org/Z-Image-Turbo",
-                revision: "6fc90a3b1b653e935a0d175e260736de25b84df5",
-                blob: Blob {
-                    path: "split_files/vae/ae.safetensors",
-                    bytes: 335304388,
-                    sha: "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38",
-                },
-                filename: "ae.safetensors",
-            },
-            Companion {
-                role: "t5xxl",
-                repo: "city96/t5-v1_1-xxl-encoder-gguf",
-                revision: "005a6ea51a7d0b84d677b3e633bb52a8c85a83d9",
-                blob: Blob {
-                    path: "t5-v1_1-xxl-encoder-Q4_K_M.gguf",
-                    bytes: 2896123072,
-                    sha: "6be2b0b7e2de7cf2919340c88cb802a103a997ce46c53131cec91958c1db1af4",
-                },
-                filename: "t5-v1_1-xxl-encoder-Q4_K_M.gguf",
-            },
-        ],
+        roles: &["vae", "t5xxl"],
         recipe: Recipe {
             checkpoint: false,
             cfg: 4.0,
@@ -1039,7 +787,7 @@ static PINS: [Pin; 33] = [
                 sha: "fe4efff1e174c627256e44ec2991ba279b3816e364b49f9be2abc0b3ff3f8556",
             },
         )],
-        companions: &[],
+        roles: &[],
         recipe: Recipe {
             checkpoint: true,
             cfg: 0.0,
@@ -1063,7 +811,7 @@ static PINS: [Pin; 33] = [
                 sha: "6ce0161689b3853acaa03779ec93eafe75a02f4ced659bee03f50797806fa2fa",
             },
         )],
-        companions: &[],
+        roles: &[],
         recipe: Recipe {
             checkpoint: true,
             cfg: 0.0,
@@ -1087,7 +835,7 @@ static PINS: [Pin; 33] = [
                 sha: "df955bdf6b682338ea9b55dfc0d8f3475aadf4836e204893d28b82355e0956d2",
             },
         )],
-        companions: &[],
+        roles: &[],
         recipe: Recipe {
             checkpoint: true,
             cfg: 0.0,
@@ -1111,7 +859,7 @@ static PINS: [Pin; 33] = [
                 sha: "3f067a1b943cf162f2b8f8588f6cf5824bd5b4c7d1d88d87164b9ca123616549",
             },
         )],
-        companions: &[],
+        roles: &[],
         recipe: Recipe {
             checkpoint: true,
             cfg: 1.0,
@@ -1135,17 +883,7 @@ static PINS: [Pin; 33] = [
                 sha: "31e35c80fc4829d14f90153f4c74cd59c90b779f6afe05a74cd6120b893f7e5b",
             },
         )],
-        companions: &[Companion {
-            role: "vae",
-            repo: "madebyollin/sdxl-vae-fp16-fix",
-            revision: "207b116dae70ace3637169f1ddd2434b91b3a8cd",
-            blob: Blob {
-                path: "sdxl_vae.safetensors",
-                bytes: 334641162,
-                sha: "235745af8d86bf4a4c1b5b4f529868b37019a10f7c0b2e79ad0abca3a22bc6e1",
-            },
-            filename: "sdxl_vae.safetensors",
-        }],
+        roles: &["vae"],
         recipe: Recipe {
             checkpoint: true,
             cfg: 0.0,
@@ -1179,17 +917,7 @@ static PINS: [Pin; 33] = [
                 },
             ),
         ],
-        companions: &[Companion {
-            role: "vae",
-            repo: "madebyollin/sdxl-vae-fp16-fix",
-            revision: "207b116dae70ace3637169f1ddd2434b91b3a8cd",
-            blob: Blob {
-                path: "sdxl_vae.safetensors",
-                bytes: 334641162,
-                sha: "235745af8d86bf4a4c1b5b4f529868b37019a10f7c0b2e79ad0abca3a22bc6e1",
-            },
-            filename: "sdxl_vae.safetensors",
-        }],
+        roles: &["vae"],
         recipe: Recipe {
             checkpoint: true,
             cfg: 1.0,
@@ -1213,41 +941,7 @@ static PINS: [Pin; 33] = [
                 sha: "5ad94d6f951556b1ab6b75930fd4effbafaf3130fe9df440e7f2d05a220dd1be",
             },
         )],
-        companions: &[
-            Companion {
-                role: "clip_l",
-                repo: "Comfy-Org/stable-diffusion-3.5",
-                revision: "934251d1e6168bcb45a069abc5bd5cdd5f8fea00",
-                blob: Blob {
-                    path: "text_encoders/clip_l.safetensors",
-                    bytes: 246144152,
-                    sha: "660c6f5b1abae9dc498ac2d21e1347d2abdb0cf6c0c0c8576cd796491d9a6cdd",
-                },
-                filename: "clip_l.safetensors",
-            },
-            Companion {
-                role: "clip_g",
-                repo: "Comfy-Org/stable-diffusion-3.5",
-                revision: "934251d1e6168bcb45a069abc5bd5cdd5f8fea00",
-                blob: Blob {
-                    path: "text_encoders/clip_g.safetensors",
-                    bytes: 1389382176,
-                    sha: "ec310df2af79c318e24d20511b601a591ca8cd4f1fce1d8dff822a356bcdb1f4",
-                },
-                filename: "clip_g.safetensors",
-            },
-            Companion {
-                role: "t5xxl",
-                repo: "Comfy-Org/stable-diffusion-3.5",
-                revision: "934251d1e6168bcb45a069abc5bd5cdd5f8fea00",
-                blob: Blob {
-                    path: "text_encoders/t5xxl_fp16.safetensors",
-                    bytes: 9787841024,
-                    sha: "6e480b09fae049a72d2a8c5fbccb8d3e92febeb233bbe9dfe7256958a9167635",
-                },
-                filename: "t5xxl_fp16.safetensors",
-            },
-        ],
+        roles: &["clip_l", "clip_g", "t5xxl"],
         recipe: Recipe {
             checkpoint: true,
             cfg: 4.5,
@@ -1321,30 +1015,7 @@ static PINS: [Pin; 33] = [
                 },
             ),
         ],
-        companions: &[
-            Companion {
-                role: "vae",
-                repo: "Comfy-Org/Flux-2-Klein-4B",
-                revision: "5b3abca5c0dc1ecd4eaf3340868d09063fc1c965",
-                blob: Blob {
-                    path: "split_files/vae/flux2-vae.safetensors",
-                    bytes: 336211292,
-                    sha: "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3",
-                },
-                filename: "flux2-vae.safetensors",
-            },
-            Companion {
-                role: "llm",
-                repo: "Qwen/Qwen3-VL-4B-Instruct-GGUF",
-                revision: "1cd86afb9a95c410a6038ab3b40d8b578c892266",
-                blob: Blob {
-                    path: "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
-                    bytes: 2497281664,
-                    sha: "66358cb18bb6b3b1b6675aa412c7a88ef01d228f481184d13668e5201c730a0a",
-                },
-                filename: "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
-            },
-        ],
+        roles: &["vae", "llm"],
         recipe: Recipe {
             checkpoint: false,
             cfg: 1.0,
@@ -1418,30 +1089,7 @@ static PINS: [Pin; 33] = [
                 },
             ),
         ],
-        companions: &[
-            Companion {
-                role: "vae",
-                repo: "Comfy-Org/Flux-2-Klein-4B",
-                revision: "5b3abca5c0dc1ecd4eaf3340868d09063fc1c965",
-                blob: Blob {
-                    path: "split_files/vae/flux2-vae.safetensors",
-                    bytes: 336211292,
-                    sha: "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3",
-                },
-                filename: "flux2-vae.safetensors",
-            },
-            Companion {
-                role: "llm",
-                repo: "Qwen/Qwen3-VL-4B-Instruct-GGUF",
-                revision: "1cd86afb9a95c410a6038ab3b40d8b578c892266",
-                blob: Blob {
-                    path: "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
-                    bytes: 2497281664,
-                    sha: "66358cb18bb6b3b1b6675aa412c7a88ef01d228f481184d13668e5201c730a0a",
-                },
-                filename: "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
-            },
-        ],
+        roles: &["vae", "llm"],
         recipe: Recipe {
             checkpoint: false,
             cfg: 3.5,
@@ -1499,30 +1147,7 @@ static PINS: [Pin; 33] = [
                 },
             ),
         ],
-        companions: &[
-            Companion {
-                role: "vae",
-                repo: "circlestone-labs/Anima",
-                revision: "1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101",
-                blob: Blob {
-                    path: "split_files/vae/qwen_image_vae.safetensors",
-                    bytes: 253806246,
-                    sha: "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f",
-                },
-                filename: "qwen_image_vae.safetensors",
-            },
-            Companion {
-                role: "llm",
-                repo: "circlestone-labs/Anima",
-                revision: "1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101",
-                blob: Blob {
-                    path: "split_files/text_encoders/qwen_3_06b_base.safetensors",
-                    bytes: 1192135096,
-                    sha: "cd2a512003e2f9f3cd3c32a9c3573f820bb28c940f73c57b1ddaa983d9223eba",
-                },
-                filename: "qwen_3_06b_base.safetensors",
-            },
-        ],
+        roles: &["vae", "llm"],
         recipe: Recipe {
             checkpoint: false,
             cfg: 6.0,
@@ -1596,30 +1221,7 @@ static PINS: [Pin; 33] = [
                 },
             ),
         ],
-        companions: &[
-            Companion {
-                role: "vae",
-                repo: "circlestone-labs/Anima",
-                revision: "1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101",
-                blob: Blob {
-                    path: "split_files/vae/qwen_image_vae.safetensors",
-                    bytes: 253806246,
-                    sha: "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f",
-                },
-                filename: "qwen_image_vae.safetensors",
-            },
-            Companion {
-                role: "llm",
-                repo: "circlestone-labs/Anima",
-                revision: "1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101",
-                blob: Blob {
-                    path: "split_files/text_encoders/qwen_3_06b_base.safetensors",
-                    bytes: 1192135096,
-                    sha: "cd2a512003e2f9f3cd3c32a9c3573f820bb28c940f73c57b1ddaa983d9223eba",
-                },
-                filename: "qwen_3_06b_base.safetensors",
-            },
-        ],
+        roles: &["vae", "llm"],
         recipe: Recipe {
             checkpoint: false,
             cfg: 6.0,
@@ -1757,30 +1359,7 @@ static PINS: [Pin; 33] = [
                 },
             ),
         ],
-        companions: &[
-            Companion {
-                role: "vae",
-                repo: "Comfy-Org/ERNIE-Image",
-                revision: "50509a88bc4fb9e89583a98605f4c81dc221eb8c",
-                blob: Blob {
-                    path: "vae/flux2-vae.safetensors",
-                    bytes: 336213556,
-                    sha: "d64f3a68e1cc4f9f4e29b6e0da38a0204fe9a49f2d4053f0ec1fa1ca02f9c4b5",
-                },
-                filename: "flux2-vae.safetensors",
-            },
-            Companion {
-                role: "llm",
-                repo: "unsloth/Ministral-3-3B-Instruct-2512-GGUF",
-                revision: "7564922f37fa5bbb62b87f09a55c12f1f91d7a6a",
-                blob: Blob {
-                    path: "Ministral-3-3B-Instruct-2512-Q4_K_M.gguf",
-                    bytes: 2146497824,
-                    sha: "fd46fc371ff0509bfa8657ac956b7de8534d7d9baaa4947975c0648c3aa397f4",
-                },
-                filename: "Ministral-3-3B-Instruct-2512-Q4_K_M.gguf",
-            },
-        ],
+        roles: &["vae", "llm"],
         recipe: Recipe {
             checkpoint: false,
             cfg: 1.0,
@@ -1918,30 +1497,7 @@ static PINS: [Pin; 33] = [
                 },
             ),
         ],
-        companions: &[
-            Companion {
-                role: "vae",
-                repo: "Comfy-Org/ERNIE-Image",
-                revision: "50509a88bc4fb9e89583a98605f4c81dc221eb8c",
-                blob: Blob {
-                    path: "vae/flux2-vae.safetensors",
-                    bytes: 336213556,
-                    sha: "d64f3a68e1cc4f9f4e29b6e0da38a0204fe9a49f2d4053f0ec1fa1ca02f9c4b5",
-                },
-                filename: "flux2-vae.safetensors",
-            },
-            Companion {
-                role: "llm",
-                repo: "unsloth/Ministral-3-3B-Instruct-2512-GGUF",
-                revision: "7564922f37fa5bbb62b87f09a55c12f1f91d7a6a",
-                blob: Blob {
-                    path: "Ministral-3-3B-Instruct-2512-Q4_K_M.gguf",
-                    bytes: 2146497824,
-                    sha: "fd46fc371ff0509bfa8657ac956b7de8534d7d9baaa4947975c0648c3aa397f4",
-                },
-                filename: "Ministral-3-3B-Instruct-2512-Q4_K_M.gguf",
-            },
-        ],
+        roles: &["vae", "llm"],
         recipe: Recipe {
             checkpoint: false,
             cfg: 5.0,
@@ -1975,30 +1531,7 @@ static PINS: [Pin; 33] = [
                 },
             ),
         ],
-        companions: &[
-            Companion {
-                role: "vae",
-                repo: "Comfy-Org/Z-Image-Turbo",
-                revision: "6fc90a3b1b653e935a0d175e260736de25b84df5",
-                blob: Blob {
-                    path: "split_files/vae/ae.safetensors",
-                    bytes: 335304388,
-                    sha: "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38",
-                },
-                filename: "ae.safetensors",
-            },
-            Companion {
-                role: "llm",
-                repo: "Comfy-Org/Ovis-Image",
-                revision: "b7d0cb855e82448c28936c9907a143bf319c80a0",
-                blob: Blob {
-                    path: "split_files/text_encoders/ovis_2.5.safetensors",
-                    bytes: 5140950080,
-                    sha: "f453ee5e7a25cb23cf2adf7aae3e5b405f22097cb67f2cfcca029688cb3f740d",
-                },
-                filename: "ovis_2.5.safetensors",
-            },
-        ],
+        roles: &["vae", "llm"],
         recipe: Recipe {
             checkpoint: false,
             cfg: 5.0,
@@ -2120,30 +1653,7 @@ static PINS: [Pin; 33] = [
                 },
             ),
         ],
-        companions: &[
-            Companion {
-                role: "vae",
-                repo: "Comfy-Org/Z-Image-Turbo",
-                revision: "6fc90a3b1b653e935a0d175e260736de25b84df5",
-                blob: Blob {
-                    path: "split_files/vae/ae.safetensors",
-                    bytes: 335304388,
-                    sha: "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38",
-                },
-                filename: "ae.safetensors",
-            },
-            Companion {
-                role: "llm",
-                repo: "Comfy-Org/Qwen-Image",
-                revision: "1f12b17be14c89b026c51a91d67c32f84bb047bc",
-                blob: Blob {
-                    path: "split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
-                    bytes: 9384670680,
-                    sha: "cb5636d852a0ea6a9075ab1bef496c0db7aef13c02350571e388aea959c5c0b4",
-                },
-                filename: "qwen_2.5_vl_7b_fp8_scaled.safetensors",
-            },
-        ],
+        roles: &["vae", "llm"],
         recipe: Recipe {
             checkpoint: false,
             cfg: 5.0,
@@ -2177,30 +1687,7 @@ static PINS: [Pin; 33] = [
                 },
             ),
         ],
-        companions: &[
-            Companion {
-                role: "vae",
-                repo: "Comfy-Org/Flux-2-Klein-4B",
-                revision: "5b3abca5c0dc1ecd4eaf3340868d09063fc1c965",
-                blob: Blob {
-                    path: "split_files/vae/flux2-vae.safetensors",
-                    bytes: 336211292,
-                    sha: "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3",
-                },
-                filename: "flux2-vae.safetensors",
-            },
-            Companion {
-                role: "llm",
-                repo: "Qwen/Qwen3-VL-8B-Instruct-GGUF",
-                revision: "f982a07559d4a2f6c8744d840bf6fccab30eea96",
-                blob: Blob {
-                    path: "Qwen3VL-8B-Instruct-Q4_K_M.gguf",
-                    bytes: 5027784800,
-                    sha: "67d1659bfe71b89d50b45a4ad1a9e5b997e5bb16ce5da66a6a6167abd569e9e2",
-                },
-                filename: "Qwen3VL-8B-Instruct-Q4_K_M.gguf",
-            },
-        ],
+        roles: &["vae", "llm"],
         recipe: Recipe {
             checkpoint: false,
             cfg: 0.0,
@@ -2266,30 +1753,7 @@ static PINS: [Pin; 33] = [
                 },
             ),
         ],
-        companions: &[
-            Companion {
-                role: "vae",
-                repo: "Comfy-Org/Wan-2.1",
-                revision: "ddc3310a3aea914622253a6ef0f14b114ef62f3d",
-                blob: Blob {
-                    path: "split_files/vae/wan_2.1_vae.safetensors",
-                    bytes: 253815318,
-                    sha: "2fc39d31359a4b0a64f55876d8ff7fa8d780956ae2cb13463b0223e15148976b",
-                },
-                filename: "wan_2.1_vae.safetensors",
-            },
-            Companion {
-                role: "llm",
-                repo: "Qwen/Qwen3-VL-4B-Instruct-GGUF",
-                revision: "1cd86afb9a95c410a6038ab3b40d8b578c892266",
-                blob: Blob {
-                    path: "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
-                    bytes: 2497281664,
-                    sha: "66358cb18bb6b3b1b6675aa412c7a88ef01d228f481184d13668e5201c730a0a",
-                },
-                filename: "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
-            },
-        ],
+        roles: &["vae", "llm"],
         recipe: Recipe {
             checkpoint: false,
             cfg: 0.0,
@@ -2323,30 +1787,7 @@ static PINS: [Pin; 33] = [
                 },
             ),
         ],
-        companions: &[
-            Companion {
-                role: "vae",
-                repo: "Comfy-Org/Z-Image-Turbo",
-                revision: "6fc90a3b1b653e935a0d175e260736de25b84df5",
-                blob: Blob {
-                    path: "split_files/vae/ae.safetensors",
-                    bytes: 335304388,
-                    sha: "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38",
-                },
-                filename: "ae.safetensors",
-            },
-            Companion {
-                role: "llm",
-                repo: "Qwen/Qwen3-VL-8B-Instruct-GGUF",
-                revision: "f982a07559d4a2f6c8744d840bf6fccab30eea96",
-                blob: Blob {
-                    path: "Qwen3VL-8B-Instruct-Q4_K_M.gguf",
-                    bytes: 5027784800,
-                    sha: "67d1659bfe71b89d50b45a4ad1a9e5b997e5bb16ce5da66a6a6167abd569e9e2",
-                },
-                filename: "Qwen3VL-8B-Instruct-Q4_K_M.gguf",
-            },
-        ],
+        roles: &["vae", "llm"],
         recipe: Recipe {
             checkpoint: false,
             cfg: 0.0,
@@ -2370,17 +1811,7 @@ static PINS: [Pin; 33] = [
                 sha: "5114de36379acd45f810001d9da82d48f96559ce4428cde7a79b1e724983ced1",
             },
         )],
-        companions: &[Companion {
-            role: "t5xxl",
-            repo: "google/flan-t5-large",
-            revision: "0613663d0d48ea86ba8cb3d7a44f0f65dc596a2a",
-            blob: Blob {
-                path: "model.safetensors",
-                bytes: 3132668804,
-                sha: "a9dd06ce490f139af36e9eb77dd3758b4fd07a08a73d5a1abe5ff2591e2d388e",
-            },
-            filename: "flan-t5-large.safetensors",
-        }],
+        roles: &["t5xxl"],
         recipe: Recipe {
             checkpoint: false,
             cfg: 6.0,
@@ -2404,17 +1835,7 @@ static PINS: [Pin; 33] = [
                 sha: "e785acf53a336bb2c10640a640116fd0bb770ffc7e84d2440b8ad6e7b420c666",
             },
         )],
-        companions: &[Companion {
-            role: "llm",
-            repo: "unsloth/Qwen3-4B-Instruct-2507-GGUF",
-            revision: "a06e946bb6b655725eafa393f4a9745d460374c9",
-            blob: Blob {
-                path: "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
-                bytes: 2497281120,
-                sha: "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597",
-            },
-            filename: "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
-        }],
+        roles: &["llm"],
         recipe: Recipe {
             checkpoint: false,
             cfg: 2.0,
@@ -2438,7 +1859,7 @@ static PINS: [Pin; 33] = [
                 sha: "e3f5123d7d24538e74723bcfc7b5788568c58d0fb8dd595a92c1802e96a1b0dd",
             },
         )],
-        companions: &[],
+        roles: &[],
         recipe: Recipe {
             checkpoint: true,
             cfg: 5.0,
@@ -2462,30 +1883,7 @@ static PINS: [Pin; 33] = [
                 sha: "2fa4dee9229c02b03163f57bdb8e80c7a5ee364b7161796abe9c05e8dd13f239",
             },
         )],
-        companions: &[
-            Companion {
-                role: "vae",
-                repo: "PixArt-alpha/PixArt-Sigma-XL-2-1024-MS",
-                revision: "e102b3591cc82e97071b8b4cb90d834d0c487207",
-                blob: Blob {
-                    path: "vae/diffusion_pytorch_model.safetensors",
-                    bytes: 334643238,
-                    sha: "1b909373b28f2137098b0fd9dbc6f97f8410854f31f84ddc9fa04b077b0ace2c",
-                },
-                filename: "pixart-sigma-vae.safetensors",
-            },
-            Companion {
-                role: "t5xxl",
-                repo: "city96/t5-v1_1-xxl-encoder-gguf",
-                revision: "005a6ea51a7d0b84d677b3e633bb52a8c85a83d9",
-                blob: Blob {
-                    path: "t5-v1_1-xxl-encoder-Q4_K_M.gguf",
-                    bytes: 2896123072,
-                    sha: "6be2b0b7e2de7cf2919340c88cb802a103a997ce46c53131cec91958c1db1af4",
-                },
-                filename: "t5-v1_1-xxl-encoder-Q4_K_M.gguf",
-            },
-        ],
+        roles: &["vae", "t5xxl"],
         recipe: Recipe {
             checkpoint: false,
             cfg: 4.5,
@@ -2509,30 +1907,7 @@ static PINS: [Pin; 33] = [
                 sha: "809a92d52a4a228f381a4b4f4b76051294b73285fb0cbb02f0ad24f9372217a8",
             },
         )],
-        companions: &[
-            Companion {
-                role: "vae",
-                repo: "PixArt-alpha/PixArt-XL-2-1024-MS",
-                revision: "b89adadeccd9ead2adcb9fa2825d3fabec48d404",
-                blob: Blob {
-                    path: "vae/diffusion_pytorch_model.safetensors",
-                    bytes: 334643268,
-                    sha: "703abdcd7c389316b5128faa9b750a530ea1680b453170b27afebac5e4db30c4",
-                },
-                filename: "pixart-alpha-vae.safetensors",
-            },
-            Companion {
-                role: "t5xxl",
-                repo: "city96/t5-v1_1-xxl-encoder-gguf",
-                revision: "005a6ea51a7d0b84d677b3e633bb52a8c85a83d9",
-                blob: Blob {
-                    path: "t5-v1_1-xxl-encoder-Q4_K_M.gguf",
-                    bytes: 2896123072,
-                    sha: "6be2b0b7e2de7cf2919340c88cb802a103a997ce46c53131cec91958c1db1af4",
-                },
-                filename: "t5-v1_1-xxl-encoder-Q4_K_M.gguf",
-            },
-        ],
+        roles: &["vae", "t5xxl"],
         recipe: Recipe {
             checkpoint: false,
             cfg: 4.5,

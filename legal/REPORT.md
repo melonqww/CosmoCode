@@ -1,6 +1,6 @@
 # License audit
 
-Generated: 2026-12-24T17:48:08.718Z
+Generated: 2026-12-25T13:13:01.226Z
 
 npm lock entries: 479; Rust packages: 339.
 

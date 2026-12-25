@@ -111,7 +111,7 @@ Connect your local Obsidian vault directly inside CosmoCode:
 
 ## Quick start (Windows x64 Beta)
 
-CosmoCode is currently in **beta (`0.6.1`)** and targets **Windows x64**.
+CosmoCode is currently in **beta (`0.6.2`)** and targets **Windows x64**.
 
 1. **Download the installer** — get the `-setup.exe` from [GitHub Releases](https://github.com/melonqww/CosmoCode/releases) and verify its SHA-256 checksum against `SHA256SUMS.txt` from the same release. *(GitHub source archives contain source code only.)*
 2. **Install** — setup includes bundled adapters and runtime resources. If WebView2 or the x64 Microsoft Visual C++ Runtime are missing or outdated, setup downloads hash-verified packages from Microsoft (requires Internet access and may require Windows administrator approval). You can choose whether CosmoCode starts at Windows sign-in.
@@ -123,6 +123,16 @@ CosmoCode is currently in **beta (`0.6.1`)** and targets **Windows x64**.
 > **Beta notes:** Current beta installers may be unsigned; check the release notes for signing status and do not bypass Windows security warnings for unverified files. Export important chats and back up project files before testing new builds.
 
 ---
+
+## What's new in 0.6.2
+
+- **Defensive security review:** request an audit of an authorized connected project, disposable Test environment, or exact public HTTPS URL in chat. Findings include bounded evidence and remediation; sensitive values are not sent to the model.
+- **Dynamic companion discovery:** optional MTP and image-input projectors, plus required image-generation encoders and VAE files, resolved from exact publisher or engine evidence for downloaded and imported models. Unverified choices require confirmation; optional files do not block text.
+- **Guarded local performance profiles:** capability-checked MTP, KV cache precision and MoE placement, stable prompt-prefix reuse and measured prefill/decode/cache metrics. Image generation can reuse a bounded resident session when the runtime and available memory allow it.
+- **Context and tool recovery:** corrected excerpt boundaries, progress-aware compaction and preserved exact artifact/tool IDs; long-context precision combinations with observed fidelity loss fall back safely.
+- **Runtime choice:** verified download manifests for additional CUDA 13.5, ROCm, SYCL and OpenVINO variants; hardware capability checks and safe fallback. Models, optional runtimes and browsers remain separate from setup.
+
+See the [0.6.2 release notes](docs/release-notes/0.6.2.md). Optional optimizations are capability-gated; measured results depend on model, device and settings.
 
 ## What's new in 0.6.1
 

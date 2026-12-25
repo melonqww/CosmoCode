@@ -11,7 +11,7 @@ suites.push('model-compatibility');
 suites.push('app-updater');
 suites.push('agent-modules','chat-modules','adapter-modules','module-boundaries','platform-modules','chat-hosts','review-fixes','chat-recovery','resource-queue','lifecycle-budget');
 suites.push('hybrid-routing','created-capabilities','document-stability');
-suites.push('live-image-visibility','image-performance','extra-performance');
+suites.push('live-image-visibility','image-performance','extra-performance','mtp-companion');
 suites.push('image-transport','image-generation','image-workspace','image-security','provider-credentials','temp-paths');
 suites.push('docx');
 suites.push('word-layout');

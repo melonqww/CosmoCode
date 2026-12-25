@@ -22,13 +22,20 @@ pub struct InstallResult {
 }
 
 fn backend_from_hardware(explicit: Option<&str>, info: &Value) -> String {
-    crate::sd_runtime::backend(explicit, info)
+    if let Some(value) = explicit
+        .map(str::trim)
+        .map(str::to_ascii_lowercase)
+        .filter(|value| crate::llama_pins::BACKENDS.contains(&value.as_str()))
+    {
+        return value;
+    }
+    crate::sd_runtime::backend(None, info)
 }
 
 async fn detect_preferred_backend(explicit: Option<&str>) -> String {
     if let Some(value) = explicit
         .map(str::trim)
-        .filter(|value| ["cuda", "vulkan", "cpu"].contains(&value.to_ascii_lowercase().as_str()))
+        .filter(|value| crate::llama_pins::BACKENDS.contains(&value.to_ascii_lowercase().as_str()))
     {
         return value.to_ascii_lowercase();
     }
@@ -98,6 +105,11 @@ pub async fn install_llama_server(
         );
     };
 
+    if backend.as_deref().is_some_and(|value| {
+        !crate::llama_pins::BACKENDS.contains(&value.trim().to_ascii_lowercase().as_str())
+    }) {
+        return Err("Unsupported runtime backend".into());
+    }
     let preferred = detect_preferred_backend(backend.as_deref()).await;
     emit("checking", "", &preferred, 0, 0);
 
@@ -181,7 +193,7 @@ pub async fn install_llama_server(
     let validation = tokio::select! {
         biased;
         _ = cancel.notified() => Err("Установка отменена".to_string()),
-        result = crate::llama_engine::validate_installation(extract_dir.join("llama-server.exe")) => result,
+        result = crate::llama_engine::validate_installation(extract_dir.join("llama-server.exe"),&chosen_backend) => result,
     };
     validation?;
     tokio::select! {biased; _=cancel.notified()=>return Err("RUNTIME_CANCELLED".into()), _=std::future::ready(())=>{}}

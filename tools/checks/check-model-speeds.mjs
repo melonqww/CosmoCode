@@ -1,6 +1,6 @@
 import {build} from 'esbuild';import assert from 'node:assert/strict';
 await build({entryPoints:['src/lib/modelSpeed.ts'],outfile:'output/model-speed-test.mjs',bundle:true,format:'esm',platform:'node'});
-const {modelSpeed,speedSettings}=await import('../../output/model-speed-test.mjs');
+const {modelSpeed,speedSettings,measuredImageSpeed}=await import('../../output/model-speed-test.mjs');
 const settings=speedSettings(null,null,null),sample={model:'qwen:4b',digest:'4b',device:'test',engineVersion:'1',sizeBytes:4e9,settings,tokens:100,generationMs:1000,updatedAt:1};
 let data={device:'test',engineVersion:'1',deviceInfo:{gpus:[{totalGB:24}]},samples:[sample]};
 const target={name:'qwen:8b',digest:'8b',size:8e9,details:{family:'qwen'}};
@@ -73,3 +73,20 @@ const allocation=loads.map(item=>({...item,allocatedContext:64000}));
 const contaminated=[...allocation,{...loads[2],allocatedContext:96000,generationMs:60000,updatedAt:99}];
 assert.equal(modelSpeed(ownModel,{...data,samples:contaminated},{...settings,context:64000}).value,modelSpeed(ownModel,{...data,samples:allocation},{...settings,context:64000}).value);
 console.log('PASS known allocation curves exclude incompatible offload regimes');
+
+const imgModel={name:'local-image:fixture',digest:'img'};
+const imageSample={model:imgModel.name,digest:'img',width:512,height:512,steps:12,generationMs:13000,count:3,updatedAt:1};
+const imageHistory={...data,imageSamples:[imageSample,{...imageSample,mode:'resident-series',generationMs:9000,updatedAt:2}]};
+assert.equal(measuredImageSpeed(imgModel,imageHistory).generationMs,13000);
+assert.equal(measuredImageSpeed(imgModel,{...imageHistory,profiles:{[imgModel.name]:{image_reuse:1}}}).generationMs,9000);
+assert.equal(measuredImageSpeed(imgModel,{...imageHistory,imageSamples:[imageSample],profiles:{[imgModel.name]:{image_reuse:1}}}),null);
+assert.equal(measuredImageSpeed({...imgModel,digest:'different'},imageHistory),null);
+console.log('PASS image measurement separates CLI, resident series, unknown samples, and replaced model weights');
+
+const mixedSettings=speedSettings({kv_precision:3});
+const mixed={...sample,settings:mixedSettings,effectiveRuntime:{kvKey:'q8_0',kvValue:'q4_0'}};
+const fallback={...mixed,effectiveRuntime:{kvKey:'q8_0',kvValue:'q8_0'},updatedAt:10};
+assert.equal(modelSpeed(ownModel,{...data,samples:[fallback]},mixedSettings).kind,'estimated');
+assert.equal(modelSpeed(ownModel,{...data,samples:[mixed]},mixedSettings).kind,'measured');
+assert.equal(modelSpeed(ownModel,{...data,samples:[mixed]},settings).kind,'estimated');
+console.log('PASS requested KV and effective fallback precision have distinct measurements');

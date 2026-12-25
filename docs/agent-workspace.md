@@ -1,4 +1,4 @@
-# Agent workspace in CosmoCode 0.6.1
+# Agent workspace in CosmoCode 0.6.2
 
 The **Test environment** is a disposable, app-managed workspace for a chat or agent. It is not a VM and does not replace the normal project shell.
 
@@ -21,3 +21,11 @@ The browser retrieves the approved HTTPS page through the native broker, reconst
 No browser is downloaded or bundled for this feature. The native selector accepts only fixed machine-install paths and verifies the Windows code-signing chain and expected publisher using cached trust, not arbitrary user/model paths. A failed probe or missing verified renderer produces no browser result and directs the model to the ordinary reader if enabled. The separate reader is not a browser session.
 
 Source basis for the conditional Brave candidate: [Brave's machine-install path review](https://github.com/brave/brave-browser/issues/39029), [Windows headless QA](https://github.com/brave/brave-browser/issues/42111), and the vendor's [Windows signing identity](https://github.com/brave/bravebot/blob/main/docs/development/releasing.md). This is compatibility evidence, not a live test of the installed Brave executable.
+
+## Security audit (0.6.2)
+
+Request a defensive security audit naturally in chat. The isolated model route offers a single security-audit tool and only the current connected folder, current Test environment, or exact user-supplied HTTPS URL. The app asks for ownership or explicit permission before collecting evidence; ambiguous targets require clarification. Native checks read bounded regular text files with inherited exclusions. Potential credentials are never tested or included in results; sensitive-looking credential files are identified by presence only. Findings describe fixed observations and recommendations, not proven exploitability. Dependency checks inspect reproducibility signals only; no advisory database or online package scan is performed.
+
+A site review issues a single TLS-validated HEAD through the existing DNS-pinned HTTPS broker, with no redirect following, response body, credentials or cookies sent. Only known header-policy observations, counts and status are retained. No external endpoint is accessed without an explicit user target and confirmation.
+
+A local report maps IDs to relative source locations. Optional model analysis receives only redacted IDs, rule descriptions, severities and line numbers, with no agent tools, prior chat, raw paths, URLs or source content. API analysis requires separate disclosure consent. Revoked project access or a deleted Test environment invalidates the current evidence. Audit is not penetration testing or an assurance of security; the normal project shell remains separate and is not an isolation boundary.

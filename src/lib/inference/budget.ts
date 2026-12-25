@@ -20,3 +20,10 @@ export function outputBudget(contextLimit: number, model?: string) {
       : LOCAL_SMALL_OUTPUT_LIMIT;
   return Math.min(tierCap, safeContext);
 }
+
+/** Match an explicit native/API output cap. Without a valid override retain the existing default. */
+export function configuredOutputBudget(contextLimit: number, model: string, cap: unknown): number {
+  if (typeof cap === "number" && Number.isSafeInteger(cap) && cap >= 256 && cap <= 32768)
+    return Math.min(contextLimit, cap);
+  return outputBudget(contextLimit, model);
+}

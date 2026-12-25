@@ -43,14 +43,23 @@ export function GenerationSpeed({
   );
   const format = (value: number) =>
     value.toLocaleString(locale(), { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+  const latest = [...generation].reverse().find((record) => record.status === "completed" && record.source !== "api");
+  const measured = (value: number | null | undefined): value is number =>
+    typeof value === "number" && Number.isFinite(value) && value >= 0;
+  const detail = !active && latest ? [
+    measured(latest.timeToFirstTokenMs) ? t("Time to first token (warm request): {{value}} ms", { value: format(latest.timeToFirstTokenMs) }) : null,
+    measured(latest.prefillMs) ? t("Prompt processing: {{value}} ms", { value: format(latest.prefillMs) }) : null,
+    measured(latest.cachedInputTokens) ? t("Reused input tokens: {{value}}", { value: latest.cachedInputTokens }) : null,
+    measured(latest.draftTokens) && latest.draftTokens > 0 && measured(latest.acceptedDraftTokens) && latest.acceptedDraftTokens <= latest.draftTokens ? t("MTP accepted: {{accepted}}/{{total}}", { accepted: latest.acceptedDraftTokens, total: latest.draftTokens }) : null,
+  ].filter(Boolean).join(" · ") : "";
   return (
     <div className="generation-speed">
       <span
-        data-tooltip={t(
+        data-tooltip={[t(
           active
             ? "Предварительная скорость потока. Точное среднее — в статистике токенов."
             : "Средняя скорость последней генерации",
-        )}
+        ), detail].filter(Boolean).join(" · ")}
       >
         {active ? (running.length ? "≈ " + format(speed) : "…") : format(average!)} {t("ток/с")}
       </span>

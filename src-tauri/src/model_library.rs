@@ -14,11 +14,13 @@ use std::{
 use tauri::Manager;
 use tokio::sync::Notify;
 
+pub(crate) mod companion_sources;
 pub(crate) mod components;
 mod download;
 pub(crate) mod image_catalog;
 mod inventory;
 mod manifest;
+pub(crate) mod mtp_companions;
 mod variants;
 mod vision_projectors;
 #[cfg(test)]
@@ -845,6 +847,8 @@ pub(crate) struct LocalGguf {
     pub name: String,
     pub files: Vec<PathBuf>,
     pub projector: Option<PathBuf>,
+    pub mtp_companion: Option<mtp_companions::Companion>,
+    pub mtp_potential: bool,
     pub digest: String,
     pub meta: Arc<crate::gguf::Metadata>,
     pub is_image_generator: bool,
@@ -894,6 +898,24 @@ impl LocalGguf {
                 v["readiness"] = serde_json::json!("missing_components");
             }
             v["missingComponents"] = serde_json::json!(self.missing_components);
+        }
+        if !self.is_image_generator {
+            if self.meta.mtp || self.meta.legacy_mtp {
+                v["mtpStatus"] = serde_json::json!("embedded");
+            } else if let Some(c) = &self.mtp_companion {
+                v["mtpExternalFormat"] =
+                    serde_json::json!(mtp_companions::external_format(&self.meta));
+                v["mtpStatus"] = serde_json::json!(if c.path.is_some() {
+                    "installed"
+                } else {
+                    "available"
+                });
+                if c.path.is_none() {
+                    v["optionalMtpComponent"] = serde_json::json!(c.pair.component());
+                }
+            } else if self.mtp_potential {
+                v["mtpStatus"] = serde_json::json!("potential");
+            }
         }
         v
     }

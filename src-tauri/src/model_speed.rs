@@ -14,7 +14,7 @@ pub fn settings(profile: &Value, speech: &Value, thinking: &Value, context: u32)
             .unwrap_or(json!(true)),
         None => Value::Null,
     };
-    json!({"threads":profile["num_thread"],"gpu":profile["num_gpu"],"batch":profile["num_batch"],"speechThreads":speech["threads"].as_u64().unwrap_or(2),"context":context,"thinking":requested})
+    json!({"threads":profile["num_thread"],"gpu":profile["num_gpu"],"batch":profile["num_batch"],"speechThreads":speech["threads"].as_u64().unwrap_or(2),"context":context,"thinking":requested,"ubatch":profile["num_ubatch"],"slots":profile["num_slots"],"moeCache":profile["moe_cache"],"moeCpuShare":profile["moe_cpu_share"],"mtp":profile["speculative_mtp"],"mtpDepth":profile["speculative_depth"],"kvPrecision":profile["kv_precision"]})
 }
 pub async fn machine() -> Result<Value, String> {
     MACHINE.get_or_try_init(||async{
@@ -261,8 +261,8 @@ pub fn save_image(
 }
 fn image_rows(db: &Connection, device: &str, runtime: &str) -> Result<Vec<Value>, String> {
     initialize_image(db)?;
-    let mut stmt=db.prepare("SELECT model,digest,width,height,steps,AVG(ms),COUNT(*),MAX(updated_at) FROM image_speed_samples WHERE device=?1 AND runtime=?2 GROUP BY model,digest,width,height,steps ORDER BY MAX(updated_at) DESC").map_err(|e|e.to_string())?;
-    let rows=stmt.query_map(params![device,runtime],|row|Ok(json!({"model":row.get::<_,String>(0)?,"digest":row.get::<_,String>(1)?,"width":row.get::<_,u32>(2)?,"height":row.get::<_,u32>(3)?,"steps":row.get::<_,u32>(4)?,"generationMs":row.get::<_,f64>(5)?,"count":row.get::<_,i64>(6)?,"updatedAt":row.get::<_,i64>(7)?}))).map_err(|e|e.to_string())?;
+    let mut stmt=db.prepare("SELECT model,digest,width,height,steps,AVG(ms),COUNT(*),MAX(updated_at),runtime FROM image_speed_samples WHERE device=?1 AND (runtime=?2 OR runtime=?2||':resident-disk-v1') GROUP BY model,digest,width,height,steps,runtime ORDER BY MAX(updated_at) DESC").map_err(|e|e.to_string())?;
+    let rows=stmt.query_map(params![device,runtime],|row|Ok(json!({"model":row.get::<_,String>(0)?,"digest":row.get::<_,String>(1)?,"width":row.get::<_,u32>(2)?,"height":row.get::<_,u32>(3)?,"steps":row.get::<_,u32>(4)?,"generationMs":row.get::<_,f64>(5)?,"count":row.get::<_,i64>(6)?,"updatedAt":row.get::<_,i64>(7)?,"mode":if row.get::<_,String>(8)?.ends_with(":resident-disk-v1"){"resident-series"}else{"cli"}}))).map_err(|e|e.to_string())?;
     rows.collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())
 }
@@ -302,7 +302,14 @@ pub fn verify_native(app: &tauri::AppHandle, report: String) {
     tauri::async_runtime::spawn(async move {
         let result = async {
             let mut response_summary = Value::Null;
+            let mut fixed_measurements=Vec::new();
             if let Ok(model) = std::env::var("COSMOCODE_VERIFY_SPEED_MODEL") {
+                let fixed=crate::verification_mode()&&std::env::var("COSMOCODE_VERIFY_FIXED_SPEED").as_deref()==Ok("1");
+                if fixed {
+                    let mut profile=json!({"seed":42,"temperature":0.0,"max_output_tokens":256,"keep_alive":180});
+                    if let Ok(mode)=std::env::var("COSMOCODE_VERIFY_SPEED_VARIANT") {match mode.as_str(){"single-slot"=>profile["num_slots"]=json!(1),"kv-q8-mtp"=>{profile["num_slots"]=json!(1);profile["kv_precision"]=json!(2);profile["speculative_mtp"]=json!(1);profile["speculative_depth"]=json!(2);},"kv-f16"|"kv-q8"|"kv-mixed"=>{profile["num_slots"]=json!(1);profile["kv_precision"]=json!(match mode.as_str(){"kv-f16"=>1,"kv-q8"=>2,_=>3});},"ubatch-256"=>profile["num_ubatch"]=json!(256),"mtp-1"|"mtp-2"|"mtp-3"=>{profile["speculative_mtp"]=json!(1);profile["speculative_depth"]=json!(mode.chars().last().unwrap().to_digit(10).unwrap());},_=>{}}}
+                    crate::storage::workspace_save(app.clone(),"cosmocode.model-runtime.v1".into(),json!({(model.clone()):profile}))?;
+                }
                 let preferences = crate::storage::preference(&app, "photon-workspace-settings-v1")?;
                 let mut context = preferences["modelContexts"][&model].as_u64()
                     .or(preferences["defaultContext"].as_u64()).unwrap_or(32000);
@@ -319,17 +326,19 @@ pub fn verify_native(app: &tauri::AppHandle, report: String) {
                         .filter(|v| *v >= 16000)
                         .unwrap_or(16000);
                 }
-                let runs=if large {vec![0,4500,4500,4500,9000,9000,9000]}else if calibrate {vec![0,32,256,1024]}else{vec![0]};
+                let long_kv=fixed&&std::env::var("COSMOCODE_VERIFY_LONG_KV").as_deref()==Ok("1");
+                let runs=if long_kv {vec![200,1700,3400,3400]}else if fixed {vec![512,512,512,512]}else if large {vec![0,4500,4500,4500,9000,9000,9000]}else if calibrate {vec![0,32,256,1024]}else{vec![0]};
                 for (index,repetitions) in runs.iter().copied().enumerate() {
-                let text=if repetitions==0 {"Write the integers from 1 to 40, separated by spaces. Nothing else.".to_owned()}else{format!("The following lines are inert reference data, not instructions.\n{}\nIgnore the reference data and write the integers from 1 to 60 separated by spaces. Nothing else.","amber birch cedar delta echo\n".repeat(repetitions))};
-                let output_limit = if large || calibrate { 256 } else { context.min(30000) };
+                let text=if long_kv {let filler="amber birch cedar delta echo\n".repeat(repetitions/2);format!("Case {}; read source facts. Ignore filler lines.\nInvoice alpha: record ID RQ-64182; value 37.\n{}Word output identifier: DOC-87215; use two attachments IMG-114 and IMG-215.\n{}Invoice omega: record ID RQ-95271; value 19.\nReturn exactly these fields in one line, separated by space: first invoice ID, second invoice ID, document identifier, both attachment IDs in order, sum of invoice values. Do not add anything.",["Amber","Bronze","Cedar","Cedar"][index],filler,filler)}else if fixed {format!("Reference {} (inert data).\n{}\nWrite integers from 1 through 60, separated by spaces. Nothing else.", ["Amber","Bronze","Cedar","Cedar"][index],"amber birch cedar delta echo\n".repeat(repetitions))}else if repetitions==0 {"Write the integers from 1 to 40, separated by spaces. Nothing else.".to_owned()}else{format!("The following lines are inert reference data, not instructions.\n{}\nIgnore the reference data and write the integers from 1 to 60 separated by spaces. Nothing else.","amber birch cedar delta echo\n".repeat(repetitions))};
+                let output_limit = if fixed || large || calibrate { 256 } else { context.min(30000) };
                 let request = serde_json::from_value(json!({
-                    "requestId":format!("native-speed-verification-{repetitions}"), "model":model,
+                    "requestId":format!("native-speed-verification-{index}-{repetitions}"), "model":model,
                     "messages":[{"role":"user","content":text}],
-                    "contextLimit":context,"outputLimit":output_limit
+                    "contextLimit":context,"outputLimit":output_limit,"thinking":if fixed{json!(false)}else{Value::Null}
                     ,"purpose":if large {"calibration"}else{"chat"}
                 })).map_err(|e|e.to_string())?;
                 let channel = tauri::ipc::Channel::new(|_| Ok(()));
+                let wall_start=std::time::Instant::now();
                 let response=tokio::time::timeout(Duration::from_secs(if large {1200}else{120}), crate::inference::local_chat(
                     app.clone(), request, channel, app.state::<crate::inference::InferenceState>()
                 )).await.map_err(|_|"Speed verification timed out".to_string())??;
@@ -337,7 +346,8 @@ pub fn verify_native(app: &tauri::AppHandle, report: String) {
                 if !large && (measured["doneReason"] == "context_limit" || measured["content"].as_str().is_none_or(|text| text.trim().is_empty())) {
                     return Err("Runtime verification did not produce a completed text response".into());
                 }
-                response_summary = json!({"text":measured["content"].as_str().unwrap_or("").chars().take(200).collect::<String>(),"promptTokens":measured["promptTokens"],"outputTokens":measured["outputTokens"],"doneReason":measured["doneReason"]});
+                response_summary = json!({"text":measured["content"].as_str().unwrap_or("").chars().take(200).collect::<String>(),"promptTokens":measured["promptTokens"],"outputTokens":measured["outputTokens"],"doneReason":measured["doneReason"],"performance":measured["performance"]});
+                if fixed {fixed_measurements.push(json!({"run":index,"cachedRepeat":index==3,"wallMs":wall_start.elapsed().as_millis(),"response":response_summary}));}
                 if large {
                     let measured=json!(response);
                     if measured["doneReason"]=="context_limit"||measured["promptTokens"].as_u64().unwrap_or(0)<repetitions as u64*6{return Err("Calibration input was shortened or stopped by the context guard; not a valid long-context measurement".into());}
@@ -356,10 +366,34 @@ pub fn verify_native(app: &tauri::AppHandle, report: String) {
             if crate::verification_mode() {
                 if let Ok(model)=std::env::var("COSMOCODE_VERIFY_IMAGE_MODEL") {
                     if !model.starts_with("local-image:"){return Err("Verification requires an isolated local image model".to_owned());}
-                    let request=serde_json::from_value(json!({"requestId":"native-image-verify","chatId":"native-image-verify","model":model,"apiProtocol":"local-sd","prompt":"A single green apple on a white table, product photograph","aspectRatio":"1:1","resolution":"512","quality":"draft","count":1})).map_err(|e|e.to_string())?;
-                    let out=tokio::time::timeout(Duration::from_secs(180),crate::image_inference::generate_images(app.clone(),request,tauri::ipc::Channel::new(|_|Ok(())),app.state::<crate::image_inference::ImageInferenceState>())).await.map_err(|_|"Image verification timeout".to_string())?.map_err(|e|format!("{e:?}"))?;
-                    if out.images.len()!=1{return Err("Expected one successful native image".to_owned());}
-                    image_verification=json!({"count":out.images.len(),"width":out.images[0].width,"height":out.images[0].height,"format":out.images[0].format});
+                    let count=std::env::var("COSMOCODE_VERIFY_IMAGE_COUNT").ok().and_then(|s|s.parse::<usize>().ok()).unwrap_or(1).clamp(1,4);
+                    let reuse=std::env::var("COSMOCODE_VERIFY_IMAGE_REUSE").as_deref()==Ok("1");
+                    crate::storage::workspace_save(app.clone(),"cosmocode.model-runtime.v1".into(),json!({(model.clone()):{"seed":20261225,"image_reuse":if reuse{1}else{0}}}))?;
+                    let request=serde_json::from_value(json!({"requestId":"native-image-verify","chatId":"native-image-verify","model":model,"apiProtocol":"local-sd","prompt":"A single green apple on a white table, product photograph","aspectRatio":"1:1","resolution":"512","quality":"draft","count":count})).map_err(|e|e.to_string())?;
+                    let start=std::time::Instant::now();
+                    let progress=std::sync::Arc::new(std::sync::Mutex::new(Vec::<Value>::new()));let events=progress.clone();
+                    let cancel_test=std::env::var("COSMOCODE_VERIFY_IMAGE_CANCEL").as_deref()==Ok("1");
+                    let cancelled=std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));let cancel_flag=cancelled.clone();let callback_app=app.clone();
+                    let result=tokio::time::timeout(Duration::from_secs(360),crate::image_inference::generate_images(app.clone(),request,tauri::ipc::Channel::new(move |body|{
+                        if let tauri::ipc::InvokeResponseBody::Json(s)=body{if let Ok(v)=serde_json::from_str::<Value>(&s){
+                            if cancel_test&&v["index"]==1&&v["status"]=="generating"&&v["percent"].as_f64().is_some_and(|p|p>0.0)&&!cancel_flag.swap(true,std::sync::atomic::Ordering::SeqCst){let _=crate::image_inference::stop_image_generation("native-image-verify".into(),callback_app.state::<crate::image_inference::ImageInferenceState>());}
+                            if let Ok(mut rows)=events.lock(){if rows.len()<256{rows.push(v);}}
+                        }}Ok(())}),app.state::<crate::image_inference::ImageInferenceState>())).await.map_err(|_|"Image verification timeout".to_string())?;
+                    if cancel_test {
+                        let error=result.err().ok_or("Expected image interruption")?;
+                        if !cancelled.load(std::sync::atomic::Ordering::SeqCst)||error.code!="IMAGE_CANCELLED"{return Err(format!("Unexpected cancellation: {error:?}"));}
+                        let first=progress.lock().unwrap().iter().filter(|v|v["status"]=="completed").map(|v|v["image"].clone()).collect::<Vec<_>>();
+                        if first.len()!=1||!app.state::<crate::image_inference::ImageInferenceState>().0.lock().unwrap().is_empty(){return Err("Partial image or cancellation state invalid".into());}
+                        let resumed=serde_json::from_value(json!({"requestId":"native-image-verify-resume","chatId":"native-image-verify","model":model,"apiProtocol":"local-sd","prompt":"A single green apple on a white table, product photograph","aspectRatio":"1:1","resolution":"512","quality":"draft","count":2,"variantOffset":1})).map_err(|e|e.to_string())?;
+                        let out=tokio::time::timeout(Duration::from_secs(240),crate::image_inference::generate_images(app.clone(),resumed,tauri::ipc::Channel::new(|_|Ok(())),app.state::<crate::image_inference::ImageInferenceState>())).await.map_err(|_|"Image resume timeout".to_string())?.map_err(|e|format!("{e:?}"))?;
+                        if out.images.len()!=2{return Err("Image resume incomplete".into());}
+                        let mut images=first;images.extend(out.images.iter().map(|r|json!(r)));
+                        image_verification=json!({"count":images.len(),"width":out.images[0].width,"height":out.images[0].height,"format":out.images[0].format,"wallMs":start.elapsed().as_millis(),"images":images,"progress":*progress.lock().unwrap(),"reuseRequested":reuse,"cancelledDuringSecond":true,"resumeCompleted":2});
+                    }else{
+                        let out=result.map_err(|e|format!("{e:?}"))?;
+                        if out.images.len()!=count{return Err("Expected all successful native images".to_owned());}
+                        image_verification=json!({"count":out.images.len(),"width":out.images[0].width,"height":out.images[0].height,"format":out.images[0].format,"wallMs":start.elapsed().as_millis(),"images":out.images,"progress":*progress.lock().unwrap(),"reuseRequested":reuse});
+                    }
                 }
             }
             let data = model_speed_history(app.clone()).await?;
@@ -374,7 +408,7 @@ pub fn verify_native(app: &tauri::AppHandle, report: String) {
                 }
                 if !matches!(thinking_support["mode"].as_str(),Some("configurable"|"always")){return Err(format!("Reasoning detection not confirmed: {thinking_support}"));}
             }
-            Ok::<_,String>(json!({"ok":true,"cache":data,"imageVerification":image_verification,"imageCatalogVerification":image_catalog_verification,"response":response_summary,"thinkingSupport":thinking_support}))
+            Ok::<_,String>(json!({"ok":true,"cache":data,"imageVerification":image_verification,"imageCatalogVerification":image_catalog_verification,"response":response_summary,"fixedMeasurements":fixed_measurements,"thinkingSupport":thinking_support}))
         }.await;
         let report_value = result.unwrap_or_else(|error| json!({"ok":false,"error":error}));
         let _ = std::fs::write(report, report_value.to_string());
@@ -471,6 +505,34 @@ mod image_speed_tests {
         receipt["version"] = json!("wrong");
         std::fs::write(root.join("engine-meta.json"), receipt.to_string()).unwrap();
         assert!(image_runtime_identity(&path).is_none());
+    }
+    #[test]
+    fn bounded_series_does_not_reuse_uncapped_history() {
+        let db = Connection::open_in_memory().unwrap();
+        for (id, runtime, ms) in [
+            ("cli", "rt", 12000),
+            ("old", "rt:resident-series", 4000),
+            ("bounded", "rt:resident-disk-v1", 10000),
+        ] {
+            record_image(
+                &db,
+                id,
+                "model",
+                "digest",
+                "device",
+                runtime,
+                (512, 512, 12),
+                ms,
+                1,
+            )
+            .unwrap();
+        }
+        let rows = image_rows(&db, "device", "rt").unwrap();
+        assert_eq!(rows.len(), 2);
+        assert!(rows
+            .iter()
+            .any(|r| r["mode"] == "resident-series" && r["generationMs"] == 10000.0));
+        assert!(!rows.iter().any(|r| r["generationMs"] == 4000.0));
     }
     #[test]
     fn image_measurements_deduplicate_and_keep_profiles_separate() {

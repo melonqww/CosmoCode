@@ -136,6 +136,34 @@ fn quality_steps(quality: Option<&str>, arch: &str) -> u32 {
     }
 }
 
+// Resident backends may retain both mapped weights and additional CPU buffers.
+// Measured on Qwen Image 2.1 Q4_K_M + matching encoder/VAE: use a
+// bounded disk-backed series only for the tested resource envelope. Unknown
+// families, resolutions and devices use the existing CLI, never an uncapped
+// resident process. The engine's managed caps are not hard OS limits.
+fn resident_headroom(
+    family: &str,
+    weight_bytes: u64,
+    diffusion_bytes: u64,
+    dimensions: (u32, u32),
+    has_components: bool,
+    memory: Option<&crate::hardware::AvailableMemory>,
+) -> bool {
+    const GIB: u64 = 1024 * 1024 * 1024;
+    family == "qwen_image21"
+        && has_components
+        && weight_bytes > 0
+        && weight_bytes <= 10 * GIB
+        && diffusion_bytes > 0
+        && diffusion_bytes <= 9 * GIB / 2
+        && dimensions.0 as u64 * dimensions.1 as u64 <= 512 * 512
+        && memory.is_some_and(|m| {
+            m.ram_gb.is_finite()
+                && m.ram_gb >= 5.0
+                && m.gpu_gb.is_some_and(|g| g.is_finite() && g >= 6.25)
+        })
+}
+
 fn variant_seed(base: u64, index: usize) -> i64 {
     ((base + index as u64) % 2_147_483_648) as i64
 }
@@ -227,25 +255,175 @@ pub(crate) async fn run_local_sd_generation(
         .ok()
         .and_then(|v| v["device"].as_str().map(str::to_owned));
     let timing_runtime = crate::model_speed::image_runtime_identity(&sd_cli);
+    let mut args: Vec<std::ffi::OsString> = Vec::new();
+    // Auto-detect companion files (VAE, CLIP, T5, LLM encoder) in the model's folder or shared models/ root.
+    let models_root = crate::storage::root(app)
+        .map(|r| r.join("models"))
+        .unwrap_or_else(|_| model_file.parent().unwrap_or(Path::new(".")).to_path_buf());
+    let [vae_file, clip_l_file, clip_g_file, t5_file, llm_file] =
+        crate::model_library::components::find_model_companions(
+            &models_root,
+            &model_file,
+            &gguf.meta,
+            ["vae", "clip_l", "clip_g", "t5xxl", "llm"],
+        );
+    let roles =
+        crate::model_library::components::required_roles(&gguf.name, gguf.meta.arch(), &model_file);
+    let resolved = [
+        ("vae", &vae_file),
+        ("clip_l", &clip_l_file),
+        ("clip_g", &clip_g_file),
+        ("t5xxl", &t5_file),
+        ("llm", &llm_file),
+    ];
+    if roles.iter().any(|role| {
+        !resolved
+            .iter()
+            .any(|(name, path)| name == role && path.is_some())
+    }) {
+        return Err("IMAGE_COMPONENTS_REQUIRED".into());
+    }
+    let has_companions = vae_file.is_some()
+        || clip_l_file.is_some()
+        || clip_g_file.is_some()
+        || t5_file.is_some()
+        || llm_file.is_some();
+    let checkpoint = recipe.map_or(!has_companions, |r| r.checkpoint);
+    args.push(std::ffi::OsString::from(if checkpoint {
+        "-m"
+    } else {
+        "--diffusion-model"
+    }));
+    args.push(model_file.as_os_str().to_owned());
+    if has_companions {
+        if let Some(ref f) = vae_file {
+            args.push("--vae".into());
+            args.push(f.as_os_str().to_owned());
+        }
+        if let Some(ref f) = clip_l_file {
+            args.push("--clip_l".into());
+            args.push(f.as_os_str().to_owned());
+        }
+        if let Some(ref f) = clip_g_file {
+            args.push("--clip_g".into());
+            args.push(f.as_os_str().to_owned());
+        }
+        if let Some(ref f) = t5_file {
+            args.push("--t5xxl".into());
+            args.push(f.as_os_str().to_owned());
+        }
+        if let Some(ref f) = llm_file {
+            args.push("--llm".into());
+            args.push(f.as_os_str().to_owned());
+        }
+    }
+    if let Some(recipe) = recipe {
+        if recipe.cfg > 0.0 {
+            args.extend([
+                "--cfg-scale".into(),
+                recipe.cfg.to_string().into(),
+                "--sampling-method".into(),
+                "euler".into(),
+            ]);
+        }
+        if recipe.flow_shift > 0.0 {
+            args.extend(["--flow-shift".into(), recipe.flow_shift.to_string().into()]);
+        }
+    }
+    // Reuse is opt-in until measured on a model/backend. Server is trusted by
+    // the same full receipt as CLI, only sibling in that verified directory.
+    let server_exe = sd_cli.with_file_name(if cfg!(windows) {
+        "sd-server.exe"
+    } else {
+        "sd-server"
+    });
+    let mut batch_lease = None;
+    let mut session = None;
+    if count > 1 && profile["image_reuse"].as_u64() == Some(1) && server_exe.is_file() {
+        batch_lease = Some(
+            crate::resource_scheduler::acquire(
+                app,
+                crate::resource_scheduler::AcquireRequest {
+                    id: &request.request_id,
+                    model: &request.model,
+                    maximum: 1,
+                    input: 0,
+                    output: 0,
+                    cpu_only: false,
+                    has_images: true,
+                    image_count: 1,
+                    priority: "normal",
+                    source: "chat",
+                },
+                cancel.as_ref(),
+            )
+            .await?,
+        );
+        let weight_bytes = std::iter::once(&model_file)
+            .chain(
+                [&vae_file, &clip_l_file, &clip_g_file, &t5_file, &llm_file]
+                    .into_iter()
+                    .filter_map(Option::as_ref),
+            )
+            .try_fold(0u64, |sum, file| {
+                std::fs::metadata(file)
+                    .ok()
+                    .map(|m| sum.saturating_add(m.len()))
+            })
+            .unwrap_or(0);
+        let memory = crate::hardware::available_memory().await.ok();
+        if resident_headroom(
+            gguf.meta.arch(),
+            weight_bytes,
+            std::fs::metadata(&model_file).map_or(0, |m| m.len()),
+            (width, height),
+            vae_file.is_some() && llm_file.is_some(),
+            memory.as_ref(),
+        ) {
+            match super::sd_session::Session::start(&server_exe, &temp_dir, &args, cancel.as_ref())
+                .await
+            {
+                Ok(s) => session = Some(s),
+                Err(e) if e == "IMAGE_CANCELLED" => return Err(e),
+                Err(_) => {}
+            }
+        }
+        if session.is_none() {
+            batch_lease = None;
+        }
+    }
+    let timing_runtime = timing_runtime.map(|id| {
+        if session.is_some() {
+            format!("{id}:resident-disk-v1")
+        } else {
+            id
+        }
+    });
     let mut records = Vec::new();
     for idx in 0..count {
-        let _lease = crate::resource_scheduler::acquire(
-            app,
-            crate::resource_scheduler::AcquireRequest {
-                id: &request.request_id,
-                model: &request.model,
-                maximum: 1,
-                input: 0,
-                output: 0,
-                cpu_only: false,
-                has_images: true,
-                image_count: 1,
-                priority: "normal",
-                source: "chat",
-            },
-            cancel.as_ref(),
-        )
-        .await?;
+        let _lease = if batch_lease.is_some() {
+            None
+        } else {
+            Some(
+                crate::resource_scheduler::acquire(
+                    app,
+                    crate::resource_scheduler::AcquireRequest {
+                        id: &request.request_id,
+                        model: &request.model,
+                        maximum: 1,
+                        input: 0,
+                        output: 0,
+                        cpu_only: false,
+                        has_images: true,
+                        image_count: 1,
+                        priority: "normal",
+                        source: "chat",
+                    },
+                    cancel.as_ref(),
+                )
+                .await?,
+            )
+        };
 
         let _ = on_event.send(ImageSlotProgress {
             index: idx,
@@ -256,164 +434,129 @@ pub(crate) async fn run_local_sd_generation(
             error: None,
         });
 
-        let out_file = temp_dir.join(format!("out_{idx}.png"));
-        let mut cmd = Command::new(&sd_cli);
-        // Auto-detect companion files (VAE, CLIP, T5, LLM encoder) in the model's folder or shared models/ root.
-        let models_root = crate::storage::root(app)
-            .map(|r| r.join("models"))
-            .unwrap_or_else(|_| model_file.parent().unwrap_or(Path::new(".")).to_path_buf());
-        let search_dirs =
-            crate::model_library::components::companion_search_dirs(&model_file, &models_root);
-        let companion_name = format!("{} {}", request.model, gguf.meta.arch());
-        let [vae_file, clip_l_file, clip_g_file, t5_file, llm_file] =
-            crate::model_library::components::find_model_companions(
-                &search_dirs,
-                &model_file,
-                &companion_name,
-                ["vae", "clip_l", "clip_g", "t5xxl", "llm"],
-            );
-        if let Some(roles) = crate::model_library::image_catalog::requires_roles(&model_file) {
-            let resolved = [
-                ("vae", &vae_file),
-                ("clip_l", &clip_l_file),
-                ("clip_g", &clip_g_file),
-                ("t5xxl", &t5_file),
-                ("llm", &llm_file),
-            ];
-            if roles.iter().any(|role| {
-                !resolved
-                    .iter()
-                    .any(|(name, path)| name == role && path.is_some())
-            }) {
-                return Err("IMAGE_COMPONENTS_REQUIRED".into());
-            }
-        }
-        let has_companions = vae_file.is_some()
-            || clip_l_file.is_some()
-            || clip_g_file.is_some()
-            || t5_file.is_some()
-            || llm_file.is_some();
-        let checkpoint = recipe.map_or(!has_companions, |r| r.checkpoint);
-        cmd.arg(if checkpoint {
-            "-m"
-        } else {
-            "--diffusion-model"
-        })
-        .arg(&model_file);
-        if has_companions {
-            if let Some(ref f) = vae_file {
-                cmd.arg("--vae").arg(f);
-            }
-            if let Some(ref f) = clip_l_file {
-                cmd.arg("--clip_l").arg(f);
-            }
-            if let Some(ref f) = clip_g_file {
-                cmd.arg("--clip_g").arg(f);
-            }
-            if let Some(ref f) = t5_file {
-                cmd.arg("--t5xxl").arg(f);
-            }
-            if let Some(ref f) = llm_file {
-                cmd.arg("--llm").arg(f);
-            }
-        }
-        if let Some(recipe) = recipe {
-            if recipe.cfg > 0.0 {
-                cmd.arg("--cfg-scale")
-                    .arg(recipe.cfg.to_string())
-                    .arg("--sampling-method")
-                    .arg("euler");
-            }
-            if recipe.flow_shift > 0.0 {
-                cmd.arg("--flow-shift").arg(recipe.flow_shift.to_string());
-            }
-        }
-        cmd.arg("-p")
-            .arg(&request.prompt)
-            .arg("-W")
-            .arg(width.to_string())
-            .arg("-H")
-            .arg(height.to_string())
-            .arg("--steps")
-            .arg(steps.to_string())
-            .arg("--seed")
-            .arg(variant_seed(seed, idx + request.variant_offset.min(8)).to_string())
-            .arg("-o")
-            .arg(&out_file)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        #[cfg(windows)]
-        cmd.creation_flags(CREATE_NO_WINDOW);
-
-        cmd.kill_on_drop(true);
         let generation_started = std::time::Instant::now();
-        let mut child = cmd.spawn().map_err(|e| format!("SD_LAUNCH_FAILED: {e}"))?;
-
-        let (sender, mut output) = mpsc::channel(32);
-        if let Some(stdout) = child.stdout.take() {
-            tokio::spawn(read_sd_output(stdout, sender.clone()));
-        }
-        if let Some(stderr) = child.stderr.take() {
-            tokio::spawn(read_sd_output(stderr, sender.clone()));
-        }
-        drop(sender);
-        let mut last_err_line = String::new();
-        let mut last_progress = -1.0_f64;
-
-        loop {
-            tokio::select! {
-                _ = cancel.notified() => {
-                    let _ = child.kill().await;
-                    let _ = child.wait().await;
-                    let _ = std::fs::remove_dir_all(&temp_dir);
-                    return Err("IMAGE_CANCELLED".into());
+        let bytes = if let Some(session) = session.as_mut() {
+            match session
+                .generate(
+                    super::sd_session::ImageJob {
+                        prompt: &request.prompt,
+                        width,
+                        height,
+                        steps,
+                        seed: variant_seed(seed, idx + request.variant_offset.min(8)),
+                        index: idx,
+                    },
+                    on_event,
+                    cancel.as_ref(),
+                )
+                .await
+            {
+                Ok(bytes) => bytes,
+                Err(error) => {
+                    session.stop().await;
+                    return Err(error);
                 }
-                line = output.recv() => {
-                    match line {
-                        Some(text) => {
-                            if !text.trim().is_empty() {
-                                last_err_line = text.chars().take(2048).collect();
+            }
+        } else {
+            let out_file = temp_dir.join(format!("out_{idx}.png"));
+            let mut cmd = Command::new(&sd_cli);
+            cmd.args(&args);
+            cmd.arg("-p")
+                .arg(&request.prompt)
+                .arg("-W")
+                .arg(width.to_string())
+                .arg("-H")
+                .arg(height.to_string())
+                .arg("--steps")
+                .arg(steps.to_string())
+                .arg("--seed")
+                .arg(variant_seed(seed, idx + request.variant_offset.min(8)).to_string())
+                .arg("-o")
+                .arg(&out_file)
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped());
+            #[cfg(windows)]
+            cmd.creation_flags(CREATE_NO_WINDOW);
+
+            cmd.kill_on_drop(true);
+            let mut child = cmd.spawn().map_err(|e| format!("SD_LAUNCH_FAILED: {e}"))?;
+
+            let (sender, mut output) = mpsc::channel(32);
+            if let Some(stdout) = child.stdout.take() {
+                tokio::spawn(read_sd_output(stdout, sender.clone()));
+            }
+            if let Some(stderr) = child.stderr.take() {
+                tokio::spawn(read_sd_output(stderr, sender.clone()));
+            }
+            drop(sender);
+            let mut last_err_line = String::new();
+            let mut last_progress = -1.0_f64;
+
+            loop {
+                tokio::select! {
+                    _ = cancel.notified() => {
+                        let _ = child.kill().await;
+                        let _ = child.wait().await;
+                        let _ = std::fs::remove_dir_all(&temp_dir);
+                        return Err("IMAGE_CANCELLED".into());
+                    }
+                    line = output.recv() => {
+                        match line {
+                            Some(text) => {
+                                if !text.trim().is_empty() {
+                                    last_err_line = text.chars().take(2048).collect();
+                                }
+                                if let Some(pct) = parse_sd_step_progress(&text).filter(|pct| *pct > last_progress) {
+                                    last_progress = pct;
+                                    let _ = on_event.send(ImageSlotProgress {
+                                        index: idx,
+                                        status: "generating".into(),
+                                        percent: Some(pct),
+                                        preview_data_url: None,
+                                        image: None,
+                                        error: None,
+                                    });
+                                }
                             }
-                            if let Some(pct) = parse_sd_step_progress(&text).filter(|pct| *pct > last_progress) {
-                                last_progress = pct;
-                                let _ = on_event.send(ImageSlotProgress {
-                                    index: idx,
-                                    status: "generating".into(),
-                                    percent: Some(pct),
-                                    preview_data_url: None,
-                                    image: None,
-                                    error: None,
-                                });
-                            }
+                            None => break,
                         }
-                        None => break,
                     }
                 }
             }
-        }
 
-        let status = tokio::select! {
-            _ = cancel.notified() => { let _ = child.kill().await; let _ = child.wait().await; let _ = std::fs::remove_dir_all(&temp_dir); return Err("IMAGE_CANCELLED".into()); }
-            status = child.wait() => status.map_err(|e| e.to_string())?,
+            let status = tokio::select! {
+                _ = cancel.notified() => { let _ = child.kill().await; let _ = child.wait().await; let _ = std::fs::remove_dir_all(&temp_dir); return Err("IMAGE_CANCELLED".into()); }
+                status = child.wait() => status.map_err(|e| e.to_string())?,
+            };
+            if !status.success() || !out_file.is_file() {
+                let _ = std::fs::remove_dir_all(&temp_dir);
+                return Err(if last_err_line.is_empty() {
+                    "Локальная генерация изображения завершилась с ошибкой.".into()
+                } else {
+                    format!(
+                        "Локальная генерация изображения завершилась с ошибкой: {last_err_line}"
+                    )
+                });
+            }
+
+            std::fs::read(&out_file).map_err(|e| e.to_string())?
         };
-        if !status.success() || !out_file.is_file() {
-            let _ = std::fs::remove_dir_all(&temp_dir);
-            return Err(if last_err_line.is_empty() {
-                "Локальная генерация изображения завершилась с ошибкой.".into()
-            } else {
-                format!("Локальная генерация изображения завершилась с ошибкой: {last_err_line}")
-            });
-        }
-
-        let bytes = std::fs::read(&out_file).map_err(|e| e.to_string())?;
         let image_id = super::storage::image_id(idx);
-        let (rel_path, mime_type, format_label, dims) = save_image_bytes(
+        let (rel_path, mime_type, format_label, dims) = match save_image_bytes(
             media_dir,
             &request.chat_id,
             &image_id,
             &bytes,
             Some("image/png"),
-        )?;
+        ) {
+            Ok(saved) => saved,
+            Err(error) => {
+                if let Some(session) = session.as_mut() {
+                    session.stop().await;
+                }
+                return Err(error);
+            }
+        };
         let rec = GeneratedImageRecord {
             id: image_id,
             path: rel_path,
@@ -456,6 +599,10 @@ pub(crate) async fn run_local_sd_generation(
         tokio::task::yield_now().await;
     }
 
+    if let Some(session) = session.as_mut() {
+        session.stop().await;
+    }
+    drop(batch_lease);
     let _ = std::fs::remove_dir_all(&temp_dir);
     Ok(records)
 }
@@ -463,6 +610,58 @@ pub(crate) async fn run_local_sd_generation(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resident_series_requires_known_conservative_headroom() {
+        let gib = 1024 * 1024 * 1024;
+        let adequate = crate::hardware::AvailableMemory {
+            ram_gb: 5.0,
+            gpu_gb: Some(6.25),
+        };
+        let eligible =
+            |ram| resident_headroom("qwen_image21", 9 * gib, 4 * gib, (512, 512), true, ram);
+        assert!(!eligible(None));
+        assert!(eligible(Some(&adequate)));
+        let low_ram = crate::hardware::AvailableMemory {
+            ram_gb: 4.99,
+            ..adequate.clone()
+        };
+        let missing_gpu = crate::hardware::AvailableMemory {
+            gpu_gb: None,
+            ..adequate.clone()
+        };
+        let low_gpu = crate::hardware::AvailableMemory {
+            gpu_gb: Some(6.0),
+            ..adequate.clone()
+        };
+        assert!(!eligible(Some(&low_ram)));
+        assert!(!eligible(Some(&missing_gpu)));
+        assert!(!eligible(Some(&low_gpu)));
+        assert!(!resident_headroom(
+            "unknown",
+            9 * gib,
+            4 * gib,
+            (512, 512),
+            true,
+            Some(&adequate)
+        ));
+        assert!(!resident_headroom(
+            "qwen_image21",
+            9 * gib,
+            4 * gib,
+            (1024, 1024),
+            true,
+            Some(&adequate)
+        ));
+        assert!(!resident_headroom(
+            "qwen_image21",
+            11 * gib,
+            4 * gib,
+            (512, 512),
+            true,
+            Some(&adequate)
+        ));
+    }
 
     #[test]
     fn independent_variants_randomize_unless_reproducible_seed_was_selected() {

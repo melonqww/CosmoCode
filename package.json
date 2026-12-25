@@ -1,7 +1,7 @@
 {
   "name": "cosmocode",
   "private": true,
-  "version": "0.6.1",
+  "version": "0.6.2",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -36,6 +36,7 @@
     "test:questions": "node tools/checks/check-user-questions.mjs",
     "test:plan-progress": "node tools/checks/check-plan-progress.mjs",
     "test:task-state": "node tools/checks/check-active-task.mjs",
+    "test:mtp-companion": "node tools/checks/check-mtp-companion.mjs",
     "test:task-completion": "node tools/checks/check-task-completion.mjs",
     "test:task-completion:mini": "node tools/checks/check-task-completion-real.mjs",
     "test:tool-recovery": "node tools/checks/check-tool-recovery.mjs",
@@ -47,6 +48,7 @@
     "test:prompt-efficiency": "node tools/checks/check-prompt-efficiency.mjs",
     "test:regression": "node tools/checks/check-regression-suite.mjs",
     "test:agent-browser": "node tools/checks/check-agent-browser.mjs",
+    "test:security-audit-browser": "node tools/checks/check-security-audit-browser.mjs",
     "test:agent-access": "node tools/checks/check-agent-access.mjs",
     "test:test-environment": "node tools/checks/check-test-environment.mjs",
     "test:mcp:offline": "node tools/checks/check-installed-mcp-offline.mjs",

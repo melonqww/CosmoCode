@@ -6,6 +6,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import type { ModelSetupState } from "../../lib/modelSetup";
 import { useSdRuntimeStatus } from "../../lib/sdEngine";
 import { t } from "../../i18n";
+import { CatalogSelect } from "../ui/CatalogSelect";
 
 type InstallProgress = {
   stage: "checking" | "downloading" | "extracting" | "verifying" | "completed";
@@ -23,6 +24,7 @@ export function ModelSetup({ setup }: { setup: ModelSetupState }) {
   const [progress, setProgress] = useState<InstallProgress | null>(null);
   const sd = useSdRuntimeStatus();
   const [sdManualError, setSdManualError] = useState("");
+  const [llamaBackend,setLlamaBackend]=useState("auto");
 
   useEffect(() => {
     let disposed = false;
@@ -54,10 +56,10 @@ export function ModelSetup({ setup }: { setup: ModelSetupState }) {
     setInstalling(true);
     setProgress({ stage: "checking", version: "", backend: "auto", downloadedBytes: 0, totalBytes: 0 });
     try {
-      await invoke("install_llama_server", { backend: null });
+      await invoke("install_llama_server", { backend: llamaBackend === "auto" ? null : llamaBackend });
       await setup.refresh(true);
     } catch (reason) {
-      setError(String(reason));
+      setError(t(String(reason)));
     } finally {
       setInstalling(false);
       setProgress(null);
@@ -141,7 +143,7 @@ export function ModelSetup({ setup }: { setup: ModelSetupState }) {
                 </button>
               ) : (
                 <>
-                  {(!setup.connected || setup.runtimeState === "outdated" || setup.runtimeState === "invalid") && (
+                  {(!setup.connected || setup.runtimeState === "outdated" || setup.runtimeState === "invalid" || llamaBackend!=="auto") && (
                     <>
                       <button type="button" onClick={() => void installEngine()}>
                         {t(setup.runtimeState === "outdated" ? "Обновить llama-server" : "Установить llama-server")}
@@ -168,6 +170,8 @@ export function ModelSetup({ setup }: { setup: ModelSetupState }) {
           <span className="runtime-auto-check">{t("Проверяется автоматически")}</span>
         </div>
       </div>
+      {!installing && !setup.loading && <CatalogSelect label={t("Вариант локального движка")} value={llamaBackend} onChange={setLlamaBackend}
+        options={[{value:"auto",label:t("Авто")},{value:"cuda",label:"CUDA 12.4 (781 MB)"},{value:"cuda13",label:"CUDA 13.5 (656 MB) · "+t("Experimental")},{value:"rocm",label:"AMD ROCm 10 (446 MB) · "+t("Experimental")},{value:"sycl",label:"Intel SYCL (179 MB) · "+t("Experimental")},{value:"openvino",label:"Intel OpenVINO (110 MB) · "+t("Experimental")},{value:"vulkan",label:"Vulkan (31 MB)"},{value:"cpu",label:"CPU (27 MB)"}]} />}
       {installing && progress && (
         <div className="catalog-download" role="status" style={{ marginTop: 10 }}>
           <div>

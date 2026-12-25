@@ -44,15 +44,32 @@ pub(crate) struct Runtime {
     pub(super) lazy: bool,
     pub(super) split: bool,
     pub(super) kv: bool,
+    pub(super) kv_q4: bool,
+    pub(super) moe_mmap_mode: bool,
     pub(super) fit_target: bool,
     pub(super) cache_ram: bool,
     pub(super) no_webui: bool,
     pub(super) ngl_auto: bool,
     pub(super) device_flag: bool,
     pub(super) mmproj: bool,
+    pub(super) ubatch: bool,
+    pub(super) moe_cache: bool,
+    pub(super) moe_cpu_share: bool,
+    pub(super) mtp: bool,
+    pub(crate) external_mtp: bool,
+    pub(super) legacy_mtp_compat: bool,
 }
 
 impl Runtime {
+    pub(crate) fn supports_external_mtp(&self, meta: &crate::gguf::Metadata) -> bool {
+        self.external_mtp
+            && self.kv
+            && match crate::model_library::mtp_companions::external_format(meta) {
+                Some("assistant") => true,
+                Some("nextn") => self.version == crate::llama_pins::TAG,
+                _ => false,
+            }
+    }
     pub fn capabilities(&self) -> EngineCapabilities {
         let mut input_modalities = vec![Modality::Text];
         if self.mmproj {
@@ -140,6 +157,9 @@ pub(super) fn parse_llama_devices(text: &str) -> Vec<LlamaDevice> {
 
 pub(super) async fn list_llama_devices(app: tauri::AppHandle) -> Result<Vec<LlamaDevice>, String> {
     let r = runtime(&app).await?;
+    query_devices(&r).await
+}
+pub(super) async fn query_devices(r: &Runtime) -> Result<Vec<LlamaDevice>, String> {
     let out = tokio::time::timeout(
         Duration::from_secs(6),
         command(&r.exe).arg("--list-devices").output(),
@@ -147,6 +167,9 @@ pub(super) async fn list_llama_devices(app: tauri::AppHandle) -> Result<Vec<Llam
     .await
     .map_err(|_| "Таймаут опроса устройств llama-server".to_string())?
     .map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        return Err("llama-server device probe failed".into());
+    }
     let text = String::from_utf8_lossy(&out.stdout).to_string()
         + "\n"
         + &String::from_utf8_lossy(&out.stderr);
@@ -358,6 +381,39 @@ fn runtime_files(exe: &Path) -> Result<Stamp, String> {
     files.sort_unstable();
     Ok(files)
 }
+// Compatibility (not executable trust): this exact installed Windows shim is
+// the tested Ollama v0.40.21 build. Stock b13368 uses standard NextN names,
+// so its CLI advertising draft-mtp is not proof of legacy format translation.
+fn verified_legacy_mtp_compat(exe: &Path, hash: &str, version: &str) -> bool {
+    if !cfg!(windows)
+        || !version.contains("59b716523")
+        || hash != "3b4a96a42fcc48fa9f08bd3607660b509dc4b979ff5f644200a28289cdc7b385"
+    {
+        return false;
+    }
+    let Some(dir) = exe.parent() else {
+        return false;
+    };
+    [
+        (
+            "libllama.dll",
+            "37753f7f49aeb51a5fdb312975a9de2f168e00c960d3c49fdba18b56e9903213",
+        ),
+        (
+            "libllama-server-impl.dll",
+            "375d06e90be3d56bd509502fee808c5a37c2d63f605a228596d143391223b90a",
+        ),
+        (
+            "libllama-common.dll",
+            "802d78dc01c56be5b7e7c90af68578d47d4417646a771142d771598c380d8e0f",
+        ),
+    ]
+    .iter()
+    .all(|(name, expected)| {
+        crate::fs_util::file_sha256(&dir.join(name)).is_ok_and(|v| v == *expected)
+    })
+}
+
 pub(super) async fn verify(exe: PathBuf) -> Result<Runtime, RuntimeIssue> {
     let p = exe.clone();
     let hash = tauri::async_runtime::spawn_blocking(move || crate::fs_util::file_sha256(&p))
@@ -428,20 +484,61 @@ pub(super) async fn verify(exe: PathBuf) -> Result<Runtime, RuntimeIssue> {
     }
     let version = detected_ver.unwrap_or_else(|| "llama.cpp".into());
     let short_hash = &hash[..hash.len().min(12)];
+    let legacy_mtp_compat = verified_legacy_mtp_compat(&exe, &hash.to_ascii_lowercase(), &version);
     Ok(Runtime {
         exe,
         id: format!("llama.cpp:{version}:{short_hash}"),
-        version,
+        version: version.clone(),
         lazy: help.contains("--lazy-mode"),
         split: help.contains("--n-cpu-moe"),
         kv: help.contains("--cache-type-v") && help.contains("--flash-attn"),
+        kv_q4: help.contains("--flash-attn")
+            && supports_kv_type(&help, "--cache-type-k TYPE", "q8_0")
+            && supports_kv_type(&help, "--cache-type-v TYPE", "q4_0"),
+        moe_mmap_mode: help.contains("--load-mode MODE")
+            && help.contains("- auto: mmap")
+            && help.contains("- mmap: memory-map"),
         fit_target: help.contains("--fit-target"),
         cache_ram: help.contains("--cache-ram"),
         no_webui: help.contains("--no-webui"),
         ngl_auto: help.contains("auto") && help.contains("--n-gpu-layers"),
         device_flag: help.contains("--device"),
         mmproj: help.contains("--mmproj"),
+        ubatch: help.contains("--ubatch-size"),
+        moe_cache: help.contains("--moe-cache-mib"),
+        moe_cpu_share: help.contains("--moe-cache-cpu-share"),
+        mtp: [
+            "--spec-type",
+            "draft-mtp",
+            "--spec-draft-n-max",
+            "--spec-draft-backend-sampling",
+            "--spec-draft-type-k",
+            "--spec-draft-type-v",
+        ]
+        .iter()
+        .all(|flag| help.contains(flag)),
+        external_mtp: (version == crate::llama_pins::TAG || legacy_mtp_compat)
+            && help.contains("--model-draft")
+            && help.contains("draft-mtp")
+            && help.contains("--spec-draft-n-max"),
+        legacy_mtp_compat,
     })
+}
+
+// The current help explicitly lists accepted K/V cache types. Do not infer
+// q4 from unrelated draft or model quantization arguments.
+fn supports_kv_type(help: &str, flag: &str, kind: &str) -> bool {
+    let mut lines = help.lines();
+    while let Some(line) = lines.next() {
+        if line.contains(flag) && !line.contains("-draft") {
+            return lines.next().is_some_and(|next| {
+                next.trim()
+                    .strip_prefix("allowed values: ")
+                    .is_some_and(|types| types.split(',').any(|value| value.trim() == kind))
+            });
+        }
+    }
+    false
 }
 
 async fn resolve_runtime(app: &tauri::AppHandle) -> Result<Runtime, RuntimeIssue> {
@@ -490,11 +587,32 @@ async fn resolve_runtime(app: &tauri::AppHandle) -> Result<Runtime, RuntimeIssue
 pub async fn runtime(app: &tauri::AppHandle) -> Result<Runtime, String> {
     resolve_runtime(app).await.map_err(|e| e.message())
 }
-pub(crate) async fn validate_installation(exe: PathBuf) -> Result<(), String> {
-    verify(exe)
-        .await
-        .map(|_| ())
-        .map_err(|issue| issue.message())
+fn backend_matches_devices(backend: &str, devices: &[LlamaDevice]) -> bool {
+    if backend == "cpu" {
+        return true;
+    }
+    devices.iter().any(|device| {
+        let id = device.id.to_ascii_lowercase();
+        match backend {
+            "cuda" | "cuda13" => id.starts_with("cuda"),
+            "vulkan" => id.starts_with("vulkan"),
+            "rocm" => id.starts_with("rocm") || id.starts_with("hip"),
+            "sycl" => id.starts_with("sycl"),
+            "openvino" => id.starts_with("openvino") || id.starts_with("ov"),
+            _ => false,
+        }
+    })
+}
+pub(crate) async fn validate_installation(exe: PathBuf, backend: &str) -> Result<(), String> {
+    let runtime = verify(exe).await.map_err(|issue| issue.message())?;
+    if backend == "cpu" {
+        return Ok(());
+    }
+    let devices = query_devices(&runtime).await?;
+    if !backend_matches_devices(backend, &devices) {
+        return Err("The selected GPU backend could not detect a compatible device. The previous runtime was retained. Choose another backend (Vulkan or CPU).".into());
+    }
+    Ok(())
 }
 pub async fn status(app: &tauri::AppHandle) -> Value {
     match resolve_runtime(app).await {
@@ -507,6 +625,8 @@ pub async fn status(app: &tauri::AppHandle) -> Value {
             "minVersion": MIN_LLAMA_VERSION,
             "path": r.exe.to_string_lossy(),
             "capabilities": r.capabilities(),
+            "externalMtp": r.external_mtp && r.kv,
+            "externalNextnMtp": r.external_mtp && r.kv && r.version == crate::llama_pins::TAG,
         }),
         Err(issue) => json!({
             "connected": false,
@@ -533,6 +653,33 @@ pub async fn restart(app: &tauri::AppHandle) -> Result<(), String> {
 #[cfg(test)]
 mod boundary_tests {
     use super::*;
+    #[test]
+    fn kv_precision_probe_uses_the_actual_option_values() {
+        let help = "--cache-type-k TYPE\n allowed values: f16, q8_0\n--cache-type-v TYPE\n allowed values: f16, q8_0\n--cache-type-v-draft TYPE\n allowed values: q4_0";
+        assert!(supports_kv_type(help, "--cache-type-k TYPE", "q8_0"));
+        assert!(!supports_kv_type(help, "--cache-type-v TYPE", "q4_0"));
+        assert!(supports_kv_type(
+            "--cache-type-v TYPE\n allowed values: f16, q4_0",
+            "--cache-type-v TYPE",
+            "q4_0"
+        ));
+    }
+    #[test]
+    fn incompatible_accelerator_fails_install_before_replacing_runtime() {
+        let devices = vec![LlamaDevice {
+            id: "CUDA0".into(),
+            name: "NVIDIA RTX".into(),
+            total_mib: Some(8192),
+            free_mib: Some(6000),
+        }];
+        assert!(backend_matches_devices("cuda13", &devices));
+        assert!(backend_matches_devices("cuda", &devices));
+        assert!(!backend_matches_devices("rocm", &devices));
+        assert!(!backend_matches_devices("sycl", &devices));
+        assert!(!backend_matches_devices("vulkan", &devices));
+        assert!(!backend_matches_devices("cuda13", &[]));
+        assert!(backend_matches_devices("cpu", &[]));
+    }
     #[test]
     fn runtime_stamp_tracks_executable_and_companion_libraries_only() {
         let root = std::env::temp_dir().join(format!(

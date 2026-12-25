@@ -336,9 +336,27 @@ await act(async () => {
   );
 });
 const compButtons = [...rootEl.querySelectorAll(".missing-components-banner button")];
-assert.equal(compButtons.length, 1, "MissingComponentsBanner must be non-dismissible (only Install button, no close button)");
+assert.equal(rootEl.querySelectorAll(".missing-components-header button").length, 1, "Verified companions expose the Install action");
+assert.equal(rootEl.querySelectorAll(".missing-components-list button").length, 2, "Every verified role supports explicit local file selection");
+assert.equal(compButtons.length, 3, "Required banner is non-dismissible (install and local-file selection only)");
 assert.equal(rootEl.querySelector("progress"), null, "MissingComponentsBanner must not duplicate a custom progress bar");
 assert.equal(rootEl.querySelectorAll(".missing-components-list li").length, 2, "Must list every missing file");
+
+await act(async () => {
+  root2.render(React.createElement(api.MissingComponentsBanner, {
+    model: "future-vision-model",
+    components: [{role:"vision_projector",label:"Vision projector",filename:"mmproj",repo:"",repoPath:"",sizeBytes:0,localCandidate:"candidate.gguf"}],
+    onInstalled() {},
+  }));
+});
+assert.equal(rootEl.querySelector(".missing-components-header .primary"), null, "Unverified companion never offers download");
+assert.equal(rootEl.querySelectorAll(".missing-components-header button").length, 1, "Unresolved source may be rechecked");
+assert.equal(rootEl.querySelectorAll(".missing-components-list button").length, 2, "Explicit candidate confirmation and file chooser are available");
+assert(rootEl.textContent.includes("candidate.gguf"));
+globalThis.viewerCalls = [];
+await act(async () => {rootEl.querySelector(".missing-components-list button").click();});
+assert(globalThis.viewerCalls.some(c=>c.cmd==="select_local_model_component" && c.payload.role==="vision_projector" && c.payload.path===null));
+console.log("PASS unresolved vision source has no download, supports retry and explicit candidate selection");
 
 let modalClosed = false;
 let modalInstalled = false;

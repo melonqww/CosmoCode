@@ -10,6 +10,7 @@ mod desktop;
 mod platform;
 #[cfg(windows)]
 mod runtime_metrics;
+mod security_audit;
 mod storage_materials;
 mod test_environment;
 mod test_environment_network;
@@ -100,6 +101,7 @@ pub fn run() {
         .manage(model_library::LibraryDownloads::default())
         .manage(speech::MicrophoneAccess::default())
         .manage(tools::ToolState::default())
+        .manage(security_audit::AuditState::default())
         .manage(mcp::McpState::default())
         .manage(skills::SkillsState::default())
         .plugin(tauri_plugin_opener::init())
@@ -120,6 +122,12 @@ pub fn run() {
                 .filter(|_| cfg!(debug_assertions) || verification_mode())
             {
                 tools::verify_adapter(app.handle(), path);
+            }
+            #[cfg(debug_assertions)]
+            if verification_mode() {
+                if let Ok(path) = std::env::var("COSMOCODE_VERIFY_SECURITY_AUDIT_REPORT") {
+                    security_audit::verify(app.handle(), path);
+                }
             }
             #[cfg(debug_assertions)]
             if let Ok(path) = std::env::var("COSMOCODE_VERIFY_DEVELOPMENT_REPORT") {
@@ -267,6 +275,8 @@ pub fn run() {
             model_library::models_folder_path,
             model_library::open_models_folder,
             model_library::components::install_model_components,
+            model_library::components::select_local_model_component,
+            model_library::components::retry_model_companion_sources,
             model_library::components::cancel_model_components,
             hardware::computer_resources,
             model_setup::start_model_download,
@@ -324,6 +334,9 @@ pub fn run() {
             tools::adapter_settings,
             tools::save_adapter_settings,
             tools::prepare_agent_tools,
+            security_audit::security_audit_run,
+            security_audit::security_audit_cancel,
+            security_audit::security_audit_evidence,
             test_environment::test_environment_status,
             test_environment::test_environment_delete,
             test_environment::test_environment_open,

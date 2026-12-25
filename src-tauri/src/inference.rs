@@ -246,11 +246,22 @@ pub struct StreamUpdate {
     context_tokens: u64,
     effective_context: u32,
     tool_calls: Vec<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    performance: Option<Value>,
 }
 
 #[tauri::command]
 pub async fn local_models(app: tauri::AppHandle) -> Result<Value, String> {
     let files = crate::model_library::ggufs(&app, None).await?;
+    if let Ok(root) = crate::storage::root(&app) {
+        crate::model_library::mtp_companions::queue_discovery(
+            &app,
+            root.join("models"),
+            &files,
+            false,
+        );
+        crate::model_library::companion_sources::queue(&app, root.join("models"), &files, false);
+    }
     Ok(json!({
         "models": files.iter().map(|f| f.details()).collect::<Vec<_>>()
     }))
@@ -507,6 +518,7 @@ async fn generate_answer(
             context_tokens: first.context_tokens,
             effective_context: first.effective_context,
             tool_calls: Vec::new(),
+            performance: None,
         })
         .map_err(|_| "Окно чата закрыто".to_owned())?;
     let scratch = format!("{}\n\nЧерновик ответа:\n{}", first.thinking, first.content);
@@ -848,6 +860,7 @@ async fn stream_chat(
         context_tokens: input_count.tokens,
         effective_context: effective,
         tool_calls: Vec::new(),
+        performance: None,
     };
     if monitor && input_count.tokens >= threshold {
         transcript.done = true;
@@ -873,8 +886,9 @@ async fn stream_chat(
     let mut measurement = request.speed_context.clone();
     if measurement.is_object() {
         measurement["allocatedContext"] = json!(effective);
-        if let Some((_, _, version, _)) = &direct {
+        if let Some((ep, _, version, _)) = &direct {
             measurement["engineVersion"] = json!(version);
+            measurement["effectiveRuntime"] = ep.performance_plan.clone();
         }
     }
     let mut meter = crate::token_usage::Meter::start(
@@ -895,12 +909,20 @@ async fn stream_chat(
         _=cancel.notified()=>Err("Генерация остановлена".into()),
         result=async{
             let mut stream=llama_engine::Stream::start(&ep,&payload).await?;
-            lease.confirm();
+            lease.confirm_context(effective);
             let mut emitted=0u64;
             loop{
                 let mut value=stream.next().await?;
                 if value["done"]==true&&monitor&&clipped&&value["done_reason"]=="length"{value["done_reason"]=json!("context_limit");}
-                if emit_value(value,channel,&mut transcript,&mut meter)?{return Ok(transcript)}
+                if emit_value(value,channel,&mut transcript,&mut meter)?{if let Some(performance)=transcript.performance.as_mut(){
+                    performance["runtimePlan"]=ep.performance_plan.clone();
+                    performance["configuredContext"]=json!(request.context_limit);
+                    performance["schedulerContext"]=json!(lease.context);
+                    performance["schedulerContextReason"]=json!(lease.context_reason);
+                    performance["effectiveEngineContext"]=json!(effective);
+                    performance["effectiveOutputLimit"]=payload["max_tokens"].clone();
+                    performance["outputClipped"]=json!(clipped);
+                }return Ok(transcript)}
                 emitted+=1;
                 if monitor&&emitted.is_multiple_of(64){
                     // Tokenizer calls during generation may queue behind the slot.
@@ -939,6 +961,13 @@ fn emit_value(
             .as_array()
             .cloned()
             .unwrap_or_default(),
+        performance: if value["done"] == true {
+            Some(
+                json!({"timeToFirstTokenMs":value["time_to_first_token_ns"].as_u64().map(|n|n as f64/1e6),"prefillMs":value["prompt_eval_duration"].as_u64().map(|n|n as f64/1e6),"decodeMs":value["eval_duration"].as_u64().map(|n|n as f64/1e6),"cachedInputTokens":value["cached_input_tokens"],"newInputTokens":value["new_input_tokens"],"draftTokens":value["draft_tokens"],"acceptedDraftTokens":value["accepted_draft_tokens"],"totalMs":value["total_duration"].as_u64().map(|n|n as f64/1e6)}),
+            )
+        } else {
+            None
+        },
         reset_content: false,
         effective_context: transcript.effective_context,
         context_tokens: if value["done"].as_bool().unwrap_or(false) {
@@ -970,6 +999,9 @@ fn emit_value(
     transcript.prompt_tokens = update.prompt_tokens;
     transcript.output_tokens = update.output_tokens;
     transcript.done_reason.clone_from(&update.done_reason);
+    if update.performance.is_some() {
+        transcript.performance = update.performance.clone();
+    }
     let done = update.done;
     channel
         .send(update)

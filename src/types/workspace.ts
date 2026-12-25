@@ -66,6 +66,7 @@ export type Message = {
   activity?: AgentEvent[];
   generatedImages?: GeneratedImageRecord[];
   imageGeneration?: ImageGenerationState;
+  auditReport?: import("../lib/securityAudit").AuditReport & {analysis?:string};
 };
 
 export type SubagentStatus = "queued" | "running" | "completed" | "failed" | "stopped";

@@ -120,6 +120,7 @@ pub(super) fn scan_library(base: &Path) -> Result<Vec<InstalledModel>, String> {
                     && model.files.iter().all(|file| {
                         valid_file(&file.path)
                             && (is_projector_name(&file.path)
+                                || super::mtp_companions::is_head_name(&file.path)
                                 || entry.path().join(&file.path).is_file())
                     })
                 {
@@ -274,11 +275,15 @@ pub(super) fn installed_ggufs(root: &Path, wanted: Option<&str>) -> Result<Vec<L
         let single_primary = entry
             .files
             .iter()
-            .filter(|f| !is_projector(&f.path) && shards(&f.path).is_some())
+            .filter(|f| {
+                !is_projector(&f.path)
+                    && !super::mtp_companions::is_head_name(&f.path)
+                    && shards(&f.path).is_some()
+            })
             .count()
             == 1;
         for model in &entry.files {
-            if is_projector(&model.path) {
+            if is_projector(&model.path) || super::mtp_companions::is_head_name(&model.path) {
                 continue;
             }
             let declared_image = super::image_catalog::declared_primary(&entry, model);
@@ -349,7 +354,7 @@ pub(super) fn installed_ggufs(root: &Path, wanted: Option<&str>) -> Result<Vec<L
                     && (m.number("block_count") == 0
                         || m.kv_bytes().is_none()
                         || m.number("pooling_type") > 0
-                        || matches!(m.arch(), "clip" | "mmproj" | "bert"))
+                        || matches!(m.arch(), "clip" | "mmproj" | "bert" | "gemma4-assistant"))
                 {
                     continue;
                 }
@@ -363,9 +368,6 @@ pub(super) fn installed_ggufs(root: &Path, wanted: Option<&str>) -> Result<Vec<L
             };
             let is_image_generator = is_image_task
                 || crate::models_registry::image_params::is_local_diffusion_arch(meta.arch());
-            let pin = (!is_image_generator)
-                .then(|| vision::for_repo(&entry.repo, &meta))
-                .flatten();
             let declared_source = if !is_image_generator {
                 vision::declared(&entry, &meta)
             } else {
@@ -383,7 +385,13 @@ pub(super) fn installed_ggufs(root: &Path, wanted: Option<&str>) -> Result<Vec<L
                     None
                 };
                 declared
-                    .or_else(|| pin.and_then(|p| vision::cached(root, p, &meta)))
+                    .or_else(|| {
+                        files.first().and_then(|file| {
+                            super::companion_sources::paths(root, file, ["vision_projector"], &meta)
+                                [0]
+                            .clone()
+                        })
+                    })
                     .or_else(|| {
                         declared_source
                             .as_ref()
@@ -398,18 +406,43 @@ pub(super) fn installed_ggufs(root: &Path, wanted: Option<&str>) -> Result<Vec<L
                         super::components::detect_missing_components(&name, meta.arch(), f, root)
                     })
                     .unwrap_or_default()
-            } else if projector.is_none() {
-                pin.map(|p| vec![p.component()])
-                    .or_else(|| declared_source.as_ref().map(|s| vec![s.component()]))
-                    .unwrap_or_default()
+            } else if projector.is_none() && meta.expects_vision_projector() {
+                let found = files
+                    .first()
+                    .map(|f| {
+                        super::companion_sources::missing(root, f, &["vision_projector"], &meta)
+                    })
+                    .unwrap_or_default();
+                if found.iter().any(|c| !c.repo.is_empty()) {
+                    found
+                } else if let Some(s) = declared_source.as_ref() {
+                    vec![s.component()]
+                } else {
+                    found
+                }
             } else {
                 Vec::new()
             };
-            let digest = projector_digest(digest, projector.as_ref());
+            let mtp_companion = if !is_image_generator && files.len() == 1 {
+                super::mtp_companions::lookup(root, &entry, model, &files[0], &meta)
+            } else {
+                None
+            };
+            let mtp_potential = !is_image_generator
+                && mtp_companion.is_none()
+                && files.len() == 1
+                && (super::mtp_companions::potential_local(&files[0], &meta)
+                    || super::mtp_companions::receipt_for_manifest(root, model));
+            let digest = super::mtp_companions::digest(
+                projector_digest(digest, projector.as_ref()),
+                mtp_companion.as_ref(),
+            );
             out.push(LocalGguf {
                 name,
                 files,
                 projector,
+                mtp_companion,
+                mtp_potential,
                 digest,
                 meta,
                 is_image_generator,
@@ -436,6 +469,7 @@ fn is_weight_file(path: &Path) -> bool {
 fn is_companion_weight_name(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     lower.contains("mmproj")
+        || super::mtp_companions::is_head_name(name)
         || lower.contains("vae")
         || lower == "ae.safetensors"
         || lower.starts_with("ae_")
@@ -551,6 +585,8 @@ fn register_dropin_file(
                 name: id,
                 files,
                 projector: None,
+                mtp_companion: None,
+                mtp_potential: false,
                 digest,
                 meta,
                 is_image_generator: true,
@@ -562,7 +598,7 @@ fn register_dropin_file(
         if meta.number("block_count") == 0
             || meta.kv_bytes().is_none()
             || meta.number("pooling_type") > 0
-            || matches!(meta.arch(), "clip" | "mmproj" | "bert")
+            || matches!(meta.arch(), "clip" | "mmproj" | "bert" | "gemma4-assistant")
         {
             return;
         }
@@ -570,16 +606,39 @@ fn register_dropin_file(
         if wanted.is_some_and(|w| w != id) || out.iter().any(|e| e.name == id) {
             return;
         }
-        let projector = files.first().and_then(|file| vision::manual(file, &meta));
-        let digest = projector_digest(digest, projector.as_ref());
+        let projector = files.first().and_then(|file| {
+            vision::manual(file, &meta).or_else(|| {
+                super::companion_sources::paths(root, file, ["vision_projector"], &meta)[0].clone()
+            })
+        });
+        let missing_components = if projector.is_none() && meta.expects_vision_projector() {
+            super::companion_sources::missing(root, &files[0], &["vision_projector"], &meta)
+        } else {
+            vec![]
+        };
+        let mtp_companion = if files.len() == 1 {
+            super::mtp_companions::lookup_local(root, &files[0], &meta)
+        } else {
+            None
+        };
+        let mtp_potential = mtp_companion.is_none()
+            && files.len() == 1
+            && (super::mtp_companions::potential_local(&files[0], &meta)
+                || super::mtp_companions::receipt_for_local(root, &files[0]));
+        let digest = super::mtp_companions::digest(
+            projector_digest(digest, projector.as_ref()),
+            mtp_companion.as_ref(),
+        );
         out.push(LocalGguf {
             name: id,
             files,
             projector,
+            mtp_companion,
+            mtp_potential,
             digest,
             meta,
             is_image_generator: false,
-            missing_components: Vec::new(),
+            missing_components,
         });
         return;
     }
@@ -606,6 +665,8 @@ fn register_dropin_file(
         name: id,
         files: vec![path],
         projector: None,
+        mtp_companion: None,
+        mtp_potential: false,
         digest,
         meta: Arc::new(meta),
         is_image_generator: true,
@@ -638,6 +699,12 @@ pub(super) fn scan_dropin_local_models(
                 continue;
             }
             let folder = entry.file_name().to_string_lossy().into_owned();
+            if matches!(
+                folder.as_str(),
+                ".mtp-heads" | ".companion-cache" | ".companion-sources" | ".vision-projectors"
+            ) {
+                continue;
+            }
             if let Ok(sub) = fs::read_dir(&path) {
                 for item in sub.flatten() {
                     let p = item.path();
@@ -805,7 +872,7 @@ pub(super) fn scan_ollama_blob_store(
                 if m.number("block_count") == 0
                     || m.kv_bytes().is_none()
                     || m.number("pooling_type") > 0
-                    || matches!(m.arch(), "clip" | "mmproj" | "bert")
+                    || matches!(m.arch(), "clip" | "mmproj" | "bert" | "gemma4-assistant")
                 {
                     continue;
                 }
@@ -817,24 +884,33 @@ pub(super) fn scan_ollama_blob_store(
                 guard.insert(digest.clone(), m.clone());
                 m
             };
-            let pin = vision::for_ollama(&name, &model_file, &meta);
             let projector = projector_blob
                 .filter(|p| {
                     projector_expected
                         .as_ref()
                         .is_some_and(|expected| vision::validated(p, Some(expected), &meta))
                 })
-                .or_else(|| pin.and_then(|p| vision::cached(root, p, &meta)));
-            let missing_components = if projector.is_none() {
-                pin.map(|p| vec![p.component()]).unwrap_or_default()
+                .or_else(|| {
+                    super::companion_sources::paths(root, &model_file, ["vision_projector"], &meta)
+                        [0]
+                    .clone()
+                });
+            let missing_components = if projector.is_none() && meta.expects_vision_projector() {
+                super::companion_sources::missing(root, &model_file, &["vision_projector"], &meta)
             } else {
                 Vec::new()
             };
-            let digest = projector_digest(digest, projector.as_ref());
+            let mtp_companion = super::mtp_companions::lookup_local(root, &model_file, &meta);
+            let digest = super::mtp_companions::digest(
+                projector_digest(digest, projector.as_ref()),
+                mtp_companion.as_ref(),
+            );
             out.push(LocalGguf {
                 name,
                 files: vec![model_file],
                 projector,
+                mtp_companion,
+                mtp_potential: false,
                 digest,
                 meta,
                 is_image_generator: false,
@@ -857,7 +933,7 @@ pub(super) fn missing_shard_diagnostic(root: &Path, wanted: &str) -> Option<Stri
     for entry in entries {
         let base = root.join(&entry.id);
         for model in &entry.files {
-            if model.path.to_ascii_lowercase().contains("mmproj") {
+            if is_projector_name(&model.path) || super::mtp_companions::is_head_name(&model.path) {
                 continue;
             }
             let Some(parts) = shards(&model.path) else {

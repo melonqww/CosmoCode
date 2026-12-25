@@ -60,6 +60,7 @@ type SdDownloadState = {
 type ComponentDownloadState = {
   receipt: string;
   model: string;
+  componentRole?: "mtp_head";
   busy: boolean;
   error: string;
 };
@@ -163,6 +164,9 @@ export async function cancelSdEngineInstall(receipt?: string): Promise<void> {
 
 export function modelComponentError(reason: unknown): string {
   const raw = String(reason);
+  if (raw === "MTP_RUNTIME_UNSUPPORTED") return t("A compatible llama.cpp runtime is required for this MTP companion.");
+  if (raw === "MTP_TARGET_UNVERIFIED" || raw === "MTP_COMPANION_UNVERIFIED" || raw === "MTP_HEAD_INCOMPATIBLE") return t("The MTP file or its exact target model could not be verified. Normal chat remains available.");
+  if (raw === "MTP_CACHE_PATH_INVALID") return t("The MTP download location did not pass safety checks.");
   if(raw === "IMAGE_COMPONENT_UNVERIFIED") return t("Дополнительный файл не прошёл проверку совместимости или расположения.");
   if(raw === "IMAGE_MODEL_PATH_INVALID") return t("Папка или файл модели не прошли проверку безопасности. Выберите безопасное расположение модели.");
   const download = /^Failed to download (.+?): ([\s\S]*)$/.exec(raw);
@@ -172,11 +176,11 @@ export function modelComponentError(reason: unknown): string {
   return t(raw);
 }
 
-export async function startModelComponentsInstall(model: string): Promise<boolean> {
+export async function startModelComponentsInstall(model: string, componentRole?: "mtp_head"): Promise<boolean> {
   if (componentDownload?.busy) return false;
   const label = t("{{model}} — файлы модели", { model: modelDisplayName(model) });
-  const receipt = beginTransfer("engine", `components:${model}`, label, "download");
-  publishComponentDownload({ receipt, model, busy: true, error: "" });
+  const receipt = beginTransfer("engine", componentRole ? `components:mtp-head:${model}` : `components:${model}`, componentRole ? `${modelDisplayName(model)} - MTP` : label, "download");
+  publishComponentDownload({ receipt, model, componentRole, busy: true, error: "" });
   let stop: (() => void) | undefined;
   try {
     stop = await listen<ComponentInstallProgress>("model-components-progress", (ev) => {
@@ -188,7 +192,7 @@ export async function startModelComponentsInstall(model: string): Promise<boolea
         totalBytes: p.totalBytes,
       });
     });
-    await invoke<string[]>("install_model_components", { model });
+    await invoke<string[]>("install_model_components", componentRole ? { model, componentRole } : { model });
     finishTransfer(receipt, "completed");
     publishComponentDownload(null);
     window.dispatchEvent(new Event("cosmocode-models-changed"));
@@ -197,13 +201,18 @@ export async function startModelComponentsInstall(model: string): Promise<boolea
     const error = modelComponentError(reason);
     const cancelled = /отмен|cancel/i.test(error);
     finishTransfer(receipt, cancelled ? "cancelled" : "failed", cancelled ? undefined : error);
-    publishComponentDownload(cancelled ? null : { receipt, model, busy: false, error });
+    publishComponentDownload(cancelled ? null : { receipt, model, componentRole, busy: false, error });
     return false;
   } finally {
     stop?.();
   }
 }
 
+export function retryModelComponentsTransfer(resourceId: string): Promise<boolean> {
+  if (resourceId.startsWith("components:mtp-head:")) return startModelComponentsInstall(resourceId.slice("components:mtp-head:".length), "mtp_head");
+  if (resourceId.startsWith("components:")) return startModelComponentsInstall(resourceId.slice("components:".length));
+  return Promise.resolve(false);
+}
 export async function cancelModelComponentsInstall(receipt?: string): Promise<void> {
   if (componentDownload?.busy && (!receipt || componentDownload.receipt === receipt)) {
     try {
@@ -284,6 +293,7 @@ export function useModelComponentInstaller(onInstalled?: () => void) {
 
   return {
     installingModel,
+    componentRole: download?.componentRole,
     errorModel: download?.model,
     percent,
     error,

@@ -47,9 +47,11 @@ export function ToolApprovalDialog({
             {t("Чат:")} {request.chatTitle}
           </div>
         )}
-        <h2 id="tool-approval-title">{t(toolLabels[request.name] ?? request.name)}</h2>
+        <h2 id="tool-approval-title">{t(request.name==="security_audit"?"Security audit":request.name==="security_audit_evidence"?"Model analysis":toolLabels[request.name] ?? request.name)}</h2>
         <p>
-          {request.name === "delete_path"
+          {request.name==="security_audit"?t("Read-only defensive review of your own applications and sites."):
+            request.name==="security_audit_evidence"?t("Model analysis requires separate permission for API disclosure."):
+            request.name === "delete_path"
             ? t("Будет удалён указанный файл или папка. Проверьте точный путь перед подтверждением.")
             : request.name === "run_command"
               ? t(

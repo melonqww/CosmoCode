@@ -1,10 +1,12 @@
+import {runSecurityAuditChat,securityAuditIntent} from "./securityAuditChat";
 import {shouldWithholdTestEnvironmentHistory,shouldWithholdAgentBrowserHistory} from "./testEnvironment";
 import {effectiveAgentAccess,isScopeExcluded} from "./agentAccess";
-import { compactActiveToolContext } from "./activeToolContext";
+import { configuredOutputBudget } from "./inference/budget";
+import { readPreference } from "./workspaceStorage";
 import {collectChatMaterials} from "./chatMaterials";
 import {imageBudgetState} from "./imageGeneration/budget";
 import type { Dispatch, FormEvent, MutableRefObject, SetStateAction } from "react";
-import { ContextRecoveryGuard } from "./chat/contextRecovery";
+import { ContextRecoveryGuard, HistoryCompactionGate } from "./chat/contextRecovery";
 import type { PdfAttachment } from './pdfAttachments';
 import { chatModel } from "./chatModel";
 import { modelDisplayName } from "./modelCatalog";
@@ -50,7 +52,6 @@ import {
   countLocalToolTokens,
   getModelImageSupport,
   resolveApiTarget,
-  outputBudget,
   streamLocalChat,
   toInferenceMessages,
   type InferenceMessage,
@@ -313,6 +314,8 @@ export async function runChatSend(
     setNotice(reason);
     ctx.onAutomationError?.(reason);
   };
+  const auditRequested=securityAuditIntent(text);
+  if(auditRequested&&files.length){rejectSend(t("Audit uses an explicitly selected project folder, Test environment or URL, not chat attachments."));return;}
   const dataScope=effectiveAgentAccess(selectedProject,selectedChat,settings);
   // A disabled vault must not reappear through old chat summaries or generic file tools.
   if(settings.obsidianVaultPath && (settings.obsidianMemoryEnabled===false || !dataScope.access.obsidian)){
@@ -473,7 +476,7 @@ export async function runChatSend(
   let phase: AgentRun["status"] = "running";
   let stage: "thinking" | "answer" = "thinking";
   const contextRecovery = new ContextRecoveryGuard(activity);
-  let consecutiveZeroCompactions = 0;
+
   let keepAwakeActive = false;
   let summary = holdOldContext?"":selectedChat?.contextSummary ?? "";
   let memoryVersions = holdOldContext?[]:selectedChat?.memoryVersions ?? [];
@@ -578,7 +581,7 @@ export async function runChatSend(
     let skillInstructions: SkillInstruction[];
     const reportedSkillContexts = new Set<string>();
     try {
-      skillInstructions = strictScope?[]:resume
+      skillInstructions = auditRequested||strictScope?[]:resume
         ? (resume.original.skillInstructions ?? [])
         : await loadRequestedSkillInstructions(text);
     } catch (reason) {
@@ -648,12 +651,12 @@ export async function runChatSend(
       document: resume ? resume.original.document : revision ? original?.document : ctx.documentEnabled,
       id: crypto.randomUUID(),
       role: "user",
-      text,
+      text:auditRequested?[text,...links.filter(url=>!text.includes(url))].join("\n"):text,
       sentAt: startedAt,
       automationName: !revision && !resume ? ctx.automationName : undefined,
       revisesMessageId: revision?.id,
       attachments,
-      webPages: links.map((url) => ({
+      webPages: auditRequested?undefined:links.map((url) => ({
         requestedUrl: url,
         url,
         title: new URL(url).hostname,
@@ -680,7 +683,7 @@ export async function runChatSend(
       if (selectedChatRef.current === selectedChatId) setSelectedChatId(targetId);
     }
     if (run.cancel) throw new Error(t("Генерация остановлена"));
-    if (imageCaps.isImageGenerator) {
+    if (imageCaps.isImageGenerator&&!auditRequested) {
       const prior = resume?.message.imageGeneration?.model === model ? resume.message.imageGeneration : undefined;
       const imageSettings = prior?.settings ?? readImageGenerationSettings(model, imageCaps);
       const count = prior?.count ?? imageSettings.count ?? 1;
@@ -771,6 +774,27 @@ export async function runChatSend(
       setDraft((current) => (current === draft ? "" : current));
       setFiles((current) => current.filter((file) => !files.includes(file)));
       setPendingLinks((current) => current.filter((url) => !links.includes(url)));
+    }
+    if(auditRequested){
+      // A separate, single-tool route; never prepare the normal catalog, retrieve
+      // history, fetch linked pages, load skills' instructions, or execute a shell.
+      flushSync(()=>setChats(current=>[...current]));
+      await flushHistory();
+      await usageListener.current;
+      const updateAudit=(report:import("./securityAudit").AuditReport,analysis?:string)=>{
+        setChats(current=>current.map(chat=>chat.id!==targetId?chat:{...chat,messages:chat.messages.map(message=>message.id!==messageId?message:{...message,auditReport:{...report,analysis}})}));
+      };
+      const result=imageCaps.isImageGenerator
+        ?{text:t("Select a text model to request a security audit."),report:undefined,analysis:undefined}
+        :await runSecurityAuditChat({requestId:messageId,chatId:targetId,projectId:selectedProject?.id??null,model,text,links,roots:projectRoots,limit,
+            canceled:()=>run.cancel,approve:request=>requestToolApproval(request,messageId,selectedChat?.title??titleFrom(text)),onReport:updateAudit});
+      if(run.cancel)throw new Error(t("Генерация остановлена"));
+      const finishedAt=Date.now();
+      setChats(current=>current.map(chat=>chat.id!==targetId?chat:{...chat,hasUnreadCompletion:visibleChatRef.current!==targetId,messages:chat.messages.map(message=>message.id!==messageId?message:{...message,
+        text:result.text,auditReport:result.report?{...result.report,analysis:result.analysis}:message.auditReport,
+        run:{startedAt,elapsedMs,updatedAt:finishedAt,finishedAt,status:"completed",stage:"answer",demo:false}})}));
+      announceChatFinished(targetId,result.text,false,true,selectedChat?.title??titleFrom(text));
+      return;
     }
     const previous = holdOldContext?[]:(
       resume?.previous ??
@@ -1144,11 +1168,15 @@ export async function runChatSend(
     // The agent loop measures its exact offered schemas before each actual request.
     const initialTools = initialTaskTools(catalog, text, !!(userMessage.attachments?.length || userMessage.webPages?.length), toolProfile(model).tier, !!userMessage.document || /docx|pdf|pptx|xlsx|докс|документ/iu.test(text));
     const toolTokens = (await countLocalToolTokens(model, compactDefinitions(initialTools, toolProfile(model), text))).tokens;
+    const runtimeProfiles = readPreference<Record<string, {max_output_tokens?: number}>>("cosmocode.model-runtime.v1", {});
+    const cap = model.startsWith("api:") ? resolveApiTarget(model)?.override?.maxOutputTokens
+      : Object.entries(runtimeProfiles).find(([tag]) => tag.toLowerCase() === model.toLowerCase())?.[1]?.max_output_tokens;
+    const replyBudget = configuredOutputBudget(limit, model, cap);
     let preparedPrevious: Parameters<typeof compactMemory>[0]["previous"] = previous;
     const assemble = async () => {
       const sourceCharacters = Math.min(
         24000,
-        Math.max(1600, contextInputBudget(limit, outputBudget(limit, model), toolTokens)),
+        Math.max(1600, contextInputBudget(limit, replyBudget, toolTokens)),
       );
       const prepared = prepareSourceMessages(
         previous,
@@ -1162,7 +1190,7 @@ export async function runChatSend(
       return prepareChatContext({
         model,
         limit,
-        outputTokens: outputBudget(limit, model),
+        outputTokens: replyBudget,
         toolTokens,
         query: recallQuery,
         systemPrompt,
@@ -1181,7 +1209,14 @@ export async function runChatSend(
       keepAwakeActive = true;
       void invoke("set_keep_awake", { enabled: true }).catch(() => {});
     }
-    const compact = async (interrupted?: { answer: string; reasoning: string }) => {
+    // A summary covers only prior conversation, not a mutable current-turn trace.
+    // The agent loop already attempts measured, deterministic working-trace reduction.
+    const compactionGate = new HistoryCompactionGate();
+    const raiseContextLimit = (): never => { throw new Error(t("Не удалось освободить достаточно места в контексте. Переписка сохранена. Увеличьте контекст или сократите запрос.")); };
+    const compact = async () => {
+      if (!compactionGate.claim(historyStart, previous.length, !!summary))
+        raiseContextLimit();
+      const before = await assemble();
       if (run.cancel) throw new Error(t("Генерация остановлена"));
       compactionContext = liveContext;
       phase = "compacting";
@@ -1217,7 +1252,7 @@ export async function runChatSend(
         allowDeterministicFallback: true,
         referenceMessages,
         limit,
-        maxPromptTokens: contextInputBudget(limit, outputBudget(limit, model), toolTokens),
+        maxPromptTokens: contextInputBudget(limit, replyBudget, toolTokens),
         systemPrompt,
         previous: preparedPrevious,
         historyStart,
@@ -1225,7 +1260,6 @@ export async function runChatSend(
         taskMemory,
         currentSourceIds: [userMessage.id!],
         current: currentMessage,
-        interrupted,
         previousSourceMessageIds: [
           ...new Set(memoryVersions.flatMap((version) => version.sourceMessageIds)),
         ],
@@ -1242,6 +1276,14 @@ export async function runChatSend(
         throw reason;
       });
       if (run.cancel) throw new Error(t("Генерация остановлена"));
+      if (!compactionGate.accepts(historyStart, before.tokens, version.historyStart, version.retainedTokens)) {
+        event.status = "failed";
+        event.finishedAt = Date.now();
+        liveContext = compactionContext ?? liveContext;
+        compactionContext = undefined;
+        flush();
+        raiseContextLimit();
+      }
       summary = version.summary;
       historyStart = version.historyStart;
       taskMemory = rememberTaskSummary(taskMemory!, version.summary, version.sourceMessageIds, version.id);
@@ -1262,7 +1304,7 @@ export async function runChatSend(
     };
     const initial = await assemble();
     liveContext = initial.tokens;
-    if (initial.requiresCompaction || initial.tokens >= limit * CONTEXT_COMPACTION_THRESHOLD)
+    if (initial.requiresCompaction || (initial.tokens >= limit * CONTEXT_COMPACTION_THRESHOLD && historyStart < previous.length))
       await compact();
     let finalUpdate: Awaited<ReturnType<typeof streamLocalChat>> | undefined;
     let budgetApprovedAbove = 0;
@@ -1272,21 +1314,7 @@ export async function runChatSend(
       const reasoningPrefix = reasoning ? reasoning + "\n\n" : "";
       const fitted = await assemble();
       if (fitted.requiresCompaction) {
-        const beforeStart = historyStart;
-        const beforeTokens = fitted.tokens;
         await compact();
-        const afterCompact = await assemble();
-        if (afterCompact.requiresCompaction && historyStart === beforeStart && afterCompact.tokens >= beforeTokens) {
-          if (++consecutiveZeroCompactions >= 2) {
-            throw new Error(
-              t(
-                "Не удалось освободить достаточно места в контексте. Переписка сохранена. Увеличьте контекст или сократите запрос.",
-              ),
-            );
-          }
-        } else {
-          consecutiveZeroCompactions = 0;
-        }
         continue;
       }
       const messages = fitted.messages;
@@ -1502,7 +1530,7 @@ export async function runChatSend(
         messages,
         currentTraceStart: toolBase,
         limit,
-        budget: outputBudget(limit, model),
+        budget: replyBudget,
         effort: settings.effort,
         queueMeta: {
           priority: ctx.automationName ? "background" : "normal",
@@ -1651,16 +1679,9 @@ export async function runChatSend(
       if (!contextRecovery.canRecover(activity)) {
         throw new Error(t("Не удалось освободить достаточно места в контексте. Переписка сохранена. Увеличьте контекст или сократите запрос."));
       }
-      await compact({
-        answer,
-        reasoning:
-          reasoning +
-          (toolHistory.length
-            ? t("\n\nРеальные вызовы и результаты инструментов:\n") + JSON.stringify(compactActiveToolContext(toolHistory))
-            : ""),
-      });
-      // Semantic summaries cannot substitute for exact tool outcomes and artifact IDs.
-      toolHistory.splice(0, toolHistory.length, ...compactActiveToolContext(toolHistory));
+      // Keep current-turn toolHistory untouched: it contains the verified action
+      // journal, exact call arguments/results and the current pagination cursor.
+      await compact();
       flush();
     }
     if (!finalUpdate?.done)

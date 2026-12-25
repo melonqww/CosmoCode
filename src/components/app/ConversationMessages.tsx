@@ -16,6 +16,7 @@ import { skillInvocations } from "../../lib/skillCommands";
 import type { UserQuestion } from "../../lib/userQuestions";
 import { readableVisualAnswer } from "../../lib/visualBlocks";
 import type { Attachment, Chat, Message, Project } from "../../types/workspace";
+import { SecurityAuditReport } from "../chat/SecurityAuditReport";
 import { AgentActivity } from "../chat/AgentActivity";
 import { AssistantText } from "../chat/AssistantText";
 import { ChatSearchBar } from "../chat/ChatSearchBar";
@@ -423,6 +424,7 @@ export function ConversationMessages({
                       ))}
                     </div>
                   ) : null}
+                  {message.role==="assistant"&&message.auditReport&&<SecurityAuditReport report={message.auditReport}/>}
                   {
                     <div className="message-actions">
                       {message.role === "user" && message.automationName && (

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-24T17:48:06.238Z",
+  "generatedAt": "2026-12-25T13:11:17.860Z",
   "source": {
     "version": "15.2.0",
     "commit": "e89fff89ac9af12e8d4ce9d5fd07beb408ca730f",
@@ -845,6 +845,6 @@
       ]
     }
   ],
-  "binarySha256": "cf849eb43051f877ec340775777f0db8d100e92e7d9377b051fbe25bf144370a",
-  "version": "ripgrep 15.2.0 (rev d170619df2)\n\nfeatures:-pcre2\nsimd(compile):+SSE2,-SSSE3,-AVX2\nsimd(runtime):+SSE2,+SSSE3,+AVX2\n\nPCRE2 is not available in this build of ripgrep."
+  "binarySha256": "1da76ef9cb911d1eed4a98cb2d6f38dc9c16f9b498761346666ed3afc4836ef3",
+  "version": "ripgrep 15.2.0 (rev a600e7a302)\n\nfeatures:-pcre2\nsimd(compile):+SSE2,-SSSE3,-AVX2\nsimd(runtime):+SSE2,+SSSE3,+AVX2\n\nPCRE2 is not available in this build of ripgrep."
 }

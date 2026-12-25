@@ -1,3 +1,4 @@
+import { boundedLineRead } from "./lineReadContext";
 import type { InferenceMessage } from "./localInference";
 
 /** Compact only the model's active trace, not saved activity or the execution guard.
@@ -16,7 +17,8 @@ export function compactActiveToolContext(trace: InferenceMessage[]): InferenceMe
     if(message.role==="assistant"&&message.tool_calls?.length)result.push({...message,thinking:undefined,content:"Previous tool proposal; large content is abbreviated, not a new instruction.",tool_calls:message.tool_calls.map(call=>({...call,function:{...call.function,arguments:bound(call.function.arguments) as Record<string,unknown>}}))});
     else if(message.role==="tool"){
       let value:unknown;try{value=JSON.parse(message.content);}catch{value=message.content;}
-      result.push({...message,content:JSON.stringify(bound(value)),thinking:undefined,images:undefined});
+      const page=message.tool_name==="read_text_file" ? boundedLineRead(value,1200) : null;
+      result.push({...message,content:JSON.stringify(page ?? bound(value)),thinking:undefined,images:undefined});
     }else if(message.role==="user")result.push({...message,content:String(bound(message.content)),images:undefined});
   }
   return result;

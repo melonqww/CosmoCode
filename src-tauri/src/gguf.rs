@@ -3,7 +3,7 @@ use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
     fs::File,
-    io::{self, BufReader, Read},
+    io::{self, BufReader, Read, Seek, SeekFrom},
     path::{Path, PathBuf},
 };
 type Result<T> = io::Result<T>;
@@ -53,6 +53,24 @@ impl Reader {
         let mut b = vec![0; n as usize];
         self.file.read_exact(&mut b)?;
         String::from_utf8(b).map_err(|_| bad())
+    }
+    fn fingerprint(&mut self, start: u64) -> Result<Option<String>> {
+        use sha2::{Digest, Sha256};
+        let end = self.pos;
+        let Some(mut n) = end.checked_sub(start).filter(|v| *v <= 32 * 1024 * 1024) else {
+            return Ok(None);
+        };
+        self.file.seek(SeekFrom::Start(start))?;
+        let mut hash = Sha256::new();
+        let mut buf = [0u8; 65536];
+        while n > 0 {
+            let size = n.min(buf.len() as u64) as usize;
+            self.file.read_exact(&mut buf[..size])?;
+            hash.update(&buf[..size]);
+            n -= size as u64
+        }
+        self.file.seek(SeekFrom::Start(end))?;
+        Ok(Some(format!("{:x}", hash.finalize())))
     }
     fn value(&mut self, t: u32, keep: bool) -> Result<Value> {
         self.value_with_arrays(t, keep, false)
@@ -113,6 +131,10 @@ pub struct Metadata {
     pub lazy: u64,
     pub experts: BTreeMap<u32, u64>,
     pub mtp: bool,
+    pub legacy_mtp: bool,
+    pub tokenizer_fingerprint: Option<String>,
+    pub source_repo_url: Option<String>,
+    pub vision_bytes: u64,
     pub thinking: bool,
     pub thinking_always: bool,
     pub effort: bool,
@@ -122,6 +144,40 @@ pub struct Metadata {
     pub has_vision_keys: bool,
     pub has_audio_keys: bool,
     pub split_count: u64,
+}
+
+// Ollama's legacy dense Qwen3.5 layout has one complete draft block with
+// model-specific tensor dimensions. A stray `mtp.*` name is not enough.
+fn legacy_qwen_mtp(meta: &Metadata, tensors: &BTreeMap<String, Vec<u64>>) -> bool {
+    let e = meta.number("embedding_length");
+    if meta.arch() != "qwen35"
+        || meta.number("block_count") != 32
+        || !matches!(e, 2560 | 4096)
+        || tensors.len() != 15
+    {
+        return false;
+    }
+    let ff = if e == 2560 { 9216 } else { 12288 };
+    let expected: [(&str, Vec<u64>); 15] = [
+        ("mtp.fc.weight", vec![2 * e, e]),
+        ("mtp.pre_fc_norm_embedding.weight", vec![e]),
+        ("mtp.pre_fc_norm_hidden.weight", vec![e]),
+        ("mtp.norm.weight", vec![e]),
+        ("mtp.layers.0.attn_k.weight", vec![e, 1024]),
+        ("mtp.layers.0.attn_v.weight", vec![e, 1024]),
+        ("mtp.layers.0.attn_q.weight", vec![e, 8192]),
+        ("mtp.layers.0.attn_output.weight", vec![4096, e]),
+        ("mtp.layers.0.attn_k_norm.weight", vec![256]),
+        ("mtp.layers.0.attn_q_norm.weight", vec![256]),
+        ("mtp.layers.0.attn_norm.weight", vec![e]),
+        ("mtp.layers.0.post_attention_norm.weight", vec![e]),
+        ("mtp.layers.0.ffn_down.weight", vec![ff, e]),
+        ("mtp.layers.0.ffn_gate.weight", vec![e, ff]),
+        ("mtp.layers.0.ffn_up.weight", vec![e, ff]),
+    ];
+    expected
+        .into_iter()
+        .all(|(name, dims)| tensors.get(name) == Some(&dims))
 }
 
 fn parse_effort_from_template(template: &str) -> (Vec<String>, Option<String>) {
@@ -173,7 +229,7 @@ impl Metadata {
     pub fn number(&self, name: &str) -> u64 {
         self.field(name).as_u64().unwrap_or_default()
     }
-    pub fn kv_bytes(&self) -> Option<u64> {
+    pub fn kv_bytes_split(&self) -> Option<(u64, u64)> {
         let full = self.number("full_attention_interval").max(1);
         let blocks = self.number("block_count");
         let heads = match self.field("attention.head_count_kv") {
@@ -192,10 +248,13 @@ impl Metadata {
                 self.number("embedding_length") / self.number("attention.head_count").max(1)
             });
         let v = self.field("attention.value_length").as_u64().unwrap_or(k);
-        heads
-            .checked_mul(k.checked_add(v)?)?
-            .checked_mul(2)
-            .filter(|n| *n > 0)
+        let key = heads.checked_mul(k)?.checked_mul(2)?;
+        let value = heads.checked_mul(v)?.checked_mul(2)?;
+        (key > 0 && value > 0).then_some((key, value))
+    }
+    pub fn kv_bytes(&self) -> Option<u64> {
+        let (key, value) = self.kv_bytes_split()?;
+        key.checked_add(value)
     }
     pub fn expects_vision_projector(&self) -> bool {
         if self.has_vision_keys {
@@ -322,6 +381,8 @@ fn part(path: &Path) -> Result<Metadata> {
             key.as_str(),
             "general.architecture"
                 | "general.name"
+                | "general.source.repo_url"
+                | "general.source.url"
                 | "general.file_type"
                 | "clip.vision.projection_dim"
                 | "general.alignment"
@@ -339,12 +400,29 @@ fn part(path: &Path) -> Result<Metadata> {
             "full_attention_interval",
             "expert_count",
             "expert_used_count",
+            "nextn_predict_layers",
             "pooling_type",
         ]
         .iter()
         .any(|s| key.ends_with(s));
+        let start = r.pos;
         let v = r.value(kind, keep)?;
-        if key == "tokenizer.chat_template" {
+        if key == "tokenizer.ggml.tokens" && kind == 9 {
+            out.tokenizer_fingerprint = r.fingerprint(start)?;
+        }
+        if matches!(
+            key.as_str(),
+            "general.source.repo_url" | "general.source.url"
+        ) {
+            if let Some(url) = v
+                .as_str()
+                .filter(|s| s.len() <= 512 && s.starts_with("https://huggingface.co/"))
+            {
+                if out.source_repo_url.is_none() || key == "general.source.repo_url" {
+                    out.source_repo_url = Some(url.into())
+                }
+            }
+        } else if key == "tokenizer.chat_template" {
             let t = v.as_str().unwrap_or_default();
             out.thinking = t.contains("enable_thinking");
             out.effort = t.contains("reasoning_effort");
@@ -360,6 +438,8 @@ fn part(path: &Path) -> Result<Metadata> {
         }
     }
     let mut offsets = Vec::new();
+    let mut legacy = BTreeMap::new();
+    let mut legacy_invalid = false;
     for _ in 0..tensors {
         let name = r.string(4096)?;
         let rank = r.u32()?;
@@ -367,8 +447,18 @@ fn part(path: &Path) -> Result<Metadata> {
             return Err(bad());
         }
         let mut n = 1u64;
+        let mut dims = Vec::with_capacity(rank as usize);
         for _ in 0..rank {
-            n = n.checked_mul(r.u64()?).filter(|x| *x > 0).ok_or_else(bad)?
+            let dim = r.u64()?;
+            dims.push(dim);
+            n = n.checked_mul(dim).filter(|x| *x > 0).ok_or_else(bad)?
+        }
+        if out.arch() == "qwen35" && name.starts_with("mtp.") {
+            if legacy.len() >= 15 || legacy.contains_key(&name) {
+                legacy_invalid = true;
+            } else {
+                legacy.insert(name.clone(), dims);
+            }
         }
         out.parameters = out.parameters.checked_add(n).ok_or_else(bad)?;
         r.u32()?;
@@ -379,8 +469,13 @@ fn part(path: &Path) -> Result<Metadata> {
         } else {
             None
         };
-        out.mtp |= name.contains(".nextn.");
-        offsets.push((offset, layer, name.ends_with("per_layer_token_embd.weight")));
+        out.mtp |= out.number("nextn_predict_layers") > 0 && name.contains(".nextn.");
+        offsets.push((
+            offset,
+            layer,
+            name.ends_with("per_layer_token_embd.weight"),
+            name.starts_with("v.") || name.starts_with("mm."),
+        ));
     }
     let a = out.info["general.alignment"].as_u64().unwrap_or(32);
     if !a.is_power_of_two() || a > 65536 {
@@ -388,7 +483,7 @@ fn part(path: &Path) -> Result<Metadata> {
     }
     let mut end = size.checked_sub(r.pos.div_ceil(a) * a).ok_or_else(bad)?;
     offsets.sort_unstable();
-    for (offset, layer, lazy) in offsets.into_iter().rev() {
+    for (offset, layer, lazy, vision) in offsets.into_iter().rev() {
         let bytes = end.checked_sub(offset).filter(|n| *n > 0).ok_or_else(bad)?;
         if let Some(i) = layer {
             *out.experts.entry(i).or_default() += bytes
@@ -396,8 +491,12 @@ fn part(path: &Path) -> Result<Metadata> {
         if lazy {
             out.lazy += bytes
         }
+        if vision {
+            out.vision_bytes += bytes;
+        }
         end = offset;
     }
+    out.legacy_mtp = !legacy_invalid && legacy_qwen_mtp(&out, &legacy);
     Ok(out)
 }
 pub fn inspect(files: &[PathBuf]) -> Result<Metadata> {
@@ -440,6 +539,12 @@ pub fn inspect(files: &[PathBuf]) -> Result<Metadata> {
             .ok_or_else(bad)?;
         combined.lazy += m.lazy;
         combined.mtp |= m.mtp;
+        combined.vision_bytes = combined
+            .vision_bytes
+            .checked_add(m.vision_bytes)
+            .ok_or_else(bad)?;
+        // Legacy compatibility is currently proven only for monolithic inputs.
+        combined.legacy_mtp = false;
         combined.has_vision_keys |= m.has_vision_keys;
         combined.has_audio_keys |= m.has_audio_keys;
         for (k, v) in m.experts {
@@ -501,6 +606,36 @@ pub fn read_tokenizer_metadata(path: &Path) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn legacy_mtp_checks_complete_exact_shapes() {
+        let meta = Metadata {
+            info: json!({"general.architecture":"qwen35","qwen35.block_count":32,"qwen35.embedding_length":2560}),
+            ..Default::default()
+        };
+        let mut ts = BTreeMap::from([("mtp.fc.weight".into(), vec![5120, 2560])]);
+        assert!(!legacy_qwen_mtp(&meta, &ts));
+        for (suffix, dims) in [
+            ("pre_fc_norm_embedding.weight", vec![2560]),
+            ("pre_fc_norm_hidden.weight", vec![2560]),
+            ("norm.weight", vec![2560]),
+            ("layers.0.attn_k.weight", vec![2560, 1024]),
+            ("layers.0.attn_v.weight", vec![2560, 1024]),
+            ("layers.0.attn_q.weight", vec![2560, 8192]),
+            ("layers.0.attn_output.weight", vec![4096, 2560]),
+            ("layers.0.attn_k_norm.weight", vec![256]),
+            ("layers.0.attn_q_norm.weight", vec![256]),
+            ("layers.0.attn_norm.weight", vec![2560]),
+            ("layers.0.post_attention_norm.weight", vec![2560]),
+            ("layers.0.ffn_down.weight", vec![9216, 2560]),
+            ("layers.0.ffn_gate.weight", vec![2560, 9216]),
+            ("layers.0.ffn_up.weight", vec![2560, 9216]),
+        ] {
+            ts.insert(format!("mtp.{suffix}"), dims);
+        }
+        assert!(legacy_qwen_mtp(&meta, &ts));
+        ts.insert("mtp.fc.weight".into(), vec![5120, 1024]);
+        assert!(!legacy_qwen_mtp(&meta, &ts));
+    }
     #[test]
     fn hybrid_cache() {
         let mut m = Metadata {

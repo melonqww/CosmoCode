@@ -86,7 +86,17 @@ pub fn apply(body: &mut Value, profile: &Value, chat: bool) {
             }
             let resources = matches!(
                 key.as_str(),
-                "num_thread" | "num_gpu" | "num_batch" | "device"
+                "num_thread"
+                    | "num_gpu"
+                    | "num_batch"
+                    | "device"
+                    | "num_ubatch"
+                    | "num_slots"
+                    | "moe_cache"
+                    | "moe_cpu_share"
+                    | "kv_precision"
+                    | "speculative_mtp"
+                    | "speculative_depth"
             );
             if chat || resources {
                 body["options"][key] = if key == "num_thread" {
@@ -127,6 +137,7 @@ mod tests {
             json!({"m":{"num_thread":0}}),
             json!({"m":{"temperature":3}}),
             json!({"m":{"num_batch":3}}),
+            json!({"m":{"kv_precision":4}}),
             json!({"m":{"stop":[""]}}),
         ] {
             assert!(!validate_profiles(&bad));

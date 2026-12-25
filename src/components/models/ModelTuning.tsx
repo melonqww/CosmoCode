@@ -27,6 +27,7 @@ import "./ModelTuning.css";
 import { ModelCompatibilityHistory } from "./ModelCompatibilityHistory";
 import { LocalModelsFolderCard } from "./LocalModelsFolderCard";
 import { MissingComponentsBanner } from "./MissingComponentsBanner";
+import { OptionalMtpBanner } from "./OptionalMtpBanner";
 type Profile = Record<string, number | string | string[]>;
 type Profiles = Record<string, Profile>;
 type LlamaDevice = { id: string; name: string; totalMib?: number | null; freeMib?: number | null };
@@ -422,6 +423,7 @@ export function ModelTuning({
                 <p className="tuning-auto-notice" role="status">{t("No verified automatic vision projector is available for this model. Text chat still works. For a manually supplied GGUF projector, use the exact model weight basename followed by .mmproj.gguf in the same directory, or choose a supported model.")}</p>
               ) : null;
             })()}
+            {(() => {const selectedObj=setup.models.find(item=>item.name===model);return selectedObj?.mtpStatus ? <OptionalMtpBanner model={selectedObj} runtimeReady={setup.runtimeExternalMtp && (selectedObj.mtpExternalFormat!=="nextn" || setup.runtimeExternalNextnMtp)} onInstalled={()=>setup.refresh(true)}/> : null;})()}
             <div className="tuning-main-groups" key={model}>
               <ModelCompatibilityHistory model={model} />
               <AnimatedDisclosure
@@ -639,6 +641,38 @@ export function ModelTuning({
                   <>
                     {schema
                       .filter((field) => ["num_batch", "keep_alive"].includes(field.key))
+                      .map(renderField)}
+                    {!setup.models.find((item) => item.name === model)?.capabilities?.includes("image-generation") && (
+                      <section className="tuning-context">
+                        <div>
+                          <h2>{t("Точность KV-кеша")}</h2>
+                          <p>{t("Авто сохраняет прежний выбор. F16 — полная точность, Q8 экономит память, смешанный Q8/Q4 экспериментален и может быть медленнее. При несовместимости используется обычный режим.")}</p>
+                        </div>
+                        <CatalogSelect
+                          label={t("Точность KV-кеша")}
+                          value={String(profile.kv_precision ?? 0)}
+                          onChange={(value) => change("kv_precision", value === "0" ? undefined : Number(value))}
+                          options={[
+                            { value: "0", label: t("Авто") },
+                            { value: "1", label: "F16" },
+                            { value: "2", label: "Q8" },
+                            ...((architecture === "qwen35" || profile.kv_precision === 3)
+                              ? [{ value: "3", label: "Q8/Q4" }]
+                              : []),
+                          ]}
+                        />
+                      </section>
+                    )}
+                    {schema
+                      .filter((field) => {
+                        const image = setup.models.find((item) => item.name === model)?.capabilities?.includes("image-generation");
+                        if (image) return field.key === "image_reuse";
+                        if (field.key === "num_ubatch" || field.key === "num_slots") return true;
+                        if (field.key === "speculative_mtp" || field.key === "speculative_depth")
+                          return architecture === "qwen35" || Number(advisor.model?.info?.[architecture + ".nextn_predict_layers"] ?? 0) > 0 || (setup.runtimeExternalMtp && setup.models.some(item=>item.name===model && item.mtpStatus==="installed" && (item.mtpExternalFormat!=="nextn" || setup.runtimeExternalNextnMtp)));
+                        return (field.key === "moe_cache" || field.key === "moe_cpu_share") &&
+                          Number(advisor.model?.info?.[architecture + ".expert_count"] ?? 0) > 0;
+                      })
                       .map(renderField)}
                   </>
                 </AnimatedDisclosure>

@@ -20,6 +20,8 @@ export type HfModel = {
   speechFiles?: string[];
   libraryId?: string;
   imageCompanionBytes?: number;
+  imageRecipeVerified?: boolean;
+  imageCompanionsRequired?: boolean;
 };
 export type HfQuery = {
   search: string;
@@ -37,7 +39,7 @@ export type HfQuery = {
 };
 export type HfPage = { items: HfModel[]; nextCursor: string | null; scanned: number; stale: boolean; partialErrors?: number };
 const pageRequests = new Map<string, Promise<HfPage>>();
-const cacheKey = "cosmocode.hf-pages.cache.v3";
+const cacheKey = "cosmocode.hf-pages.cache.v4";
 type SavedPage = { key: string; at: number; page: HfPage };
 let savedPages: SavedPage[] = [];
 try {

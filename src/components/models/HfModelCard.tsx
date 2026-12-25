@@ -7,6 +7,7 @@ import type { ModelSetupState } from "../../lib/modelSetup";
 import { measuredImageSpeed, type SpeedData } from "../../lib/modelSpeed";
 import { ImageSpeedValue } from "./ImageSpeedValue";
 import { MissingComponentsBanner } from "./MissingComponentsBanner";
+import { OptionalMtpBanner } from "./OptionalMtpBanner";
 import {
   estimateCatalogSpeed,
   estimateQuantBytes,
@@ -212,6 +213,7 @@ export function HfModelCard({
         )}
         {isImage && <ImageSpeedValue sample={measuredImageSpeed(found,speedData)}/>}
         {(model.imageCompanionBytes ?? 0) > 0 && <span data-tooltip={t("Required compatible VAE and text encoder; download after primary model")}>{t("Additional files: {{size}} GiB",{size:((model.imageCompanionBytes ?? 0)/1024**3).toLocaleString(locale(),{maximumFractionDigits:1})})}</span>}
+        {isImage && model.imageCompanionsRequired && !(model.imageCompanionBytes ?? 0) && <span data-tooltip={t("Compatible companion sizes are checked after primary installation.")}>{t("Additional files required")}</span>}
         {modelCompatible && !variantIncompatible && selectedSpeed && (
           <span
             className="catalog-tag-speed"
@@ -254,7 +256,8 @@ export function HfModelCard({
           />
         </div>
       )}
-      {isImage && found && !!found.missingComponents?.length && <MissingComponentsBanner model={found.name} components={found.missingComponents} onInstalled={()=>setup.refresh(true)}/>}
+      {found?.mtpStatus && !isImage && <OptionalMtpBanner model={found} runtimeReady={setup.runtimeExternalMtp && (found.mtpExternalFormat!=="nextn" || setup.runtimeExternalNextnMtp)} onInstalled={()=>setup.refresh(true)}/>}
+      {found && !!found.missingComponents?.length && <MissingComponentsBanner model={found.name} components={found.missingComponents} onInstalled={()=>setup.refresh(true)}/>}
       {files.error && (
         <p className="catalog-error" role="alert">
           {t("Не удалось получить список файлов модели.")}

@@ -165,3 +165,5 @@
   :root[data-theme="system"] .catalog-model-tags>span.catalog-tag-load-elevated { color:#a16207; border-color:rgba(161,98,7,.35); }
   :root[data-theme="system"] .catalog-model-actions .catalog-remove:hover:not(:disabled) { color:#b91c1c; }
 }
+
+.catalog-model-mtp-hint { margin: 8px 0 0; color: var(--muted); font-size: 12px; }

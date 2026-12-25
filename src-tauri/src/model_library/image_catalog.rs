@@ -1,6 +1,6 @@
 //! Verified public HF blob metadata for supported stable-diffusion.cpp image recipes.
 //! Upstream docs: leejet/stable-diffusion.cpp pinned 96eeca1, docs/models/.
-use super::{components::MissingComponent, InstalledModel, ModelFile, Repository};
+use super::{InstalledModel, ModelFile, Repository};
 use std::{
     collections::HashMap,
     fs,
@@ -22,26 +22,6 @@ impl Blob {
         }
     }
 }
-#[derive(Clone, Copy)]
-pub(super) struct Companion {
-    pub role: &'static str,
-    pub repo: &'static str,
-    pub revision: &'static str,
-    pub blob: Blob,
-    pub filename: &'static str,
-}
-impl Companion {
-    fn missing(self) -> MissingComponent {
-        MissingComponent {
-            role: self.role.into(),
-            label: self.role.to_uppercase(),
-            filename: self.filename.into(),
-            repo: self.repo.into(),
-            repo_path: self.blob.path.into(),
-            size_bytes: self.blob.bytes,
-        }
-    }
-}
 pub(super) struct Pin {
     pub repo: &'static str,
     pub revision: &'static str,
@@ -49,7 +29,7 @@ pub(super) struct Pin {
     pub name: &'static str,
     pub billions: f64,
     pub variants: &'static [(&'static str, Blob)],
-    pub companions: &'static [Companion],
+    pub roles: &'static [&'static str],
     pub recipe: Recipe,
 }
 #[derive(Clone, Copy)]
@@ -94,9 +74,20 @@ pub(crate) fn models() -> Vec<crate::hugging_face::Model> {
             .into(),
             languages: vec![],
             speech_files: vec![],
-            image_companion_bytes: Some(pin.companions.iter().map(|c| c.blob.bytes).sum()),
+            image_companion_bytes: None,
+            image_recipe_verified: true,
+            image_companions_required: !pin.roles.is_empty(),
         })
         .collect()
+}
+pub(crate) fn primary_variant_supported(repo: &str, quant: &str) -> bool {
+    PINS.iter().any(|pin| {
+        pin.repo.eq_ignore_ascii_case(repo)
+            && pin
+                .variants
+                .iter()
+                .any(|(q, _)| q.eq_ignore_ascii_case(quant))
+    })
 }
 pub(super) fn repository(repo: &str) -> Option<Repository> {
     let p = PINS.iter().find(|p| p.repo.eq_ignore_ascii_case(repo))?;
@@ -215,32 +206,6 @@ fn validated(path: &Path, blob: Blob) -> bool {
     cache.insert(key, result);
     result
 }
-fn resolved(path: &Path, c: Companion) -> Option<PathBuf> {
-    let target = path.parent()?.join(c.filename);
-    validated(&target, c.blob).then_some(target)
-}
-pub(super) fn missing(path: &Path) -> Option<Vec<MissingComponent>> {
-    let (p, _) = pin_for_model(path)?;
-    Some(
-        p.companions
-            .iter()
-            .filter(|c| resolved(path, **c).is_none())
-            .map(|c| c.missing())
-            .collect(),
-    )
-}
-pub(super) fn companions<const N: usize>(
-    path: &Path,
-    roles: [&str; N],
-) -> Option<[Option<PathBuf>; N]> {
-    let (p, _) = pin_for_model(path)?;
-    Some(std::array::from_fn(|i| {
-        p.companions
-            .iter()
-            .find(|c| c.role == roles[i])
-            .and_then(|c| resolved(path, *c))
-    }))
-}
 fn safe_target(path: &Path) -> bool {
     let Ok(partial) = super::manifest::partial_path(path) else {
         return false;
@@ -275,37 +240,17 @@ pub(super) fn prepare_download_path(folder: &Path, relative: &str) -> Result<Pat
     Ok(path)
 }
 pub(crate) fn requires_roles(path: &Path) -> Option<Vec<&'static str>> {
-    pin_for_model(path).map(|(p, _)| p.companions.iter().map(|c| c.role).collect())
-}
-pub(super) fn resolve_companion(
-    path: &Path,
-    comp: &MissingComponent,
-) -> Option<(PathBuf, ModelFile, reqwest::Url)> {
-    let (p, _) = pin_for_model(path)?;
-    let c = p.companions.iter().find(|c| c.missing() == *comp)?;
-    let dir = path.parent()?;
-    if !plain(dir) {
-        return None;
-    }
-    let target = dir.join(c.filename);
-    if !safe_target(&target) {
-        return None;
-    }
-    let url = super::manifest::resolve_url(c.repo, c.revision, c.blob.path).ok()?;
-    Some((target, c.blob.file(), url))
+    pin_for_model(path).map(|(p, _)| p.roles.to_vec())
 }
 pub(super) fn pinned_primary_valid(path: &Path) -> Option<bool> {
     let (_, blob) = pin_for_model(path)?;
     Some(validated(path, blob))
 }
-pub(super) fn is_pinned(path: &Path) -> bool {
-    pin_for_model(path).is_some()
-}
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
-    fn curated_companions_ignore_wrong_files_and_use_immutable_sources() {
+    fn curated_roles_do_not_authorize_unverified_companion_files() {
         let temp =
             crate::runtime_install::TempDir::new(&std::env::temp_dir(), "cosmocode-image-pin-")
                 .unwrap();
@@ -326,16 +271,12 @@ mod tests {
         fs::write(&primary, b"invalid primary").unwrap();
         assert_eq!(pinned_primary_valid(&primary), Some(false));
         fs::write(dir.join("ae.safetensors"), b"wrong vae").unwrap();
-        let missing = missing(&primary).unwrap();
+        assert_eq!(requires_roles(&primary), Some(vec!["vae", "llm"]));
+        let meta = crate::gguf::Metadata::default();
+        let missing =
+            super::super::companion_sources::missing(dir, &primary, &["vae", "llm"], &meta);
         assert_eq!(missing.len(), 2);
-        assert_eq!(companions(&primary, ["vae", "llm"]), Some([None, None]));
-        for c in missing {
-            let (_, expected, url) = resolve_companion(&primary, &c).unwrap();
-            assert_eq!(expected.bytes, c.size_bytes);
-            assert!(expected.sha256.is_some());
-            assert!(url.as_str().contains("/resolve/"));
-            assert!(!url.as_str().contains("/main/"));
-        }
+        assert!(missing.iter().all(|c| c.repo.is_empty()));
     }
     #[test]
     fn nested_split_and_checkpoint_recipes_reject_wrong_manifest_and_paths() {
@@ -360,7 +301,7 @@ mod tests {
         fs::write(&path, b"not real weights").unwrap();
         assert!(!generation_recipe(&path).unwrap().checkpoint);
         assert_eq!(pinned_primary_valid(&path), Some(false));
-        assert_eq!(missing(&path).unwrap().len(), 2);
+        assert_eq!(requires_roles(&path).unwrap().len(), 2);
         fs::create_dir(super::super::manifest::partial_path(&path).unwrap()).unwrap();
         assert!(prepare_download_path(dir, blob.path).is_err());
         entry["files"][0]["sha256"] = serde_json::json!("0".repeat(64));
@@ -375,7 +316,7 @@ mod tests {
             .find(|p| p.repo == "stabilityai/stable-diffusion-xl-base-1.0")
             .unwrap();
         assert!(sd.recipe.checkpoint);
-        assert_eq!(sd.companions.len(), 1);
+        assert_eq!(sd.roles.len(), 1);
         let hidream = PINS
             .iter()
             .find(|p| p.repo == "Solictous/HiDream-O1-Image-GGUF")
@@ -406,13 +347,13 @@ mod tests {
         }
         assert_eq!(PINS.len(), 33);
         assert_eq!(PINS.iter().map(|p| p.variants.len()).sum::<usize>(), 168);
-        assert_eq!(PINS.iter().map(|p| p.companions.len()).sum::<usize>(), 55);
+        assert_eq!(PINS.iter().map(|p| p.roles.len()).sum::<usize>(), 55);
         for p in &PINS {
-            assert!(p.companions.len() <= 3);
+            assert!(p.roles.len() <= 3);
             assert!(p
-                .companions
+                .roles
                 .iter()
-                .all(|c| c.revision.len() == 40 && c.blob.sha.len() == 64));
+                .all(|r| ["vae", "clip_l", "clip_g", "t5xxl", "llm"].contains(r)));
         }
     }
 }

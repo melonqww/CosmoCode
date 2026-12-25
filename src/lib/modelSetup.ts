@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { listLocalModels, type LocalModel } from "./localInference";
 import { modelDisplayName } from "./modelCatalog";
 import { beginTransfer, updateTransfer, finishTransfer } from "./transferActivity";
@@ -16,6 +17,8 @@ export type RuntimeState = "ready" | "missing" | "outdated" | "invalid";
 export type RuntimeStatusPayload = {
   connected: boolean;
   installed: boolean;
+  externalMtp?: boolean;
+  externalNextnMtp?: boolean;
   state?: RuntimeState;
   version?: string | null;
   minVersion?: string;
@@ -29,6 +32,8 @@ export function useModelSetup() {
     [installed, setInstalled] = useState(false),
     [runtimeState, setRuntimeState] = useState<RuntimeState>("missing"),
     [runtimeVersion, setRuntimeVersion] = useState<string | null>(null),
+    [runtimeExternalMtp, setRuntimeExternalMtp] = useState(false),
+    [runtimeExternalNextnMtp,setRuntimeExternalNextnMtp]=useState(false),
     [minVersion, setMinVersion] = useState("b4800"),
     [runtimePath, setRuntimePath] = useState<string | null>(null),
     [runtimeError, setRuntimeError] = useState<string | null>(null);
@@ -63,6 +68,8 @@ export function useModelSetup() {
           ? result[0].value
           : { connected: false, installed: false, state: "missing" };
       setConnected(runtime.connected);
+      setRuntimeExternalMtp(runtime.externalMtp === true);
+      setRuntimeExternalNextnMtp(runtime.externalNextnMtp === true);
       if (result[0].status === "fulfilled") {
         setInstalled(runtime.installed);
         setRuntimeState(runtime.state ?? (runtime.connected ? "ready" : "missing"));
@@ -157,10 +164,13 @@ export function useModelSetup() {
     void poll();
     document.addEventListener("visibilitychange", visible);
     const libraryChanged = () => void refresh(false);
+    let unlistenMtp:(()=>void)|undefined;
+    void listen("mtp-discovery-changed", libraryChanged).then(stop=>{if(stopped)stop();else unlistenMtp=stop;}).catch(()=>{});
     window.addEventListener("cosmocode-library-changed", libraryChanged);
     window.addEventListener("focus", visible);
     return () => {
       stopped = true;
+      unlistenMtp?.();
       epoch++;
       alive.current = false;
       window.clearTimeout(timer);
@@ -254,6 +264,8 @@ export function useModelSetup() {
     installed,
     runtimeState,
     runtimeVersion,
+    runtimeExternalMtp,
+    runtimeExternalNextnMtp,
     minVersion,
     runtimePath,
     runtimeError,

@@ -206,11 +206,16 @@ fn apply_counts(record: &mut Value, value: &Value) {
     } else {
         "incomplete"
     });
+    record["cachedInputTokens"] = value["cached_input_tokens"].clone();
+    record["newInputTokens"] = value["new_input_tokens"].clone();
+    record["draftTokens"] = value["draft_tokens"].clone();
+    record["acceptedDraftTokens"] = value["accepted_draft_tokens"].clone();
     for (source, target) in [
         ("total_duration", "durationMs"),
         ("load_duration", "loadMs"),
         ("prompt_eval_duration", "prefillMs"),
         ("eval_duration", "generationMs"),
+        ("time_to_first_token_ns", "timeToFirstTokenMs"),
     ] {
         record[target] = value[source]
             .as_u64()

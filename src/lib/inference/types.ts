@@ -14,6 +14,8 @@ export type InferenceMessage = {
   images?: string[];
   tool_calls?: ToolCall[];
   tool_name?: string;
+  /** App-owned verified activity ID; never a tool-supplied identifier or authorization. */
+  appVerifiedResultId?: string;
 };
 export type StreamUpdate = {
   warning?: string;
@@ -28,6 +30,7 @@ export type StreamUpdate = {
   resetContent: boolean;
   contextTokens: number;
   toolCalls?: ToolCall[];
+  performance?: {timeToFirstTokenMs?: number|null;prefillMs?: number|null;decodeMs?: number|null;cachedInputTokens?: number|null;newInputTokens?: number|null;draftTokens?: number|null;acceptedDraftTokens?: number|null;totalMs?: number|null};
 };
 export type MissingModelComponent = {
   role: string;
@@ -36,6 +39,7 @@ export type MissingModelComponent = {
   repo: string;
   repoPath: string;
   sizeBytes: number;
+  localCandidate?: string;
 };
 export type LocalModel = {
   digest?: string;
@@ -51,6 +55,9 @@ export type LocalModel = {
   needsProjector?: boolean;
   needsAudioProjector?: boolean;
   missingComponents?: MissingModelComponent[];
+  mtpStatus?: "embedded" | "available" | "installed" | "potential";
+  mtpExternalFormat?: "assistant" | "nextn";
+  optionalMtpComponent?: MissingModelComponent;
 };
 export type SavedMessage = {
   generatedImages?: import("../imageGeneration/types").GeneratedImageRecord[];

@@ -198,6 +198,7 @@ pub(super) struct Decoder {
     usage: Value,
     timings: Value,
     reason: Option<String>,
+    first_token: Option<std::time::Instant>,
     thought_splitter: crate::api_inference::ThoughtTagSplitter,
     control_filter: ControlTokenFilter,
 }
@@ -240,7 +241,7 @@ impl Decoder {
                 json!({"done":true,"done_reason":reason,"message":{"content":flushed_content,"thinking":flushed_thinking,"tool_calls":calls},
  "prompt_eval_count":self.usage["prompt_tokens"].as_u64().or_else(||self.timings["prompt_n"].as_u64().map(|n|n.saturating_add(self.timings["cache_n"].as_u64().unwrap_or(0)))),
  "eval_count":self.usage["completion_tokens"].as_u64().or_else(||self.timings["predicted_n"].as_u64()),
- "eval_duration":ns("predicted_ms"),"prompt_eval_duration":ns("prompt_ms")}),
+ "eval_duration":ns("predicted_ms"),"prompt_eval_duration":ns("prompt_ms"),"cached_input_tokens":self.timings["cache_n"].as_u64(),"new_input_tokens":self.timings["prompt_n"].as_u64(),"draft_tokens":self.timings["draft_n"].as_u64(),"accepted_draft_tokens":self.timings["draft_n_accepted"].as_u64()}),
             ));
         }
         let v: Value = serde_json::from_str(data).map_err(|e| e.to_string())?;
@@ -275,6 +276,15 @@ impl Decoder {
             .or_else(|| d["thinking"].as_str())
             .unwrap_or("");
         let raw_text = d["content"].as_str().unwrap_or("");
+        if self.first_token.is_none()
+            && (!raw_text.is_empty()
+                || !structured_thinking.is_empty()
+                || d["tool_calls"]
+                    .as_array()
+                    .is_some_and(|calls| !calls.is_empty()))
+        {
+            self.first_token = Some(std::time::Instant::now());
+        }
         let (inline_thinking, split_content) = if raw_text.is_empty() {
             (String::new(), String::new())
         } else {
@@ -297,21 +307,36 @@ pub struct Stream {
     buffer: Vec<u8>,
     decoder: Decoder,
     total: usize,
+    started: std::time::Instant,
 }
 impl Stream {
     pub async fn start(ep: &Endpoint, body: &Value) -> Result<Self, String> {
+        let started = std::time::Instant::now();
         Ok(Self {
             response: ep.post(body).await?,
             buffer: Vec::new(),
             decoder: Decoder::default(),
             total: 0,
+            started,
         })
+    }
+    fn finish_metrics(&self, value: &mut Value) {
+        if value["done"] == true {
+            value["total_duration"] =
+                json!(self.started.elapsed().as_nanos().min(u64::MAX as u128) as u64);
+            value["time_to_first_token_ns"] = json!(self.decoder.first_token.map(|t| t
+                .duration_since(self.started)
+                .as_nanos()
+                .min(u64::MAX as u128)
+                as u64));
+        }
     }
     pub async fn next(&mut self) -> Result<Value, String> {
         loop {
             while let Some(end) = self.buffer.iter().position(|b| *b == b'\n') {
                 let line = self.buffer.drain(..=end).collect::<Vec<_>>();
-                if let Some(v) = self.decoder.event(&line)? {
+                if let Some(mut v) = self.decoder.event(&line)? {
+                    self.finish_metrics(&mut v);
                     return Ok(v);
                 }
             }
@@ -325,7 +350,10 @@ impl Stream {
                 }
                 None => {
                     if !self.buffer.is_empty() {
-                        if let Some(v) = self.decoder.event(&std::mem::take(&mut self.buffer))? {
+                        if let Some(mut v) =
+                            self.decoder.event(&std::mem::take(&mut self.buffer))?
+                        {
+                            self.finish_metrics(&mut v);
                             return Ok(v);
                         }
                     }

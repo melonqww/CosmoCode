@@ -35,6 +35,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 .missing-components-actions button {
@@ -85,7 +86,8 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
+  gap: 6px 12px;
+  flex-wrap: wrap;
   padding: 6px 10px;
   border-radius: 8px;
   border: 1px solid var(--line);
@@ -96,6 +98,8 @@
 .missing-components-list li strong {
   font-weight: 500;
   color: var(--text);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .missing-components-list li span {
@@ -109,3 +113,8 @@
   font-size: 12px;
   color: var(--danger);
 }
+
+/* Optional accelerator is informational, not a missing-required-file warning. */
+.optional-mtp-banner { border-color: var(--line); background: var(--raised); }
+.optional-mtp-banner .missing-components-list strong { min-width: 0; overflow-wrap: anywhere; }
+.optional-mtp-banner .missing-components-list span { flex-shrink: 0; }

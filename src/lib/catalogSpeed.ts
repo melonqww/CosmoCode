@@ -64,7 +64,7 @@ export function quantPrecisionBits(quant: string): number | null {
 }
 
 export function isModelInstallable(model: HfModel): boolean {
-  return model.variants.length > 0 && (["", "text-generation", "image-text-to-text"].includes(model.task) || (model.task === "text-to-image" && (typeof model.imageCompanionBytes === "number" || !!model.localTag)));
+  return model.variants.length > 0 && (["", "text-generation", "image-text-to-text"].includes(model.task) || (model.task === "text-to-image" && (model.imageRecipeVerified === true || !!model.localTag)));
 }
 
 export function isModelCompatible(model: HfModel): boolean {

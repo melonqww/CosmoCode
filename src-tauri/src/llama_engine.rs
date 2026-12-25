@@ -35,18 +35,89 @@ pub struct Engine {
     server: Mutex<Option<Server>>,
     runtime: AsyncMutex<Option<(Stamp, Runtime)>>,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum KvPrecision {
+    F16,
+    Q8,
+    Mixed,
+}
+impl KvPrecision {
+    fn types(self) -> (&'static str, &'static str) {
+        match self {
+            Self::F16 => ("f16", "f16"),
+            Self::Q8 => ("q8_0", "q8_0"),
+            Self::Mixed => ("q8_0", "q4_0"),
+        }
+    }
+    fn bytes_per_token(self, meta: &Metadata) -> f64 {
+        let (k, v) = meta.kv_bytes_split().unwrap_or_default();
+        match self {
+            Self::F16 => k as f64 + v as f64,
+            Self::Q8 => (k as f64 + v as f64) * 34. / 64.,
+            Self::Mixed => k as f64 * 34. / 64. + v as f64 * 18. / 64.,
+        }
+    }
+}
 #[derive(Clone, Debug, PartialEq)]
 struct Plan {
     requested_ctx: u32,
     ctx: u32,
+    context_reason: &'static str,
     slots: u32,
     threads: u32,
     batch: u32,
     gpu: Option<u64>,
     device: Option<String>,
     cpu_experts: u32,
-    q8: bool,
+    kv_precision: KvPrecision,
+    kv_explicit: bool,
     cpu_projector: bool,
+    ubatch: Option<u32>,
+    moe_cache_mib: u32,
+    moe_cpu_share: f64,
+    moe_load_mode: Option<&'static str>,
+    mtp: bool,
+    mtp_depth: u8,
+    mtp_reason: &'static str,
+    mtp_free_vram: f64,
+    mtp_min_vram: f64,
+    requested_tuning: Value,
+}
+fn tuning_key(options: &Value) -> Value {
+    json!([
+        options["num_ubatch"],
+        options["num_slots"],
+        options["moe_cache"],
+        options["moe_cpu_share"],
+        options["kv_precision"],
+        options["speculative_mtp"],
+        options["speculative_depth"],
+        options["num_gpu"],
+        options["device"],
+        options["num_batch"],
+        options["num_thread"]
+    ])
+}
+fn measured_free(devices: &[LlamaDevice], selected: Option<&str>) -> Option<f64> {
+    let eligible = devices
+        .iter()
+        .filter(|device| {
+            !device.id.to_ascii_lowercase().starts_with("cpu")
+                && !device.name.to_ascii_lowercase().contains("cpu")
+                && device.total_mib.is_some_and(|total| total > 0)
+        })
+        .collect::<Vec<_>>();
+    let device = if let Some(id) = selected {
+        eligible.into_iter().find(|d| d.id == id)?
+    } else if eligible.len() == 1 {
+        eligible[0]
+    } else {
+        return None;
+    };
+    device
+        .free_mib
+        .filter(|free| device.total_mib.is_some_and(|total| *free <= total))
+        .map(|mib| mib as f64 / 1024.0)
 }
 pub fn estimates(m: &LocalGguf, r: &Runtime, ctx: u32) -> (f64, f64, bool) {
     let meta = &m.meta;
@@ -127,7 +198,7 @@ fn plan(m: &LocalGguf, r: &Runtime, options: &Value, free: f64) -> Plan {
             .as_deref()
             .is_some_and(|d| d.eq_ignore_ascii_case("none"));
     let threads = options["num_thread"].as_u64().unwrap_or(1) as u32;
-    let (weights, base_kv_fp16, default_q8) = estimates(m, r, ctx);
+    let (weights, _, default_q8) = estimates(m, r, ctx);
     let raw_kv_per_tok = m.meta.kv_bytes().unwrap_or(0) as f64 / GIB;
     // Automatically enable q8_0 KV cache when memory is tight to prevent OOM without user intervention.
     let q8 = default_q8
@@ -135,13 +206,34 @@ fn plan(m: &LocalGguf, r: &Runtime, options: &Value, free: f64) -> Plan {
             && !cpu_only
             && free > 0.0
             && weights + raw_kv_per_tok * (ctx as f64) + 1.5 > free);
-    let kv = if q8 {
-        raw_kv_per_tok * (34. / 64.)
-    } else if default_q8 {
-        base_kv_fp16
+    let auto_kv = if q8 {
+        KvPrecision::Q8
     } else {
-        raw_kv_per_tok
+        KvPrecision::F16
     };
+    // Explicit local profile only. Never automatically switch to 4-bit V,
+    // and never do so for vision, CPU, MoE or unverified runtimes.
+    let kv_precision = match options["kv_precision"].as_u64() {
+        Some(1) if r.kv => KvPrecision::F16,
+        Some(2) if r.kv && !cpu_only && free.is_finite() && free > 0.0 => KvPrecision::Q8,
+        Some(3)
+            if r.kv_q4
+                && !cpu_only
+                && free.is_finite()
+                && free > 0.0
+                && m.projector.is_none()
+                && m.meta.arch() == "qwen35"
+                && m.meta.legacy_mtp
+                && r.legacy_mtp_compat
+                && m.meta.experts.is_empty()
+                && m.meta.kv_bytes_split().is_some()
+                && options["speculative_mtp"].as_u64() != Some(1) =>
+        {
+            KvPrecision::Mixed
+        }
+        _ => auto_kv,
+    };
+    let kv = kv_precision.bytes_per_token(&m.meta) / GIB;
     // Automatic context step-down for dense GPU-resident models only when the runtime
     // cannot automatically split layers across VRAM and system RAM (-ngl auto --fit-target).
     if !cpu_only
@@ -174,10 +266,17 @@ fn plan(m: &LocalGguf, r: &Runtime, options: &Value, free: f64) -> Plan {
             256
         }) as u32;
     let available = (free - 1. - 0.75 - kv * ctx as f64).max(0.);
+    let ubatch = if r.ubatch {
+        options["num_ubatch"]
+            .as_u64()
+            .map(|n| (n.clamp(32, 2048) as u32).min(batch))
+    } else {
+        None
+    };
     let shared = weights - m.meta.experts.values().sum::<u64>() as f64 / GIB;
     // Prefer native fitting. Explicit CPU experts only when shared layers fit
     // and the backend cannot place all experts on the GPU.
-    let cpu_experts = if r.split
+    let mut cpu_experts = if r.split
         && !cpu_only
         && gpu.is_none()
         && available > shared
@@ -188,8 +287,111 @@ fn plan(m: &LocalGguf, r: &Runtime, options: &Value, free: f64) -> Plan {
     } else {
         0
     };
+    // Opt-in: keep shared weights resident, reserve cache from measured VRAM and
+    // place additional experts on CPU to avoid counting the same VRAM twice.
+    let mut moe_cache_mib = 0;
+    if options["moe_cache"].as_u64() == Some(1)
+        && r.moe_cache
+        && r.split
+        && !cpu_only
+        && gpu.is_none()
+        && (m.meta.lazy == 0 || r.lazy)
+        && r.moe_mmap_mode
+        && !m.meta.experts.is_empty()
+        && available > shared + 0.5
+        && weights > available
+    {
+        let room = available - shared;
+        let candidate = ((room * 0.35 * 1024.0) as u32).clamp(256, 4096);
+        let remaining = room - candidate as f64 / 1024.0;
+        if remaining > 0.0 {
+            cpu_experts = cpu_layers(&m.meta, (remaining * GIB) as u64);
+            if cpu_experts > 0 {
+                moe_cache_mib = candidate;
+            }
+        }
+    }
+    let moe_cpu_share = if moe_cache_mib > 0 && r.moe_cpu_share {
+        options["moe_cpu_share"]
+            .as_f64()
+            .unwrap_or(0.0)
+            .clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    // b13368 documents native in-place mmap pinning and adaptive direct I/O
+    // on Windows/CUDA. Older builds only have pageable mmap experts; explicit
+    // mmap avoids loading a second pinned copy. Never force global DIO/mlock.
+    let moe_load_mode =
+        (moe_cache_mib > 0).then_some(if r.version == crate::llama_pins::TAG && cfg!(windows) {
+            "auto"
+        } else {
+            "mmap"
+        });
+    // Embedded MTP or an exact, verified external Gemma4 assistant.
+    let external = m.mtp_companion.as_ref().filter(|c| c.path.is_some());
+    let sidecar_bytes = external.map_or(0, |c| c.pair.head_bytes);
+    let legacy = r.legacy_mtp_compat && m.meta.legacy_mtp;
+    // The verified shim excludes embedded vision tensors from text inference.
+    // Stock runtimes must not assume they can read that legacy layout.
+    let mtp_weights = if legacy {
+        (weights - m.meta.vision_bytes as f64 / GIB).max(0.0)
+    } else {
+        weights
+    };
+    // The exact legacy build uses native layer fitting with a further 1-GiB
+    // runtime fit target. Preserve a full 1-GiB planning margin for this
+    // measured layout, with no bypass on insufficient/unknown GPU memory.
+    // Generic NextN paths retain the original 2-GiB margin.
+    let mtp_min_vram = mtp_weights
+        + sidecar_bytes as f64 / GIB
+        + kv * ctx as f64
+        + if legacy && r.ngl_auto && r.fit_target {
+            1.0
+        } else {
+            2.0
+        };
+    let mtp_reason = if options["speculative_mtp"].as_u64() != Some(1) {
+        "disabled"
+    } else if !r.mtp && external.is_none() {
+        "unsupported-runtime"
+    } else if external.is_some() && !r.supports_external_mtp(&m.meta) {
+        "unsupported-external-mtp-runtime"
+    } else if !(m.meta.mtp || legacy || external.is_some()) {
+        if m.mtp_companion.is_some() {
+            "missing-mtp-head"
+        } else {
+            "incompatible-model"
+        }
+    } else if external.is_some()
+        && (ctx > 32000 || kv_precision != KvPrecision::F16 || cpu_experts > 0 || gpu.is_some())
+    {
+        "unverified-external-mtp-profile"
+    } else if moe_cache_mib > 0 || cpu_only || m.projector.is_some() {
+        "incompatible-profile"
+    } else if legacy && kv_precision == KvPrecision::Q8 && ctx >= 32000 {
+        // The measured 4B long-context Q8+MTP coding case omitted a required
+        // source ID. Do not combine those modes at long allocations by default.
+        "unverified-long-kv-precision"
+    } else if !free.is_finite() || free <= mtp_min_vram {
+        "insufficient-vram"
+    } else {
+        "enabled"
+    };
+    let mtp = mtp_reason == "enabled";
+    let mtp_depth = if mtp {
+        options["speculative_depth"]
+            .as_u64()
+            .unwrap_or(2)
+            .clamp(1, 3) as u8
+    } else {
+        0
+    };
     // Enable 2 parallel slots automatically when VRAM comfortably fits weights + 2x KV cache.
-    let slots = if !cpu_only
+    let slots = if options["num_slots"].as_u64() != Some(1)
+        && !mtp
+        && moe_cache_mib == 0
+        && !cpu_only
         && cpu_experts == 0
         && ctx <= 65536
         && free > weights + 1.5 + kv * (ctx as f64) * 2.5
@@ -201,15 +403,51 @@ fn plan(m: &LocalGguf, r: &Runtime, options: &Value, free: f64) -> Plan {
     Plan {
         requested_ctx,
         ctx,
+        context_reason: if ctx < requested_ctx {
+            "legacy-vram-fit"
+        } else {
+            "requested-allocation"
+        },
         slots,
         threads,
         batch,
         gpu,
         device,
         cpu_experts,
-        q8,
+        kv_precision,
+        kv_explicit: options["kv_precision"].as_u64() == Some(1) && r.kv,
         cpu_projector: cpu_only || weights > available,
+        ubatch,
+        moe_cache_mib,
+        moe_cpu_share,
+        moe_load_mode,
+        mtp,
+        mtp_depth,
+        mtp_reason,
+        mtp_free_vram: free,
+        mtp_min_vram,
+        requested_tuning: tuning_key(options),
     }
+}
+/// A cache is a second device copy of host experts, not free memory.
+fn moe_cache_fits(m: &LocalGguf, r: &Runtime, p: &Plan, ram: f64, free: f64) -> bool {
+    if !ram.is_finite() || !free.is_finite() || ram < 5.0 || free <= 0.0 {
+        return false;
+    }
+    let (weights, _, _) = estimates(m, r, p.ctx);
+    let host_experts = m
+        .meta
+        .experts
+        .iter()
+        .filter(|(layer, _)| **layer < p.cpu_experts)
+        .map(|(_, bytes)| *bytes as f64 / GIB)
+        .sum::<f64>();
+    let shared = (weights - m.meta.experts.values().sum::<u64>() as f64 / GIB).max(0.0);
+    let kv = p.kv_precision.bytes_per_token(&m.meta) * p.ctx as f64 * p.slots as f64 / GIB;
+    let duplication = p.moe_cache_mib as f64 / 1024.0;
+    // Reserve enough physical RAM even if shared tensors are temporarily
+    // faulted during loading; never count pagefile or assume direct I/O.
+    ram >= host_experts + shared + 5.0 && ram + free >= weights + kv + duplication + 5.0
 }
 #[derive(Clone)]
 pub struct Endpoint {
@@ -217,6 +455,7 @@ pub struct Endpoint {
     key: String,
     pub context: u32,
     template_caps: Value,
+    pub(crate) performance_plan: Value,
     tool_counts: Arc<Mutex<crate::token_count::TextCountCache<u64>>>,
 }
 fn validate_template_tools(caps: &Value, body: &Value) -> Result<(), String> {
@@ -317,7 +556,7 @@ impl Drop for Server {
         let _ = self.child.start_kill();
     }
 }
-fn secret() -> Result<String, String> {
+pub(crate) fn secret() -> Result<String, String> {
     let mut b = [0u8; 32];
     #[cfg(windows)]
     {
@@ -382,6 +621,7 @@ async fn launch(m: &LocalGguf, r: &Runtime, p: Plan) -> Result<Server, String> {
         key: secret()?,
         context: p.ctx,
         template_caps: Value::Null,
+        performance_plan: json!({"schedulerRequestedContext":p.requested_ctx,"plannedContextPerSlot":p.ctx,"plannedTotalContext":p.ctx.saturating_mul(p.slots),"contextReductionReason":p.context_reason,"slots":p.slots,"gpuLayers":p.gpu,"device":p.device,"cpuExperts":p.cpu_experts,"q8KV":p.kv_precision==KvPrecision::Q8,"kvKey":p.kv_precision.types().0,"kvValue":p.kv_precision.types().1,"batch":p.batch,"ubatch":p.ubatch,"moeCacheMiB":p.moe_cache_mib,"moeCpuShare":p.moe_cpu_share,"moeLoadMode":p.moe_load_mode,"mtp":p.mtp,"mtpSource":if p.mtp {if m.mtp_companion.is_some(){"external-head"}else{"embedded"}}else{"none"},"mtpDepth":p.mtp_depth,"mtpReason":p.mtp_reason,"mtpFreeVRAMGiB":p.mtp_free_vram,"mtpMinimumVRAMGiB":p.mtp_min_vram,"cpuProjector":p.cpu_projector}),
         tool_counts: Arc::new(Mutex::new(Default::default())),
     };
     let mut cmd = command(&r.exe);
@@ -433,18 +673,58 @@ async fn launch(m: &LocalGguf, r: &Runtime, p: Plan) -> Result<Server, String> {
     if p.cpu_experts > 0 {
         cmd.arg("--n-cpu-moe").arg(p.cpu_experts.to_string());
     }
+    if let Some(ubatch) = p.ubatch {
+        cmd.arg("--ubatch-size").arg(ubatch.to_string());
+    }
+    if p.moe_cache_mib > 0 {
+        if let Some(mode) = p.moe_load_mode {
+            cmd.args(["--load-mode", mode])
+                .env_remove("LLAMA_MOE_CACHE_DIRECT_IO")
+                .env_remove("GGML_CUDA_REGISTER_HOST");
+        }
+        cmd.arg("--moe-cache-mib").arg(p.moe_cache_mib.to_string());
+        if r.moe_cpu_share {
+            cmd.arg("--moe-cache-cpu-share")
+                .arg(p.moe_cpu_share.to_string());
+        }
+    }
+    if p.mtp {
+        if let Some(path) = m.mtp_companion.as_ref().and_then(|c| c.path.as_ref()) {
+            cmd.arg("--model-draft")
+                .arg(crate::fs_util::strip_windows_prefix(path));
+            cmd.args([
+                "--spec-type",
+                "draft-mtp",
+                "--spec-draft-n-max",
+                &p.mtp_depth.to_string(),
+            ]);
+        } else {
+            cmd.args([
+                "--spec-type",
+                "draft-mtp",
+                "--spec-draft-n-max",
+                &p.mtp_depth.to_string(),
+                "--spec-draft-backend-sampling",
+                "--spec-draft-type-k",
+                "q8_0",
+                "--spec-draft-type-v",
+                "q8_0",
+            ]);
+        }
+    }
     if r.lazy && m.meta.lazy > 0 {
         cmd.args(["--lazy-mode", "on"]);
     }
     if !m.meta.experts.is_empty() {
         cmd.arg("--no-warmup");
     }
-    if p.q8 {
+    if p.kv_explicit || p.kv_precision != KvPrecision::F16 || (p.mtp && m.mtp_companion.is_some()) {
+        let (k, v) = p.kv_precision.types();
         cmd.args([
             "--cache-type-k",
-            "q8_0",
+            k,
             "--cache-type-v",
-            "q8_0",
+            v,
             "--flash-attn",
             "on",
         ]);
@@ -519,6 +799,11 @@ async fn launch(m: &LocalGguf, r: &Runtime, p: Plan) -> Result<Server, String> {
             }
         }
         tokio::time::sleep(Duration::from_millis(150)).await;
+    }
+    endpoint.performance_plan["engineContextPerSlot"] = json!(endpoint.context);
+    if endpoint.context < p.ctx {
+        endpoint.performance_plan["contextReductionReason"] =
+            json!("runtime-reported-smaller-context");
     }
     Ok(Server {
         child,
@@ -642,12 +927,7 @@ impl Engine {
                     && s.digest == m.digest
                     && s.version == r.id
                     && Some(s.plan.requested_ctx as u64) == opts["num_ctx"].as_u64()
-                    && opts["num_thread"] == s.plan.threads
-                    && opts["num_gpu"].as_u64() == s.plan.gpu
-                    && req_device == s.plan.device
-                    && opts["num_batch"]
-                        .as_u64()
-                        .is_none_or(|n| n == s.plan.batch as u64)
+                    && tuning_key(opts) == s.plan.requested_tuning
                     && s.child.try_wait().is_ok_and(|v| v.is_none())
                 {
                     s.ttl = ttl;
@@ -661,19 +941,106 @@ impl Engine {
             let _ = tokio::time::timeout(Duration::from_secs(3), previous.child.wait()).await;
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
-        let free = crate::hardware::available_memory()
-            .await?
-            .gpu_gb
-            .unwrap_or_default();
-        let initial_plan = plan(m, r, opts, free);
-        let mut server = match launch(m, r, initial_plan.clone()).await {
+        let memory = crate::hardware::available_memory().await?;
+        let free = if opts["num_gpu"].as_u64() == Some(0) {
+            0.0
+        } else if req_device.is_some() || memory.gpu_gb.is_none() {
+            runtime::query_devices(r)
+                .await
+                .ok()
+                .and_then(|devices| measured_free(&devices, req_device.as_deref()))
+                .unwrap_or_default()
+        } else {
+            memory.gpu_gb.unwrap_or_default()
+        };
+        let mut effective_opts = opts.clone();
+        // Do not add pinned expert cache if the complete active model + safety
+        // margin cannot fit across presently free RAM and selected VRAM.
+        let (weight_gb, _, _) = estimates(m, r, opts["num_ctx"].as_u64().unwrap_or(16000) as u32);
+        let requested_moe = opts["moe_cache"].as_u64() == Some(1) && !m.meta.experts.is_empty();
+        if requested_moe
+            && (!memory.ram_gb.is_finite()
+                || !free.is_finite()
+                || memory.ram_gb + free < weight_gb + 5.0)
+        {
+            return Err("moe_cache_memory: insufficient physical RAM/VRAM for a safe load".into());
+        }
+        // Draft verification retains additional buffers; prefer plain decode on
+        // memory-constrained systems even if a profile requested speculation.
+        let mtp_extra_ram = m
+            .mtp_companion
+            .as_ref()
+            .filter(|c| c.path.is_some())
+            .map_or(0.0, |c| c.pair.head_bytes as f64 / GIB);
+        let mtp_ram_limited = !memory.ram_gb.is_finite() || memory.ram_gb < 5.0 + mtp_extra_ram;
+        if mtp_ram_limited {
+            effective_opts["speculative_mtp"] = json!(0);
+        }
+        let mut initial_plan = plan(m, r, &effective_opts, free);
+        if mtp_ram_limited && opts["speculative_mtp"].as_u64() == Some(1) {
+            initial_plan.mtp_reason = "insufficient-ram";
+        }
+        if requested_moe
+            && initial_plan.moe_cache_mib > 0
+            && !moe_cache_fits(m, r, &initial_plan, memory.ram_gb, free)
+        {
+            return Err(
+                "moe_cache_memory: insufficient physical RAM for host experts and GPU cache".into(),
+            );
+        }
+        if requested_moe && initial_plan.moe_cache_mib == 0 && memory.ram_gb < weight_gb + 5.0 {
+            return Err(
+                "moe_cache_memory: cache unavailable; insufficient physical RAM for a safe fallback".into(),
+            );
+        }
+        initial_plan.requested_tuning = tuning_key(opts);
+        let mut first = launch(m, r, initial_plan.clone()).await;
+        if first.is_err()
+            && (initial_plan.moe_cache_mib > 0
+                || initial_plan.mtp
+                || initial_plan.ubatch.is_some()
+                || initial_plan.kv_precision == KvPrecision::Mixed
+                || initial_plan.kv_explicit
+                || opts["kv_precision"].as_u64() == Some(2))
+        {
+            let mut safe = opts.clone();
+            for key in [
+                "moe_cache",
+                "moe_cpu_share",
+                "speculative_mtp",
+                "speculative_depth",
+                "num_ubatch",
+                "kv_precision",
+            ] {
+                safe[key] = Value::Null;
+            }
+            if requested_moe && memory.ram_gb < weight_gb + 5.0 {
+                return Err(
+                    "moe_cache_memory: cache startup failed; unsafe unbounded fallback prevented"
+                        .into(),
+                );
+            }
+            let mtp_failed = initial_plan.mtp;
+            initial_plan = plan(m, r, &safe, free);
+            if mtp_failed {
+                initial_plan.mtp_reason = "startup-fallback";
+            }
+            initial_plan.requested_tuning = tuning_key(opts);
+            first = launch(m, r, initial_plan.clone()).await;
+        }
+        let mut server = match first {
             Ok(s) => s,
             Err(first_err) if is_oom_error(&first_err) => {
                 // Automatic OOM recovery step 1: force q8_0 KV cache, 1 slot, halved context.
                 let mut conservative = initial_plan.clone();
-                conservative.q8 = r.kv;
+                conservative.kv_precision = if r.kv {
+                    KvPrecision::Q8
+                } else {
+                    KvPrecision::F16
+                };
                 conservative.slots = 1;
                 conservative.ctx = (conservative.ctx / 2).max(4096);
+                conservative.context_reason = "startup-oom-recovery";
                 conservative.batch = conservative.batch.min(512);
                 match launch(m, r, conservative.clone()).await {
                     Ok(s) => s,
@@ -684,8 +1051,24 @@ impl Engine {
                         cpu_plan.device = Some("none".into());
                         cpu_plan.slots = 1;
                         cpu_plan.ctx = cpu_plan.ctx.min(8192);
+                        cpu_plan.context_reason = "cpu-fallback-after-oom";
                         cpu_plan.batch = 256;
                         cpu_plan.cpu_experts = 0;
+                        cpu_plan.moe_cache_mib = 0;
+                        cpu_plan.moe_cpu_share = 0.0;
+                        cpu_plan.moe_load_mode = None;
+                        if requested_moe && memory.ram_gb < weight_gb + 5.0 {
+                            return Err(
+                                "moe_cache_memory: CPU fallback has insufficient physical RAM"
+                                    .into(),
+                            );
+                        }
+                        cpu_plan.mtp = false;
+                        cpu_plan.mtp_depth = 0;
+                        if opts["speculative_mtp"].as_u64() == Some(1) {
+                            cpu_plan.mtp_reason = "cpu-fallback";
+                        }
+                        cpu_plan.ubatch = None;
                         cpu_plan.cpu_projector = true;
                         launch(m, r, cpu_plan).await?
                     }
@@ -773,6 +1156,7 @@ mod tests {
             key: "one".into(),
             context: 4096,
             template_caps: Value::Null,
+            performance_plan: Value::Null,
             tool_counts: Arc::new(Mutex::new(Default::default())),
         };
         assert!(original.same_instance(&original.clone()));
@@ -960,12 +1344,20 @@ mod tests {
             lazy: true,
             split: true,
             kv: true,
+            kv_q4: true,
+            moe_mmap_mode: true,
             fit_target: true,
             cache_ram: true,
             no_webui: true,
             ngl_auto: true,
             device_flag: true,
             mmproj: true,
+            ubatch: true,
+            moe_cache: true,
+            moe_cpu_share: true,
+            mtp: true,
+            external_mtp: false,
+            legacy_mtp_compat: false,
         };
         // Dense 5 GiB model (like deepseek-r1:8b): 100% weight counted, and auto-fit keeps full requested ctx.
         let mut dense_meta = Metadata::default();
@@ -982,6 +1374,8 @@ mod tests {
             name: "deepseek-r1:8b".into(),
             files: vec![],
             projector: None,
+            mtp_companion: None,
+            mtp_potential: false,
             digest: "d".into(),
             meta: Arc::new(dense_meta),
             is_image_generator: false,
@@ -1014,6 +1408,8 @@ mod tests {
             name: "qwen4:35b-a3b-q4_K_M".into(),
             files: vec![],
             projector: None,
+            mtp_companion: None,
+            mtp_potential: false,
             digest: "m".into(),
             meta: Arc::new(moe_meta),
             is_image_generator: false,
@@ -1021,6 +1417,258 @@ mod tests {
         };
         let est = scheduler_weights_gb(&moe, &runtime);
         assert!((est - 13.8).abs() < 0.05, "expected ~13.8 GiB, got {est}");
+    }
+    #[test]
+    fn performance_tuning_requires_capabilities_model_and_measured_space() {
+        let r = Runtime {
+            exe: PathBuf::from("llama-server.exe"),
+            id: "test".into(),
+            version: "b13368".into(),
+            lazy: false,
+            split: true,
+            kv: true,
+            kv_q4: true,
+            moe_mmap_mode: true,
+            fit_target: true,
+            cache_ram: true,
+            no_webui: true,
+            ngl_auto: true,
+            device_flag: true,
+            mmproj: true,
+            ubatch: true,
+            moe_cache: true,
+            moe_cpu_share: true,
+            mtp: true,
+            external_mtp: false,
+            legacy_mtp_compat: false,
+        };
+        let gib = GIB as u64;
+        let mut external_model = LocalGguf {
+            name: "gemma-fixture".into(),
+            files: vec![],
+            projector: None,
+            mtp_companion: Some(crate::model_library::mtp_companions::Companion {
+                pair: crate::model_library::mtp_companions::fixture_pair(),
+                path: None,
+            }),
+            mtp_potential: false,
+            digest: "test".into(),
+            meta: Arc::new(Metadata {
+                info: json!({"general.architecture":"gemma4","gemma4.block_count":20,"gemma4.attention.head_count":8,"gemma4.attention.head_count_kv":2,"gemma4.attention.key_length":128,"gemma4.attention.value_length":128}),
+                bytes: 3 * gib,
+                ..Default::default()
+            }),
+            is_image_generator: false,
+            missing_components: vec![],
+        };
+        let mut external_runtime = r.clone();
+        external_runtime.external_mtp = true;
+        let external_opts = json!({"num_ctx":16000,"speculative_mtp":1,"kv_precision":1});
+        assert_eq!(
+            plan(&external_model, &external_runtime, &external_opts, 8.0).mtp_reason,
+            "missing-mtp-head"
+        );
+        assert!(external_model.details()["optionalMtpComponent"].is_object());
+        assert!(external_model.details().get("missingComponents").is_none());
+        external_model.mtp_companion.as_mut().unwrap().path =
+            Some(PathBuf::from("fixture-only.gguf"));
+        assert_eq!(external_model.details()["mtpStatus"], "installed");
+        assert!(!plan(&external_model, &r, &external_opts, 8.0).mtp);
+        assert!(plan(&external_model, &external_runtime, &external_opts, 8.0).mtp);
+        assert!(
+            !plan(
+                &external_model,
+                &external_runtime,
+                &json!({"num_ctx":16000,"kv_precision":1}),
+                8.0
+            )
+            .mtp
+        );
+        assert!(!plan(&external_model, &external_runtime, &external_opts, 2.0).mtp);
+        assert!(
+            !plan(
+                &external_model,
+                &external_runtime,
+                &json!({"num_ctx":64000,"speculative_mtp":1,"kv_precision":1}),
+                24.0
+            )
+            .mtp
+        );
+        assert!(
+            !plan(
+                &external_model,
+                &external_runtime,
+                &json!({"num_ctx":32000,"speculative_mtp":1,"kv_precision":2}),
+                24.0
+            )
+            .mtp
+        );
+        external_model.projector = Some(PathBuf::from("fixture-mmproj.gguf"));
+        assert!(!plan(&external_model, &external_runtime, &external_opts, 8.0).mtp);
+        let mut meta = Metadata::default();
+        meta.bytes = 12 * gib;
+        for layer in 0..20 {
+            meta.experts.insert(layer, gib / 2);
+        }
+        let mut m = LocalGguf {
+            name: "fixture-moe".into(),
+            files: vec![],
+            projector: None,
+            mtp_companion: None,
+            mtp_potential: false,
+            digest: "test".into(),
+            meta: Arc::new(meta),
+            is_image_generator: false,
+            missing_components: vec![],
+        };
+        let opts = json!({"num_ctx":16000,"num_thread":8,"num_batch":512,"num_ubatch":1024,"moe_cache":1,"moe_cpu_share":0.5,"speculative_mtp":1});
+        let p = plan(&m, &r, &opts, 8.0);
+        assert!(p.moe_cache_mib >= 256 && p.cpu_experts > 0);
+        assert_eq!(p.moe_cpu_share, 0.5);
+        assert_eq!(
+            p.moe_load_mode,
+            Some(if cfg!(windows) { "auto" } else { "mmap" })
+        );
+        assert!(moe_cache_fits(&m, &r, &p, 24.0, 8.0));
+        assert!(!moe_cache_fits(&m, &r, &p, 5.0, 8.0));
+        assert!(!moe_cache_fits(&m, &r, &p, f64::NAN, 8.0));
+        let mut mapped = r.clone();
+        mapped.version = "b12973".into();
+        assert_eq!(plan(&m, &mapped, &opts, 8.0).moe_load_mode, Some("mmap"));
+        mapped.moe_mmap_mode = false;
+        assert_eq!(plan(&m, &mapped, &opts, 8.0).moe_cache_mib, 0);
+        let mut lazy_meta = (*m.meta).clone();
+        lazy_meta.bytes += 12 * gib;
+        lazy_meta.lazy = 12 * gib;
+        let lazy = LocalGguf {
+            meta: Arc::new(lazy_meta),
+            ..m.clone()
+        };
+        let mut lazy_runtime = r.clone();
+        lazy_runtime.lazy = true;
+        assert!(plan(&lazy, &lazy_runtime, &opts, 8.0).moe_cache_mib > 0);
+        assert_eq!(plan(&lazy, &r, &opts, 8.0).moe_cache_mib, 0);
+        assert_eq!(p.ubatch, Some(512));
+        assert!(!p.mtp);
+        assert_eq!(p.slots, 1);
+        let base = plan(&m, &r, &json!({"num_ctx":16000}), 8.0);
+        assert_eq!(base.moe_cache_mib, 0);
+        assert!(base.ubatch.is_none());
+        let cpu = plan(
+            &m,
+            &r,
+            &json!({"num_ctx":16000,"num_gpu":0,"moe_cache":1,"speculative_mtp":1}),
+            8.0,
+        );
+        assert_eq!(cpu.moe_cache_mib, 0);
+        assert!(!cpu.mtp);
+        let mut old = r.clone();
+        old.moe_cache = false;
+        old.mtp = false;
+        old.ubatch = false;
+        let p = plan(&m, &old, &opts, 8.0);
+        assert_eq!(p.moe_cache_mib, 0);
+        assert!(p.ubatch.is_none());
+        assert!(!p.mtp);
+        let dense = Metadata {
+            bytes: 3 * gib,
+            mtp: true,
+            ..Default::default()
+        };
+        m.meta = Arc::new(dense);
+        let p = plan(&m, &r, &opts, 8.0);
+        assert_eq!(p.moe_cache_mib, 0);
+        assert!(p.mtp);
+        m.projector = Some(PathBuf::from("mmproj.gguf"));
+        assert!(!plan(&m, &r, &opts, 8.0).mtp);
+        m.projector = None;
+        m.meta = Arc::new(Metadata {
+            bytes: 6 * gib,
+            vision_bytes: gib,
+            legacy_mtp: true,
+            ..Default::default()
+        });
+        assert!(!plan(&m, &r, &opts, 8.0).mtp);
+        let mut compat = r.clone();
+        compat.legacy_mtp_compat = true;
+        let p = plan(&m, &compat, &opts, 7.0);
+        assert!(p.mtp);
+        assert_eq!(p.mtp_depth, 2);
+        let mut dense = (*m.meta).clone();
+        dense.info = json!({"general.architecture":"qwen35","qwen35.block_count":32,
+            "qwen35.full_attention_interval":4,"qwen35.attention.head_count_kv":4,
+            "qwen35.attention.key_length":256,"qwen35.attention.value_length":256});
+        m.meta = Arc::new(dense);
+        let mixed = plan(&m, &compat, &json!({"num_ctx":32768,"kv_precision":3}), 8.0);
+        assert_eq!(mixed.kv_precision, KvPrecision::Mixed);
+        let long_q8 = plan(
+            &m,
+            &compat,
+            &json!({"num_ctx":32000,"kv_precision":2,"speculative_mtp":1}),
+            8.0,
+        );
+        assert!(!long_q8.mtp);
+        assert_eq!(long_q8.mtp_reason, "unverified-long-kv-precision");
+        assert!(
+            plan(
+                &m,
+                &compat,
+                &json!({"num_ctx":32000,"kv_precision":1,"speculative_mtp":1}),
+                8.0
+            )
+            .mtp
+        );
+        assert_eq!(mixed.kv_precision.bytes_per_token(&m.meta), 13312.);
+        assert_ne!(
+            plan(
+                &m,
+                &compat,
+                &json!({"num_ctx":32768,"kv_precision":3,"speculative_mtp":1}),
+                8.0
+            )
+            .kv_precision,
+            KvPrecision::Mixed
+        );
+        assert_ne!(
+            plan(
+                &m,
+                &compat,
+                &json!({"num_ctx":32768,"kv_precision":3,"num_gpu":0}),
+                8.0
+            )
+            .kv_precision,
+            KvPrecision::Mixed
+        );
+        assert_ne!(
+            plan(&m, &r, &json!({"num_ctx":32768,"kv_precision":3}), 8.0).kv_precision,
+            KvPrecision::Mixed
+        );
+        assert_eq!(p.slots, 1);
+        assert!(!plan(&m, &compat, &opts, 5.0).mtp);
+        assert!(!plan(&m, &compat, &json!({"num_ctx":16000}), 7.0).mtp);
+    }
+    #[test]
+    fn selected_device_memory_never_sums_ambiguous_devices() {
+        let cards = vec![
+            LlamaDevice {
+                id: "CUDA0".into(),
+                name: "NVIDIA".into(),
+                total_mib: Some(8192),
+                free_mib: Some(6000),
+            },
+            LlamaDevice {
+                id: "Vulkan1".into(),
+                name: "AMD".into(),
+                total_mib: Some(4096),
+                free_mib: Some(3000),
+            },
+        ];
+        assert_eq!(measured_free(&cards, None), None);
+        assert_eq!(
+            measured_free(&cards, Some("Vulkan1")),
+            Some(3000.0 / 1024.0)
+        );
+        assert_eq!(measured_free(&cards, Some("missing")), None);
     }
     #[test]
     fn version_parsing() {
@@ -1065,6 +1713,8 @@ mod tests {
             name: "test".into(),
             files,
             projector: None,
+            mtp_companion: None,
+            mtp_potential: false,
             digest: "test".into(),
             meta,
             is_image_generator: false,
@@ -1142,6 +1792,8 @@ mod tests {
             name: "template-check".into(),
             files,
             projector: None,
+            mtp_companion: None,
+            mtp_potential: false,
             digest: "test".into(),
             meta,
             is_image_generator: false,
@@ -1207,6 +1859,8 @@ mod tests {
             name: "saved-image-check".into(),
             files,
             projector: None,
+            mtp_companion: None,
+            mtp_potential: false,
             digest: "test".into(),
             meta,
             is_image_generator: false,

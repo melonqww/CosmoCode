@@ -25,3 +25,17 @@ export class ContextRecoveryGuard {
     return this.stalled < 3;
   }
 }
+
+/** Semantic compaction can advance only prior-history coverage. Do not repeatedly
+ * ask a model to rewrite the same boundary or summarize an active tool journal. */
+export class HistoryCompactionGate {
+  private readonly attempted = new Set<number>();
+  claim(historyStart: number, previousLength: number, hasSummary: boolean): boolean {
+    if (this.attempted.has(historyStart) || (historyStart >= previousLength && !hasSummary)) return false;
+    this.attempted.add(historyStart);
+    return true;
+  }
+  accepts(beforeStart: number, beforeTokens: number, afterStart: number, afterTokens: number): boolean {
+    return afterStart > beforeStart || afterTokens < beforeTokens;
+  }
+}

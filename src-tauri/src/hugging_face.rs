@@ -68,6 +68,10 @@ pub struct Model {
     pub speech_files: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image_companion_bytes: Option<u64>,
+    #[serde(default)]
+    pub image_recipe_verified: bool,
+    #[serde(default)]
+    pub image_companions_required: bool,
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -247,11 +251,14 @@ fn validate_download_model(model: &Model, quant: &str, stale: bool) -> Result<()
     if model.gated {
         return Err("hf_access".into());
     }
-    // Curated static image metadata is the only automatic image-download source.
+    // Curated primary recipes authorize only their exact weight variants.
+    // Companion sizes are discovered separately and never authorize a primary download.
     if !matches!(
         model.task.as_str(),
         "" | "text-generation" | "image-text-to-text"
-    ) && !(model.task == "text-to-image" && model.image_companion_bytes.is_some())
+    ) && !(model.task == "text-to-image"
+        && model.image_recipe_verified
+        && crate::model_library::image_catalog::primary_variant_supported(&model.id, quant))
     {
         return Err("hf_no_variant".into());
     }
@@ -1147,7 +1154,12 @@ mod curated_image_catalog_tests {
             }
             assert!(validate_download_model(&model, "wrong-quant", false).is_err());
             let mut generic = model.clone();
-            generic.image_companion_bytes = None;
+            assert!(generic.image_companion_bytes.is_none());
+            generic.image_recipe_verified = false;
+            assert!(validate_download_model(&generic, &generic.variants[0].quant, false).is_err());
+            generic.id = "untrusted/fake-image".into();
+            generic.image_recipe_verified = true;
+            generic.image_companion_bytes = Some(1);
             assert!(validate_download_model(&generic, &generic.variants[0].quant, false).is_err());
         }
     }
@@ -1187,10 +1199,9 @@ mod curated_image_catalog_tests {
             .items
             .iter()
             .all(|m| !page.items.iter().any(|p| p.id == m.id)));
-        assert!(page
-            .items
-            .iter()
-            .all(|m| m.image_companion_bytes.is_some() && m.variants.iter().all(|v| v.complete)));
+        assert!(page.items.iter().all(|m| m.image_recipe_verified
+            && m.image_companion_bytes.is_none()
+            && m.variants.iter().all(|v| v.complete)));
         let mut ids = std::collections::HashSet::new();
         let mut cursor = None;
         loop {

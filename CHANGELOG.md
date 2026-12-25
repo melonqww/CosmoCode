@@ -2,6 +2,15 @@
 
 Changes are recorded here before publication. A section under Unreleased does not mean that its installer has been published or independently tested on every supported machine.
 
+## 0.6.2 (beta)
+
+- Scoped read-only defensive audit of connected projects, disposable test environments, and explicitly authorized public HTTPS endpoints.
+- Bounded local static findings with source references and no source snippets or secret values; optional redacted model analysis without tools.
+- Dynamic exact model companion discovery for MTP, vision, and image components, including local selection and fail-closed unknown sources.
+- Capability-gated local inference tuning: MTP, KV precision, MoE resource planning, bounded image residency, optional verified runtime variants and accurate cache/prefill/decode timings.
+- Stable prompt prefix and corrected context compaction/recovery, preserving exact active IDs and excerpt boundaries.
+- See the [release notes](docs/release-notes/0.6.2.md).
+
 ## 0.6.1 (beta)
 
 - 33 curated local image recipes (168 variants) and pinned model-specific VAE/CLIP/T5/LLM downloads.

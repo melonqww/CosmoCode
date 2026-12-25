@@ -17,6 +17,11 @@ export type TokenUsage = {
   durationMs?: number;
   loadMs?: number;
   prefillMs?: number;
+  timeToFirstTokenMs?: number|null;
+  cachedInputTokens?: number|null;
+  newInputTokens?: number|null;
+  draftTokens?: number|null;
+  acceptedDraftTokens?: number|null;
   generationMs?: number;
   liveTokensPerSecond?: number;
   speedUpdatedAt?: number;

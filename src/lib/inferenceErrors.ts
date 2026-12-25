@@ -13,6 +13,9 @@ export class LocalInferenceError extends Error {
 }
 export function readableInferenceError(reason: unknown, model: string, tools: unknown[]): unknown {
   const raw = String(reason);
+  if (raw.includes("moe_cache_memory")) {
+    return new LocalInferenceError(t("Недостаточно физической RAM/VRAM для безопасного кеша MoE. Уменьшите контекст, освободите память или выберите меньшую модель."), raw);
+  }
   if (raw.includes("local_template_tools_unsupported")) {
     return new LocalInferenceError(t("Шаблон выбранной модели не поддерживает инструменты. Для этой задачи выберите модель с поддержкой инструментов. Обычный чат остаётся доступен."), raw);
   }

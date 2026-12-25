@@ -786,6 +786,31 @@ fn active(
     let data = reconcile(&dir, &mut r)?.ok_or_else(missing)?;
     Ok((dir, r, data))
 }
+/// Read-only audit access. Require the exact generation and the same permissions
+/// fingerprint that was used by the existing agent session. Never reconcile or
+/// recreate a deleted environment from an audit.
+pub(crate) fn audit_with_directory<T>(
+    root: &Path,
+    session: &SessionScope,
+    expected: &str,
+    f: impl FnOnce(&Path) -> Result<T>,
+) -> Result<T> {
+    let _guard = LOCK.lock().map_err(|_| "Test environment unavailable.")?;
+    let dir = owner_dir(root, &session.owner, false)?.ok_or_else(missing)?;
+    let r = receipt(&dir)?.ok_or_else(missing)?;
+    if r.fingerprint != session.fingerprint || r.id != expected {
+        return Err(missing());
+    }
+    let data = data_dir(&dir, &r)?;
+    f(&data)
+}
+pub(crate) fn audit_directory(
+    root: &Path,
+    session: &SessionScope,
+    expected: &str,
+) -> Result<PathBuf> {
+    audit_with_directory(root, session, expected, |p| Ok(p.to_path_buf()))
+}
 fn execute_inner(root: &Path, session: &SessionScope, name: &str, args: &Value) -> Result<Value> {
     validated_args(name, args)?;
     if name == "test_env_programs" {

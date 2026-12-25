@@ -413,6 +413,7 @@ pub struct Lease {
     app: AppHandle,
     id: String,
     pub context: u32,
+    pub context_reason: &'static str,
 }
 
 impl Lease {
@@ -460,6 +461,7 @@ pub async fn acquire_speech(
         app: app.clone(),
         id: lease_id.clone(),
         context: 0,
+        context_reason: "non-language-model",
     };
     let _gate = state.admission.lock().await;
     let policy = state
@@ -547,16 +549,18 @@ async fn metadata(app: &AppHandle, model: &str, maximum: u32) -> Result<Metadata
         }
         let primary = file.primary_file().ok_or("Model file not found")?;
         let root = crate::storage::root(app)?.join("models");
-        let dirs = crate::model_library::components::companion_search_dirs(primary, &root);
-        let name = format!("{} {}", model, file.meta.arch());
         let mut paths = file.files.clone();
-        for role in ["vae", "llm", "clip_l", "clip_g", "t5xxl"] {
-            if let Some(path) =
-                crate::model_library::components::find_model_companion(&dirs, primary, &name, role)
-            {
-                if !paths.contains(&path) {
-                    paths.push(path);
-                }
+        for path in crate::model_library::components::find_model_companions(
+            &root,
+            primary,
+            &file.meta,
+            ["vae", "llm", "clip_l", "clip_g", "t5xxl"],
+        )
+        .into_iter()
+        .flatten()
+        {
+            if !paths.contains(&path) {
+                paths.push(path)
             }
         }
         let bytes: u64 = paths
@@ -573,9 +577,20 @@ async fn metadata(app: &AppHandle, model: &str, maximum: u32) -> Result<Metadata
         });
     }
     let runtime = crate::llama_engine::runtime(app).await?;
-    let (_full_weights, per_token, long_q8) =
+    let (_full_weights, mut per_token, mut long_q8) =
         crate::llama_engine::estimates(&file, &runtime, maximum);
-    let weights = crate::llama_engine::scheduler_weights_gb(&file, &runtime);
+    let profile = crate::model_runtime::profile(app, model)?;
+    if profile["kv_precision"].as_u64() == Some(1) {
+        per_token = file.meta.kv_bytes().unwrap_or(0) as f64 / GIB;
+        long_q8 = false;
+    }
+    // An opt-in expert cache is additional VRAM, not the 55% paging heuristic.
+    let cache_requested = profile["moe_cache"].as_u64() == Some(1) && !file.meta.experts.is_empty();
+    let weights = if cache_requested {
+        _full_weights
+    } else {
+        crate::llama_engine::scheduler_weights_gb(&file, &runtime)
+    };
     Ok(Metadata {
         weights,
         per_token,
@@ -609,6 +624,7 @@ pub async fn acquire(
         app: app.clone(),
         id: id.to_owned(),
         context: maximum,
+        context_reason: "configured-preset",
     };
     {
         let mut entries = state
@@ -676,6 +692,7 @@ pub async fn acquire(
             .find(|value| *value as u64 >= required)
             .unwrap_or(cap);
         lease.context = context;
+        let demand_context = context;
         let (memory, ps) = tokio::select! {
             _ = cancel.notified() => return Err("Генерация остановлена".into()),
             values = async { tokio::join!(crate::hardware::available_memory(), residents(app, model)) } => values
@@ -846,6 +863,19 @@ pub async fn acquire(
             (admitted, idle_unfit, unfit_msg, should_relieve)
         };
         lease.context = context;
+        lease.context_reason = if context != demand_context {
+            "existing-resident-window"
+        } else if cap < maximum {
+            if context < cap {
+                "trained-context-cap-and-demand-sizing"
+            } else {
+                "trained-context-cap"
+            }
+        } else if context < maximum {
+            "demand-sized-window"
+        } else {
+            "configured-preset"
+        };
         drop(gate);
         publish(app);
         if admitted {
