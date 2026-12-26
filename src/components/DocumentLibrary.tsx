@@ -1,3 +1,5 @@
+import {AudioPreview} from "./chat/AudioGallery";
+import type {AudioRecord} from "../lib/audio";
 import { ImageViewer } from "./chat/ImageViewer";
 import type { GeneratedImageRecord } from "../lib/imageGeneration";
 import { CloseIcon } from "./ui/CloseIcon";
@@ -31,6 +33,7 @@ type Chat = {
   }[];
 };
 type LibraryFile = {
+  audio?: AudioRecord;
   image?: GeneratedImageRecord;
   id: string;
   name: string;
@@ -129,7 +132,7 @@ function category(name: string) {
   const extension = name.split(".").pop()?.toLowerCase() ?? "";
   return /^(png|jpg|jpeg|webp|gif|bmp|svg)$/.test(extension)
     ? "images"
-    : /^(pdf|docx|pptx|xlsx|csv|tsv)$/.test(extension)
+    : /^(wav|mp3|ogg|opus|flac|m4a|aac|webm)$/.test(extension) ? "audio" : /^(pdf|docx|pptx|xlsx|csv|tsv)$/.test(extension)
       ? "documents"
       : "text";
 }
@@ -152,6 +155,8 @@ export function DocumentLibrary({
   historyReady?: boolean;
 }) {
   const { t } = useTranslation();
+  const [storedAudio,setStoredAudio]=useState<AudioRecord[]>([]),[audioViewer,setAudioViewer]=useState<AudioRecord|null>(null);
+  useEffect(()=>{let alive=true;const refresh=()=>void invoke<AudioRecord[]>("list_stored_audio").then(value=>{if(alive)setStoredAudio(Array.isArray(value)?value:[]);}).catch(()=>{});refresh();window.addEventListener("stored-audio-changed",refresh);return()=>{alive=false;window.removeEventListener("stored-audio-changed",refresh);};},[]);
   const [storedImages,setStoredImages]=useState<GeneratedImageRecord[]>([]),[imageViewer,setImageViewer]=useState<GeneratedImageRecord|null>(null);
   useEffect(()=>{const refresh=()=>{void invoke<GeneratedImageRecord[]>("list_stored_images").then(setStoredImages).catch(()=>setError(t("Не удалось открыть библиотеку файлов.")));};refresh();window.addEventListener("stored-images-changed",refresh);return()=>window.removeEventListener("stored-images-changed",refresh);},[]);
   const [historyFiles, setHistoryFiles] = useState<LibraryFile[]>([]);
@@ -342,7 +347,7 @@ export function DocumentLibrary({
   const uploadedImages=useMemo<GeneratedImageRecord[]>(()=>uploads.filter(f=>/\.(png|jpe?g|webp|gif)$/i.test(f.name)).map(f=>({id:"upload-"+f.id,path:"library-upload:"+f.id,mimeType:/\.jpe?g$/i.test(f.name)?"image/jpeg":/\.webp$/i.test(f.name)?"image/webp":/\.gif$/i.test(f.name)?"image/gif":"image/png",format:f.name.split(".").pop()?.toUpperCase()??"PNG",model:"",prompt:f.name,createdAt:f.date,bytes:f.size})),[uploads]);
   const allImages=useMemo(()=>[...storedImages,...uploadedImages],[storedImages,uploadedImages]);
   const groups = useMemo(() => {
-    const result: LibraryFile[] = [...historyFiles,...storedImages.map(image=>({image,id:"image-"+image.path,name:image.path.split("/").pop()??image.id,size:image.bytes??0,date:image.createdAt,origin:(image.editedByUser||image.userProvided)?"user" as const:"model" as const,groupId:"image-"+(image.originalPath??image.path)}))];
+    const result: LibraryFile[] = [...storedAudio.map(audio=>({audio,id:"audio-"+audio.path,name:audio.path.split("/").pop()??audio.id,size:audio.bytes,date:audio.createdAt,origin:"model" as const,groupId:"audio-"+audio.path})),...historyFiles,...storedImages.map(image=>({image,id:"image-"+image.path,name:image.path.split("/").pop()??image.id,size:image.bytes??0,date:image.createdAt,origin:(image.editedByUser||image.userProvided)?"user" as const:"model" as const,groupId:"image-"+(image.originalPath??image.path)}))];
     let previous: Upload | undefined;
     let legacyGroup = "";
     for (const file of [...uploads].sort((a, b) => a.date - b.date)) {
@@ -442,7 +447,7 @@ export function DocumentLibrary({
       }));
     }
     return [...map.values()];
-  }, [chats, uploads, state, historyFiles, storedImages, uploadedImages]);
+  }, [chats, uploads, state, historyFiles, storedImages, uploadedImages,storedAudio]);
   const filtered = useMemo(() => {
     const term = query.trim().toLocaleLowerCase();
     return groups
@@ -532,6 +537,7 @@ export function DocumentLibrary({
   );
   async function open(file: LibraryFile) {
     try {
+      if(file.audio){setAudioViewer(file.audio);return;}
       if (file.image) {setImageViewer(file.image);return;}
       if (file.documentId) {
         await invoke("open_document", { id: file.documentId });
@@ -547,6 +553,7 @@ export function DocumentLibrary({
   }
   async function download(file: LibraryFile) {
     try {
+      if(file.audio){await invoke("export_stored_audio_download",{path:file.audio.path});return;}
       if(file.image){await invoke("export_stored_image_download",{path:file.image.path});return;}
       const destination = await save({ defaultPath: file.name, title: t("Сохранить как") });
       if (!destination) return;
@@ -587,7 +594,7 @@ export function DocumentLibrary({
             documentId: file.documentId,
             uploadId: file.uploadId,
             historyRef: reference,
-            dataUrl: file.image ? await invoke<string>("read_generated_image",{path:file.image.path}) : reference ? undefined : file.dataUrl,
+            dataUrl: file.audio ? await invoke<string>("read_generated_audio",{path:file.audio.path}) : file.image ? await invoke<string>("read_generated_image",{path:file.image.path}) : reference ? undefined : file.dataUrl,
           };
         })),
       });
@@ -773,6 +780,7 @@ export function DocumentLibrary({
 
   return (
     <>
+      {audioViewer&&<AudioPreview record={audioViewer} onClose={()=>setAudioViewer(null)}/>}
       {imageViewer&&<ImageViewer images={allImages} initialIndex={Math.max(0,allImages.findIndex(i=>i.path===imageViewer.path))} onClose={()=>setImageViewer(null)}/>}
     <section
       {...drop.handlers}
@@ -910,6 +918,7 @@ export function DocumentLibrary({
                   { value: "all", label: t("Все") },
                   { value: "documents", label: t("Документы") },
                   { value: "images", label: t("Изображения") },
+                  { value: "audio", label: t("Аудио") },
                   { value: "text", label: t("Текст и код") },
                 ]}
                 onChange={setKind}

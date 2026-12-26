@@ -336,7 +336,19 @@ fn parse_source(data: &Value, repo: &str, rev: Option<&str>) -> Option<Source> {
                     .and_then(|v| v[0].as_str())
                     .map(str::to_owned)
             })
-            .filter(|s| repo_valid(s)),
+            .filter(|s| repo_valid(s))
+            .or_else(|| {
+                let mut bases = data["tags"]
+                    .as_array()?
+                    .iter()
+                    .filter_map(|v| v.as_str())
+                    .filter_map(|v| v.strip_prefix("base_model:"))
+                    .filter(|v| repo_valid(v))
+                    .collect::<Vec<_>>();
+                bases.sort_unstable();
+                bases.dedup();
+                (bases.len() == 1).then(|| bases[0].to_owned())
+            }),
     })
 }
 async fn bounded(client: &reqwest::Client, url: String, max: usize) -> Option<Vec<u8>> {
@@ -442,6 +454,42 @@ fn select(source: &Source, l: &Link, role: &str, hints: &[String]) -> Option<Ass
             .collect();
         if named.len() == 1 {
             named.first().copied()
+        } else if role == "vae" {
+            // Use an exact root VAE alias or a uniquely named VAE folder; never
+            // choose a diffusion transformer from a repo-wide link.
+            let candidates: Vec<_> = files
+                .iter()
+                .copied()
+                .filter(|f| {
+                    let p = f.path.to_ascii_lowercase();
+                    let name = p.rsplit('/').next().unwrap_or("");
+                    p == "ae.safetensors"
+                        || p.starts_with("vae/")
+                        || p.contains("/vae/")
+                        || hints.iter().any(|h| {
+                            let normalize = |v: &str| {
+                                v.trim_end_matches(".safetensors")
+                                    .trim_end_matches(".gguf")
+                                    .chars()
+                                    .filter(|c| c.is_ascii_alphanumeric())
+                                    .collect::<String>()
+                                    .to_ascii_lowercase()
+                            };
+                            let a = normalize(name);
+                            let b = normalize(h);
+                            a.len() >= 6 && b.starts_with(&a)
+                        })
+                })
+                .collect();
+            if !candidates.is_empty()
+                && candidates
+                    .iter()
+                    .all(|f| f.sha256 == candidates[0].sha256 && f.bytes == candidates[0].bytes)
+            {
+                candidates.first().copied()
+            } else {
+                None
+            }
         } else if matches!(role, "llm" | "t5xxl") {
             let q: Vec<_> = files
                 .iter()
@@ -476,8 +524,15 @@ fn doc_relevant(name: &str, identity: &str) -> bool {
     };
     let n = flat(name.trim_end_matches(".md"));
     let id = flat(identity);
+    let no_digits = |s: &str| {
+        s.chars()
+            .filter(|c| !c.is_ascii_digit())
+            .collect::<String>()
+    };
     n.len() > 1
         && (id.contains(&n)
+            || n.len() > 5 && no_digits(&id).contains(&n)
+            || n == "sd3" && id.contains("stablediffusion3")
             || n == "sd"
                 && (id.contains("stablediffusion")
                     || id.contains("sdxl")
@@ -575,23 +630,39 @@ async fn docs_for(client: &reqwest::Client, identity: &str) -> Vec<(String, Stri
     }
     out
 }
+
 async fn upstream_image_assets(
     client: &reqwest::Client,
     repo: &str,
     target: &ModelFile,
     identity: &str,
     roles: &[&str],
+    revision: Option<&str>,
 ) -> Option<(Vec<Asset>, String)> {
     if roles.is_empty() {
         return None;
     }
     for (name, doc) in docs_for(client, identity).await {
         for table in tables(&doc) {
-            if !table
+            let direct = table
                 .bases
                 .iter()
-                .any(|l| base_match(l, repo, &target.path))
-            {
+                .any(|l| base_match(l, repo, &target.path));
+            let declared_base = if direct {
+                false
+            } else if let Some(s) = source(client, repo, revision).await {
+                s.files.iter().any(|f| {
+                    f.path == target.path && f.bytes == target.bytes && f.sha256 == target.sha256
+                }) && s.base_model.as_ref().is_some_and(|base| {
+                    table
+                        .bases
+                        .iter()
+                        .any(|l| l.repo.eq_ignore_ascii_case(base))
+                })
+            } else {
+                false
+            };
+            if !direct && !declared_base {
                 continue;
             }
             let mut assets = Vec::new();
@@ -601,7 +672,18 @@ async fn upstream_image_assets(
                 };
                 let hints = role_hints(&doc, role);
                 let mut candidates = Vec::new();
-                for l in ls.iter().take(4) {
+                // Model-specific alternatives (e.g. two VAE latent spaces) must
+                // prefer a role declared for this very base repository.
+                let scoped: Vec<_> = ls
+                    .iter()
+                    .filter(|l| l.repo.eq_ignore_ascii_case(repo))
+                    .collect();
+                let selected_links = if scoped.is_empty() {
+                    ls.iter().collect::<Vec<_>>()
+                } else {
+                    scoped
+                };
+                for l in selected_links.into_iter().take(4) {
                     if let Some(s) = source(client, &l.repo, l.revision.as_deref()).await {
                         if let Some(a) = select(&s, l, role, &hints) {
                             candidates.push(a)
@@ -613,15 +695,16 @@ async fn upstream_image_assets(
                 // may provide the same model-specific asset; require unique verified metadata in that folder.
                 if candidates.is_empty() && matches!(*role, "vae" | "llm") {
                     for l in table.bases.iter().filter(|l| {
-                        l.relative
-                            .as_deref()
-                            .is_some_and(|p| p.ends_with("/diffusion_models"))
+                        l.relative.as_deref().is_some_and(|p| {
+                            p == "diffusion_models" || p.ends_with("/diffusion_models")
+                        })
                     }) {
                         let dir = l
                             .relative
                             .as_ref()
                             .unwrap()
-                            .trim_end_matches("/diffusion_models");
+                            .trim_end_matches("diffusion_models")
+                            .trim_end_matches('/');
                         let role_dir = if *role == "vae" {
                             "vae"
                         } else {
@@ -630,7 +713,11 @@ async fn upstream_image_assets(
                         let fallback = Link {
                             repo: l.repo.clone(),
                             revision: l.revision.clone(),
-                            relative: Some(format!("{dir}/{role_dir}")),
+                            relative: Some(if dir.is_empty() {
+                                role_dir.into()
+                            } else {
+                                format!("{dir}/{role_dir}")
+                            }),
                             exact: false,
                         };
                         if let Some(s) =
@@ -811,7 +898,7 @@ async fn image_assets(
     roles: &[&str],
     revision: Option<&str>,
 ) -> Option<(Vec<Asset>, String)> {
-    let mut result = upstream_image_assets(client, repo, target, identity, roles).await;
+    let mut result = upstream_image_assets(client, repo, target, identity, roles, revision).await;
     let missing: Vec<_> = roles
         .iter()
         .copied()
@@ -1771,6 +1858,75 @@ async fn live_dynamic_image_vision_metadata() {
     };
     let a = vision_asset(&s, f, &meta).expect("declared exact single projector");
     println!("DYNAMIC VISION {:?}", a);
+}
+
+#[cfg(test)]
+#[tokio::test]
+#[ignore = "explicit metadata-only audit, no model weights"]
+async fn live_all_catalog_image_roles() {
+    let client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(8))
+        .timeout(Duration::from_secs(18))
+        .redirect(reqwest::redirect::Policy::none())
+        .user_agent("CosmoCode catalog metadata coverage")
+        .build()
+        .unwrap();
+    let models = super::image_catalog::coverage_examples();
+    let limit = std::sync::Arc::new(tokio::sync::Semaphore::new(4));
+    let mut workers = tokio::task::JoinSet::new();
+    for (repo, rev, name, model, roles) in models {
+        let client = client.clone();
+        let limit = limit.clone();
+        workers.spawn(async move {
+            let _permit = limit.acquire().await.unwrap();
+            let found = if roles.is_empty() {
+                vec![]
+            } else {
+                image_assets(&client, repo, &model, name, &roles, Some(rev))
+                    .await
+                    .map(|v| v.0)
+                    .unwrap_or_default()
+            };
+            let missing = roles
+                .iter()
+                .filter(|r| !found.iter().any(|a| a.role == **r))
+                .copied()
+                .collect::<Vec<_>>();
+            println!(
+                "CATALOG IMAGE {repo} {name} found={:?} missing={:?}",
+                found
+                    .iter()
+                    .map(|a| format!(
+                        "{}:{}/{}@{}:{}",
+                        a.role, a.repo, a.path, a.revision, a.bytes
+                    ))
+                    .collect::<Vec<_>>(),
+                missing
+            );
+            (
+                roles.len(),
+                roles.len() - missing.len(),
+                repo.to_string(),
+                missing,
+            )
+        });
+    }
+    let mut totals = (0, 0);
+    let mut incomplete = vec![];
+    while let Some(v) = workers.join_next().await {
+        let (total, found, repo, missing) = v.unwrap();
+        totals.0 += total;
+        totals.1 += found;
+        if !missing.is_empty() {
+            incomplete.push((repo, missing));
+        }
+    }
+    println!(
+        "CATALOG IMAGE roles {}/{} incomplete={:?}",
+        totals.1, totals.0, incomplete
+    );
+    // Missing public evidence is a genuine user-visible limitation; discovery must not guess.
+    assert!(totals.0 > 0);
 }
 
 #[cfg(test)]

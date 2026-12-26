@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import {build} from "esbuild";
 import {writeFile,readFile} from "node:fs/promises";
 const mock=await readFile("tools/mock-ipc.mjs","utf8");
-await build({entryPoints:["src/lib/agentTools.ts"],outfile:"tests/agentTools.test.bundle.mjs",bundle:true,platform:"node",format:"esm",plugins:[{name:"mock-ipc",setup(b){b.onResolve({filter:/(^|\/)i18n$/},()=>({path:"i18n",namespace:"i18n-fixture"}));b.onLoad({filter:/.*/,namespace:"i18n-fixture"},()=>({contents:"export const t=(text)=>text",loader:"js"}));b.onResolve({filter:/^@tauri-apps\/api\/core$/},()=>({path:"mock",namespace:"mock"}));b.onLoad({filter:/.*/,namespace:"mock"},()=>({contents:mock,loader:"js"}));}}]});
-const {runWithTools}=await import("../../tests/agentTools.test.bundle.mjs");
+await build({stdin:{contents:"export {runWithTools} from './src/lib/agentTools';export {setActiveApiProvider} from './src/lib/inference/apiProvider';",resolveDir:process.cwd()},outfile:"tests/agentTools.test.bundle.mjs",bundle:true,platform:"node",format:"esm",plugins:[{name:"mock-ipc",setup(b){b.onResolve({filter:/(^|\/)i18n$/},()=>({path:"i18n",namespace:"i18n-fixture"}));b.onLoad({filter:/.*/,namespace:"i18n-fixture"},()=>({contents:"export const t=(text)=>text",loader:"js"}));b.onResolve({filter:/^@tauri-apps\/api\/core$/},()=>({path:"mock",namespace:"mock"}));b.onLoad({filter:/.*/,namespace:"mock"},()=>({contents:mock,loader:"js"}));}}]});
+const {runWithTools,setActiveApiProvider}=await import("../../tests/agentTools.test.bundle.mjs");
 const base={requestId:"test",model:"qwen",messages:[{role:"user",content:"read file"}],limit:32000,budget:2048,effort:"Минимальное",catalog:{tools:[{type:"function",function:{name:"read_text_file",parameters:{type:"object",properties:{path:{type:"string"}},required:["path"],additionalProperties:false}}}],status:[]},canceled:()=>false,onUpdate:()=>{},onActivity:()=>{}};
 globalThis.toolExecuted=0;
 await runWithTools({...base,messages:[...base.messages],confirm:true,approve:async()=>false});
@@ -26,6 +26,43 @@ globalThis.agentMock={log:[],responses:[{thinking:'Need the current file.',toolC
 await runWithTools({...base,messages:[...base.messages],approve:async()=>true});
 const nextRequest=globalThis.agentMock.log.filter(item=>item.name==='local_chat')[1];
 assert.equal(nextRequest.args.request.messages.find(message=>message.role==='assistant'&&message.tool_calls?.length).thinking,'Need the current file.');
+
+// Follow-ups during a real tool callback must arrive after matching tool results,
+// and repeated instructions must reach exactly one subsequent request.
+let pendingFollowUps=[];
+globalThis.agentMock={log:[],responses:[{toolCalls:[{function:{name:'read_text_file',arguments:{path:'sample.ts'}}}]},{content:'Updated result'}],executed:0,result:()=>{pendingFollowUps.push({role:'user',content:'first correction'}, {role:'user',content:'second correction'});return {content:[{type:'text',text:'fixture'}]};}};
+const queuedMessages=[...base.messages];
+await runWithTools({...base,messages:queuedMessages,approve:async()=>true,takeFollowUps:()=>pendingFollowUps.splice(0)});
+const requests=globalThis.agentMock.log.filter(x=>x.name==='local_chat');
+assert.equal(requests.length,2);
+assert.equal(globalThis.agentMock.executed,1);
+const ordered=requests[1].args.request.messages;
+const toolIndex=ordered.findIndex(x=>x.role==='tool'),firstIndex=ordered.findIndex(x=>x.content==='first correction'),secondIndex=ordered.findIndex(x=>x.content==='second correction');
+assert(toolIndex>=0&&firstIndex>toolIndex&&secondIndex>firstIndex);
+assert.equal(ordered.filter(x=>x.content==='first correction').length,1);
+assert.equal(pendingFollowUps.length,0);
+globalThis.agentMock={log:[],responses:[{content:'First answer'},{content:'Updated answer'}],executed:0};
+const plainMessages=[{role:'user',content:'Hello'}];
+const final=await runWithTools({...base,messages:plainMessages,query:'Hello',approve:async()=>true,onUpdate:chunk=>{if(chunk.content==='First answer')pendingFollowUps.push({role:'user',content:'Change the answer'});},takeFollowUps:()=>pendingFollowUps.splice(0)});
+assert.equal(final.content,'Updated answer');assert.equal(globalThis.agentMock.log.filter(x=>x.name==='local_chat').length,2);
+assert(plainMessages.some(x=>x.role==='assistant'&&x.content==='First answer'));
+assert.equal(plainMessages.filter(x=>x.content==='Change the answer').length,1);
+let cancelled=false;pendingFollowUps=[];
+globalThis.agentMock={log:[],responses:[{content:'First answer'}],executed:0};
+await runWithTools({...base,messages:[{role:'user',content:'Hello'}],query:'Hello',canceled:()=>cancelled,approve:async()=>true,onUpdate:chunk=>{if(chunk.content==='First answer'){pendingFollowUps.push({role:'user',content:'Preserved but unsent'});cancelled=true;}},takeFollowUps:()=>pendingFollowUps.splice(0)}).catch(()=>{});
+assert.equal(globalThis.agentMock.log.filter(x=>x.name==='local_chat').length,1);assert.equal(pendingFollowUps.length,1);
+console.log('PASS follow-up ordering, tool pairing, completed response continuation and cancellation');
+pendingFollowUps=[];
+setActiveApiProvider({preset:'openai',baseUrl:'https://api.openai.com/v1',providers:{openai:{baseUrl:'https://api.openai.com/v1'}}});
+globalThis.agentMock={log:[],responses:[{content:'API first'},{content:'API second'}],executed:0};
+const apiResult=await runWithTools({...base,model:'api:openai:fixture',requestId:'api-fixture',query:'Hello',messages:[{role:'user',content:'Hello'}],approve:async()=>true,onUpdate:chunk=>{if(chunk.content==='API first')pendingFollowUps.push({role:'user',content:'API correction'});},takeFollowUps:()=>pendingFollowUps.splice(0)});
+assert.equal(apiResult.content,'API second');const apiRequests=globalThis.agentMock.log.filter(x=>x.name==='api_stream_chat');assert.equal(apiRequests.length,2);assert(apiRequests[1].args.messages.some(x=>x.role==='user'&&x.content==='API correction'));
+setActiveApiProvider(null);
+pendingFollowUps=[];globalThis.agentMock={log:[],responses:[{content:'Partial answer'}],executed:0,failAfterEvent:'fixture model failure'};
+await assert.rejects(()=>runWithTools({...base,query:'Hello',messages:[{role:'user',content:'Hello'}],approve:async()=>true,onUpdate:chunk=>{if(chunk.content==='Partial answer')pendingFollowUps.push({role:'user',content:'Retain after failure'});},takeFollowUps:()=>pendingFollowUps.splice(0)}),/fixture model failure/);
+assert.equal(pendingFollowUps.length,1);assert.equal(globalThis.agentMock.log.filter(x=>x.name==='local_chat').length,1);
+console.log('PASS API follow-up uses actual transport and model failure preserves unsent message');
+
 delete globalThis.agentMock;
 console.log('PASS Plain identity uses no tools; tool continuation preserves actual thinking');
 await writeFile("tests/agent-loop-results.json",JSON.stringify({ok:true,checks:["denied action not executed","approved action executed once","canceled run stops before invocation"]},null,2));

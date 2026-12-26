@@ -1,0 +1,6 @@
+.live-followups{display:grid;gap:10px;margin:10px 0 16px;min-width:0}
+.live-followup{display:grid;gap:7px;min-width:0}
+.live-followup-time,.live-followup-total{font-size:12px;color:var(--text-muted,var(--muted));opacity:.8}
+.live-followup-bubble{justify-self:end;max-width:min(85%,620px);padding:10px 14px;border-radius:15px;background:var(--surface-secondary,var(--surface-input));border:1px solid var(--line,var(--border,#8883));white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text)}
+.live-followup-bubble small{display:block;margin-top:5px;font-size:11px;opacity:.7}
+.live-followup-total{font-weight:600}

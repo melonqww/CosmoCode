@@ -2,6 +2,7 @@ import { useCallback, useRef } from "react";
 import type { Dispatch, MouseEvent as ReactMouseEvent, RefObject, SetStateAction } from "react";
 import { t } from "../../i18n";
 import { isRunActive } from "../../lib/chatLifecycle";
+import {LiveFollowUpTimeline} from "../chat/LiveFollowUpTimeline";
 import type { RailTurn } from "../../lib/messageRail";
 import type { MessageRevision } from "../../lib/messageRevision";
 import {
@@ -23,6 +24,7 @@ import { ChatSearchBar } from "../chat/ChatSearchBar";
 import { DocumentArtifacts } from "../chat/DocumentArtifacts";
 import { FileChangesSummary } from "../chat/FileChanges";
 import { GeneratedImageGallery } from "../chat/GeneratedImageGallery";
+import {AudioGallery} from "../chat/AudioGallery";
 import { MessageLinksFlag } from "../chat/MessageLinkUI";
 import { MessageRail } from "../chat/MessageRail";
 import { PlanCard, type PlanArtifact } from "../chat/PlanCard";
@@ -181,6 +183,7 @@ export function ConversationMessages({
                   {message.revisesMessageId && !message.supersededBy && (
                     <small className="message-revision-label">{t("Запрос изменён")}</small>
                   )}
+                  {message.run&&!!message.followUps?.length&&<LiveFollowUpTimeline rows={message.followUps} run={message.run}/>}
                   {message.role === "assistant" && message.run ? (
                     <AgentActivity
                       isImageJob={!!message.imageGeneration && !message.imageGeneration.subagent}
@@ -243,6 +246,7 @@ export function ConversationMessages({
                       />
                     ) : null;
                   })()}
+                  {!!message.generatedAudio?.length&&<AudioGallery records={message.generatedAudio}/>}
                   {message.plan && message.role === "assistant" ? (
                     <PlanCard
                       plan={message.plan}

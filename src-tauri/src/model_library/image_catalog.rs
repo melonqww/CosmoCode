@@ -89,6 +89,26 @@ pub(crate) fn primary_variant_supported(repo: &str, quant: &str) -> bool {
                 .any(|(q, _)| q.eq_ignore_ascii_case(quant))
     })
 }
+#[cfg(test)]
+pub(super) fn coverage_examples() -> Vec<(
+    &'static str,
+    &'static str,
+    &'static str,
+    ModelFile,
+    Vec<&'static str>,
+)> {
+    PINS.iter()
+        .map(|p| {
+            (
+                p.repo,
+                p.revision,
+                p.name,
+                p.variants[0].1.file(),
+                p.roles.to_vec(),
+            )
+        })
+        .collect()
+}
 pub(super) fn repository(repo: &str) -> Option<Repository> {
     let p = PINS.iter().find(|p| p.repo.eq_ignore_ascii_case(repo))?;
     Some(Repository {
@@ -345,9 +365,9 @@ mod tests {
                 assert_eq!(files[0].sha256.as_deref(), Some(blob.sha));
             }
         }
-        assert_eq!(PINS.len(), 33);
-        assert_eq!(PINS.iter().map(|p| p.variants.len()).sum::<usize>(), 168);
-        assert_eq!(PINS.iter().map(|p| p.roles.len()).sum::<usize>(), 55);
+        assert_eq!(PINS.len(), 39);
+        assert_eq!(PINS.iter().map(|p| p.variants.len()).sum::<usize>(), 177);
+        assert_eq!(PINS.iter().map(|p| p.roles.len()).sum::<usize>(), 61);
         for p in &PINS {
             assert!(p.roles.len() <= 3);
             assert!(p

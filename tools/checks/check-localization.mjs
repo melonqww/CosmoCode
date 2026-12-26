@@ -66,6 +66,17 @@ async function walk(directory) {
   }
 }
 await walk('src');
+// Native audio/speech errors travel via IPC and dynamic error rendering.
+const nativeAudioFiles=(await readdir('src-tauri/src/audio_inference')).filter(name=>name.endsWith('.rs')).map(name=>'src-tauri/src/audio_inference/'+name);
+for(const file of [...nativeAudioFiles,'src-tauri/src/speech.rs','src/lib/audio/attachments.ts']){
+ const source=await readFile(file,'utf8');
+ for(const match of source.matchAll(/["']((?:audio|speech)_[a-z_]+)["']/g)){
+  // IPC method names, not error labels, are intentionally excluded.
+  if(/^(?:speech_status|speech_settings|audio_model_capabilities|audio_export_formats)$/.test(match[1])&&!(match[1] in en))continue;
+  assert(match[1] in en&&match[1] in ru,'Missing native audio translation: '+match[1]);
+ }
+}
+
 assert.equal(missing.size,0,'Missing translations:\n'+[...missing].join('\n'));
 await mkdir('tests/.localization-runtime',{recursive:true});
 await build({stdin:{contents:"export * from './src/i18n';export * from './src/lib/projectEmojis';",resolveDir:process.cwd()},outfile:'tests/.localization-runtime/i18n.mjs',bundle:true,platform:'node',format:'esm',packages:'external',plugins:[{

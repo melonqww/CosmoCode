@@ -500,6 +500,7 @@ export function ChatComposer({
               )}
               <ModelPicker {...modelPickerProps} />
               <VoiceInput voice={voice} disabled={shuttingDown} />
+              {isCurrentChatRunning&&composerMode==="send"&&<button type="button" className="send-button" aria-label={t("Stop active task")} data-tooltip={t("Stop active task")} onClick={()=>void stopGeneration()}><span className="stop-generation"/></button>}
               <button
                 className={`send-button${composerMode === "resume" ? " resume-generation" : ""}`}
                 type="submit"

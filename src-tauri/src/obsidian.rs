@@ -3,9 +3,11 @@ mod retrieval;
 use crate::agent_file_scope::{is_reparse, AgentFileScope};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::Serialize;
+#[cfg(debug_assertions)]
+use std::io::Read;
 use std::{
     fs,
-    io::{Read, Write},
+    io::Write,
     path::{Path, PathBuf},
     process::Command,
     time::UNIX_EPOCH,

@@ -1,13 +1,15 @@
 import type { Message, Attachment } from "../types/workspace";
 import type { DocumentArtifact } from "./chatLifecycle";
 import type { GeneratedImageRecord } from "./imageGeneration";
+import type {AudioRecord} from "./audio";
 
-export type ChatMaterial = {key:string;name:string;date:number;origin:"user"|"model";model:string;kind:"image"|"document"|"video"|"other";image?:GeneratedImageRecord;document?:DocumentArtifact;attachment?:Attachment};
-export function collectChatMaterials(messages:Message[],stored:GeneratedImageRecord[]=[],chatId=""):ChatMaterial[] {
+export type ChatMaterial = {key:string;name:string;date:number;origin:"user"|"model";model:string;kind:"image"|"document"|"video"|"audio"|"other";image?:GeneratedImageRecord;audio?:AudioRecord;document?:DocumentArtifact;attachment?:Attachment};
+export function collectChatMaterials(messages:Message[],stored:GeneratedImageRecord[]=[],chatId="",storedAudio:AudioRecord[]=[]):ChatMaterial[] {
   const entries=new Map<string,ChatMaterial>();
   for(const [messageIndex,message] of messages.entries()){
     if(message.supersededBy)continue;
     const date=message.sentAt??0;
+    for(const audio of message.generatedAudio??[])entries.set("audio:"+audio.path,{key:"audio:"+audio.path,name:audio.prompt||audio.path,date:audio.createdAt||date,origin:"model",model:audio.model,kind:"audio",audio});
     for(const image of [...(message.generatedImages??[]),...(message.activity??[]).flatMap(e=>e.subagent?.generatedImages??[])])entries.set(image.path,{key:image.path,name:image.prompt||image.path.split("/").pop()||"",date:image.createdAt||date,origin:image.editedByUser||image.userProvided?"user":"model",model:image.model||"",kind:"image",image});
     for(const event of message.activity??[]){
       for(const document of [...(event.artifact?[event.artifact]:[]),...(event.subagent?.artifacts??[])])entries.set("doc:"+document.id,{key:"doc:"+document.id,name:document.name,date:document.createdAt||date,origin:"model",model:document.model||(event.subagent?.artifacts?.some(a=>a.id===document.id)?event.subagent.model:message.model)||"",kind:"document",document});
@@ -15,11 +17,12 @@ export function collectChatMaterials(messages:Message[],stored:GeneratedImageRec
     for(const [index,attachment] of (message.attachments??[]).entries()){
       const key=`attachment:${message.id??messageIndex}:${index}`;
       const image=attachment.type.startsWith("image/")?{id:key,path:attachment.dataUrl,mimeType:attachment.type,format:attachment.type.slice(6).toUpperCase(),model:"",prompt:attachment.name,createdAt:date}:undefined;
-      const kind=image?"image":attachment.type.startsWith("video/")?"video":/\.(pdf|docx?|pptx?|xlsx?|csv|tsv|md|txt)$/i.test(attachment.name)?"document":"other";
+      const kind=image?"image":attachment.type.startsWith("video/")?"video":attachment.type.startsWith("audio/")?"audio":/\.(pdf|docx?|pptx?|xlsx?|csv|tsv|md|txt)$/i.test(attachment.name)?"document":"other";
       entries.set(key,{key,name:attachment.name,date,origin:"user",model:"",kind,attachment,image});
     }
   }
   const folder=chatId.replace(/[^a-zA-Z0-9_-]/g,"").slice(0,64)||"chat";
+  for(const audio of Array.isArray(storedAudio)?storedAudio:[]){if(!chatId||audio.path.split('/')[0]!==chatId)continue;const key="audio:"+audio.path;entries.set(key,{key,name:audio.prompt||audio.path,date:audio.createdAt,origin:"model",model:audio.model,kind:"audio",audio});}
   for(const image of stored){
     // A shared global library must not leak another chat's files into this panel.
     if(!chatId||image.path.split("/")[0]!==folder||entries.has(image.path))continue;

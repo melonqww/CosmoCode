@@ -298,6 +298,7 @@ pub struct SpeechState(Mutex<Option<(String, Option<oneshot::Sender<()>>)>>);
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SpeechStatus {
+    language: String,
     runtime_ready: bool,
     model_ready: bool,
     microphone_allowed: bool,
@@ -317,6 +318,7 @@ pub fn speech_status(app: tauri::AppHandle) -> Result<SpeechStatus, String> {
             .is_ok_and(|file| file.is_file() && file.len() == model.bytes)
     };
     Ok(SpeechStatus {
+        language: config.language,
         microphone_allowed: app.state::<MicrophoneAccess>().0.load(Ordering::SeqCst),
         runtime_ready: runtime(&app)?.is_file(),
         model_ready: resolve(&app, &config.model).is_ok_and(|model| ready(&model)),
@@ -474,6 +476,15 @@ pub async fn transcribe_speech(
         || u32::from_le_bytes(bytes[40..44].try_into().unwrap()) as usize != bytes.len() - 44
     {
         return Err("speech_audio".into());
+    }
+    // Digital silence is not speech. Do not load an ASR model for an empty recording.
+    if bytes[44..]
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .all(|sample| i16::from_le_bytes([sample[0], sample[1]]).unsigned_abs() <= 1)
+    {
+        return Err("speech_empty".into());
     }
     if !runtime(&app)?.is_file() {
         return Err("speech_runtime".into());

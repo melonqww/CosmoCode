@@ -76,11 +76,22 @@ export function readPreference<T>(key: string, initial: T): T {
 }
 async function drain() {
   try {
+    let rejected: unknown;
     while (pending.size) {
       const [key, value] = pending.entries().next().value!;
-      await invoke("workspace_save", { key, value });
+      try {
+        await invoke("workspace_save", { key, value });
+      } catch (reason) {
+        // Permanent schema failures are reported but never poison unrelated writes.
+        // Transient I/O failures remain pending for retry.
+        if (String(reason) !== "Invalid stored preference: " + key) throw reason;
+        if (pending.get(key) === value) pending.delete(key);
+        rejected = reason;
+        continue;
+      }
       if (pending.get(key) === value) pending.delete(key);
     }
+    if (rejected !== undefined) throw rejected;
     report("");
   } catch (reason) {
     report(String(reason));

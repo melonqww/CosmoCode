@@ -72,6 +72,9 @@ export type AgentEvent = {
 export type AgentRun = {
   startedAt: number;
   elapsedMs?: number;
+  activeElapsedMs?: number;
+  activeClockAt?: number;
+  activeClockRunning?: boolean;
   updatedAt?: number;
   finishedAt?: number;
   status: "running" | "waiting" | "compacting" | "completed" | "interrupted";
@@ -81,6 +84,8 @@ export type AgentRun = {
 };
 /** elapsedMs contains finished segments; startedAt belongs to the current segment. */
 export function runElapsed(run: AgentRun, now = Date.now()) {
+  if(typeof run.activeElapsedMs==="number"&&Number.isFinite(run.activeElapsedMs))
+    return Math.max(0,run.activeElapsedMs)+(isRunActive(run)&&run.activeClockRunning?Math.max(0,now-(run.activeClockAt??now)):0);
   return (
     Math.max(0, run.elapsedMs ?? 0) +
     Math.max(

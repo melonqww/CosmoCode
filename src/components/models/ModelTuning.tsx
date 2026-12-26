@@ -20,6 +20,7 @@ import {
 import { CatalogSelect } from "../ui/CatalogSelect";
 import { AnimatedDisclosure } from "../ui/AnimatedDisclosure";
 import { ApiProviderSettings, ApiSpeechSettings } from "../settings/ApiProviderSettings";
+import {AudioModels} from "./AudioModels";
 import { DEFAULT_API_PROVIDER } from "../../lib/apiPresets";
 import { CompactionModelSection } from "../settings/CompactionModelSettings";
 import type { ApiProviderConfig } from "../../types/workspace";
@@ -317,7 +318,7 @@ export function ModelTuning({
             </>
           )
         ) : section === "speech" ? (
-          <SpeechSettings totalThreads={total} maxThreads={Math.min(256, Math.max(1, total - biggestChat))} />
+          <><SpeechSettings totalThreads={total} maxThreads={Math.min(256, Math.max(1, total - biggestChat))} /><AudioModels/></>
         ) : !model ? (
           <div className="tuning-empty-row">
             <p className="tuning-empty">{t("Установите модель из каталога, чтобы настроить её.")}</p>

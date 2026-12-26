@@ -49,13 +49,21 @@ export async function fileToAttachment(file: File, parseDocument = false): Promi
       resolve({
         name: file.name,
         type:
-          file.type ||
+          (file.type !== "application/octet-stream" && file.type) ||
           (
             {
               png: "image/png",
               jpg: "image/jpeg",
               jpeg: "image/jpeg",
               webp: "image/webp",
+              wav: "audio/wav",
+              mp3: "audio/mpeg",
+              m4a: "audio/mp4",
+              ogg: "audio/ogg",
+              opus: "audio/opus",
+              flac: "audio/flac",
+              webm: "audio/webm",
+              aac: "audio/aac",
             } as Record<string, string>
           )[file.name.split(".").pop()?.toLowerCase() ?? ""] ||
           "application/octet-stream",
@@ -65,6 +73,7 @@ export async function fileToAttachment(file: File, parseDocument = false): Promi
     reader.onerror = () => reject(new Error(t("Не удалось прочитать вложение {{name}}", { name: file.name }) + ": " + (reader.error?.message ?? "FileReader failed")));
     reader.readAsDataURL(file);
   });
+  if(attachment.type.startsWith("audio/")&&/^data:application\/octet-stream;base64,/.test(attachment.dataUrl))attachment.dataUrl=attachment.dataUrl.replace(/^data:application\/octet-stream;/,"data:"+attachment.type+";");
   if (parseDocument && office) {
     const result = await invoke<{
       text: string;

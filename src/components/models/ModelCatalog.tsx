@@ -21,6 +21,7 @@ import {
   pickDefaultVariant,
 } from "../../lib/catalogSpeed";
 import "./ModelCatalog.css";
+import {GenerativeAudioCatalog} from "./GenerativeAudioCatalog";
 
 const parameterLimits = [1, 4, 8, 16, 32, 70, 128, 256, 512, 1024, Infinity];
 const speedLimits = [0, 5, 10, 20, 30, 50, 80, 120];
@@ -383,6 +384,7 @@ export function ModelCatalog({
   }
   return (
     <div className={`model-catalog catalog-view-${view}`}>
+      {!localOnly&&(!task||task==="text-to-audio")&&<GenerativeAudioCatalog active={task==="text-to-audio"} query={query}/>}
       <div className="catalog-toolbar">
         <label className="catalog-search">
           <SearchSymbol />

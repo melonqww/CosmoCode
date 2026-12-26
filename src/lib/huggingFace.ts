@@ -208,11 +208,11 @@ export function localHfModels(models: LocalModel[]): HfModel[] {
         : "unknown";
     return {
       id: id ?? "local:" + model.name,
-      name: id?.split("/")[1]?.replace(/-gguf$/i, "") ?? model.name,
+      name: model.displayName??id?.split("/")[1]?.replace(/-gguf$/i, "") ?? model.name,
       family: /deepseek/i.test(model.name) ? "DeepSeek" : familyForLocal(model.details?.family ?? model.name),
       billions,
       variants: [{ quant, files: [], bytes: model.size ?? null, complete: true }],
-      task: model.capabilities?.includes("image-generation") ? "text-to-image" : "",
+      task: model.capabilities?.includes("image-generation") ? "text-to-image" : model.capabilities?.includes("audio-generation") ? "text-to-audio" : "",
       downloads: 0,
       gated: false,
       censorship,

@@ -73,6 +73,7 @@ Thumbs.db
 
 # Downloaded voice runtime; recreated from verified upstream assets
 /src-tauri/resources/whisper/
+/src-tauri/resources/audio/
 *.bin.part
 
 # Generated isolated context checks

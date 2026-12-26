@@ -134,6 +134,7 @@ function workingMessages(
 
 export async function fitToolContext(options: {
   model: string;
+  requestId?:string;
   messages: InferenceMessage[];
   limit: number;
   outputTokens: number;
@@ -144,22 +145,22 @@ export async function fitToolContext(options: {
 }) {
   const maximum = contextInputBudget(options.limit, options.outputTokens, options.toolTokens);
   let result = workingMessages(options.messages, options.query, 6000, Number.MAX_SAFE_INTEGER, 2, options.workingViews);
-  let tokens = (await countLocalPrompt(options.model, result)).tokens;
+  let tokens = (await countLocalPrompt(options.model, result,true,options.requestId)).tokens;
   if (tokens > maximum && options.workingViews) {
     result = workingMessages(options.messages, options.query, 6000, Number.MAX_SAFE_INTEGER, 2);
-    tokens = (await countLocalPrompt(options.model, result)).tokens;
+    tokens = (await countLocalPrompt(options.model, result,true,options.requestId)).tokens;
   }
   if (tokens > maximum) {
     result = workingMessages(options.messages, options.query, 1200, Number.MAX_SAFE_INTEGER, 2);
-    tokens = (await countLocalPrompt(options.model, result)).tokens;
+    tokens = (await countLocalPrompt(options.model, result,true,options.requestId)).tokens;
   }
   if (tokens > maximum) {
     result = workingMessages(options.messages, options.query, 1200, 6000);
-    tokens = (await countLocalPrompt(options.model, result)).tokens;
+    tokens = (await countLocalPrompt(options.model, result,true,options.requestId)).tokens;
   }
   if (tokens > maximum) {
     result = workingMessages(options.messages, options.query, 1200);
-    tokens = (await countLocalPrompt(options.model, result)).tokens;
+    tokens = (await countLocalPrompt(options.model, result,true,options.requestId)).tokens;
   }
   let compacted = false;
   if (tokens > maximum && options.activeTraceStart !== undefined) {
@@ -167,7 +168,7 @@ export async function fitToolContext(options: {
     // and the native execution guard remain authoritative across compaction/resume.
     const start = Math.max(1, Math.min(result.length, options.activeTraceStart));
     const smaller = [...result.slice(0, start), ...compactActiveToolContext(result.slice(start))];
-    const smallerTokens = (await countLocalPrompt(options.model, smaller)).tokens;
+    const smallerTokens = (await countLocalPrompt(options.model, smaller,true,options.requestId)).tokens;
     if (smallerTokens < tokens) { result = smaller; tokens = smallerTokens; compacted = true; }
   }
   if (tokens <= maximum && !compacted) options.workingViews?.remember(options.query, options.messages, result);
@@ -178,6 +179,7 @@ export async function fitToolContext(options: {
 export async function fitConversationContext(
   options: Parameters<typeof buildConversationContext>[0] & {
     model: string;
+  requestId?:string;
     limit: number;
     outputTokens: number;
     toolTokens: number;

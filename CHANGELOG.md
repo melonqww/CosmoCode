@@ -2,6 +2,16 @@
 
 Changes are recorded here before publication. A section under Unreleased does not mean that its installer has been published or independently tested on every supported machine.
 
+## 0.7.0 (beta)
+
+- **Local audio:** generate original music and sound effects with the optional audio.cpp runtime. Download compatible model files on demand; no weights are bundled.
+- **Audio input:** attach audio in chat or Obsidian; compatible API models receive supported audio formats, other models receive a local Whisper transcript. Context sizing includes an approximate audio allowance.
+- **Audio library:** listen to generated files, save the original or convert with an existing FFmpeg installation, and reopen results in Storage and the Created panel.
+- **Live task follow-ups:** send more text while a text-model task is working. Additional requests are retained and delivered at safe model/tool boundaries, with segment and total active durations.
+- **Expanded model catalog:** 39 image recipes and 177 primary variants, broader MTP compatibility evidence and verified optional audio packages. Incomplete downloads and unavailable combinations are not presented as ready.
+- **Reliability:** corrected audio preference storage, drag-and-drop, cancellation, model recovery and packaging checks.
+- See the [release notes](docs/release-notes/0.7.0.md).
+
 ## 0.6.2 (beta)
 
 - Scoped read-only defensive audit of connected projects, disposable test environments, and explicitly authorized public HTTPS endpoints.

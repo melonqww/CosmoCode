@@ -36,7 +36,7 @@ The active bundle ID is `io.github.melonqww.cosmocode`. The shared `%LOCALAPPDAT
 
 Setup also checks the x64 Visual C++ Runtime and its OpenMP library, required by file search and voice input. For current source builds, the minimum x64 runtime is 14.52.37029.0, matching the verified pinned Microsoft redistributable and MSVC 14.52 used by Windows CI. If missing or older than this baseline, setup downloads that pinned Microsoft package, verifies SHA-256, and invokes Microsoft's installer. Published earlier installers retain the prerequisite baseline of their own build. Internet access and Windows administrator approval may be required for that system component. Existing suitable runtimes are reused. Setup never forces a restart; Microsoft's restart-required result is passed to the setup wizard. The package is downloaded from Microsoft, not bundled or licensed as MIT. Pin details are in `tools/windows-runtime-provenance.json`; review the minimum when changing MSVC.
 
-The application version is 0.6.2 for this release. Keep the package, Cargo, Tauri, and public documentation versions consistent when preparing a new version. Use the artifact hash and build record to identify a particular local rebuild. Before its maintenance page runs, setup restores the previous publisher's installation-location record into the current publisher key. This lets the old uninstaller receive its actual directory; an explicit new installation target remains separate.
+The application version is 0.7.0 for this release. Keep the package, Cargo, Tauri, and public documentation versions consistent when preparing a new version. Use the artifact hash and build record to identify a particular local rebuild. Before its maintenance page runs, setup restores the previous publisher's installation-location record into the current publisher key. This lets the old uninstaller receive its actual directory; an explicit new installation target remains separate.
 
 ## Verify the built runtime
 
@@ -76,3 +76,7 @@ Use [the release checklist](../legal/RELEASE-CHECKLIST.md). Record the source co
 Attach the installer, `SHA256SUMS.txt`, and release notes to GitHub Releases. Keep a release as a draft until its applicable checks are complete. A private repository's assets are visible only to authorized users. CI artifacts are not automatically published releases. The dependency audit's PASS result covers its stated license/distribution scope, not all product validation.
 
 The agent browser does not distribute Chrome, Edge, Brave, Firefox or another browser binary. It uses verified compatible machine-installed candidates. The Test environment uses the existing bundled Node runtime and supported local Python when available; no Python installation or virtual machine is bundled. Record the separate runtime probes and limitations; a successful archive extraction is not a clean-machine installation.
+
+### Optional audio generation in 0.7.0
+
+The verified audio.cpp runtime and compatible music/sound weights are installed separately on explicit request. The setup includes neither audio-generation runtime nor model weights. Existing FFmpeg may be used for conversion but is not bundled.

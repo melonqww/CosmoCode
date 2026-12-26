@@ -8,6 +8,7 @@ export type ToolCall = {
 };
 export type ThinkingPreference = { enabled: boolean; level?: string };
 export type InferenceMessage = {
+  audios?: import("../audio/attachments").AudioInput[];
   role: "system" | "user" | "assistant" | "tool";
   content: string;
   thinking?: string;
@@ -42,6 +43,7 @@ export type MissingModelComponent = {
   localCandidate?: string;
 };
 export type LocalModel = {
+  displayName?: string;
   digest?: string;
   name: string;
   size?: number;
@@ -51,6 +53,7 @@ export type LocalModel = {
   inputModalities?: import("../../types/workspace").ModelModality[];
   outputModalities?: import("../../types/workspace").ModelModality[];
   readiness?: string;
+  audioKind?: "music"|"sound";
   hasProjector?: boolean;
   needsProjector?: boolean;
   needsAudioProjector?: boolean;
@@ -60,6 +63,7 @@ export type LocalModel = {
   optionalMtpComponent?: MissingModelComponent;
 };
 export type SavedMessage = {
+  generatedAudio?: import("../audio").AudioRecord[];
   generatedImages?: import("../imageGeneration/types").GeneratedImageRecord[];
   skillInstructions?: SkillInstruction[];
   revisesMessageId?: string;

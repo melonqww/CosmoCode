@@ -52,3 +52,7 @@ The `test-environments/` directory contains app-owned per-chat receipts and scop
 
 Stored generated/edited images, documents and eligible attachments have stable material IDs and provenance. Obsidian can resolve permitted materials by a bounded Storage query, preserve original bytes when copying to a vault, and attach relative links/embeds. Access settings and exclusions govern what the model retrieves, not what the user can manually browse or edit.
 Standalone Obsidian mini-chat automatically queries eligible ordinary-chat Storage materials without a source-chat selector. Previously selected explicit sources are cleared before new requests; affected historical context is not replayed. Project-private data remains scoped to its project, and category restrictions/exclusions are enforced by native retrieval.
+
+## Audio and in-progress messages
+
+Generated audio uses managed file identifiers and metadata sidecars, and appears in Storage and Created. Audio settings and follow-up statuses are persisted with the workspace/chat; raw audio attachments remain in saved history, while transcript preparation supplies compatible text models.

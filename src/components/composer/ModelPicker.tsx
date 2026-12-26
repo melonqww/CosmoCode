@@ -19,6 +19,8 @@ import type { useModelSpeeds } from "../../lib/useModelSpeeds";
 import { HardwareBadge } from "../models/HardwareAdvice";
 import { ThinkingControls } from "../models/ThinkingControls";
 import { ImageGenerationControls } from "../models/ImageGenerationControls";
+import {AudioGenerationControls} from "../models/AudioGenerationControls";
+import {useAudioCapabilities} from "../../lib/audio";
 import {
   formatImageSettingsBadge,
   useImageGenerationSettings,
@@ -77,6 +79,7 @@ export function ModelPicker({
   const activeModelId = chatModel(selectedChat, settings.localModel);
   const sdEngine = useSdRuntimeStatus();
   const imageCaps = useImageModelCapabilities(activeModelId, settings.apiProvider);
+  const audioCaps=useAudioCapabilities(activeModelId);
   const [imageSettings] = useImageGenerationSettings(activeModelId, imageCaps);
   const imageBadge = formatImageSettingsBadge(imageSettings, imageCaps);
   const effectiveBadge = imageCaps.isImageGenerator
@@ -159,7 +162,11 @@ export function ModelPicker({
           {modelMenuTab === "api" ? (
             <>
               {(() => {
-                const allApiModels = getEnabledApiModels(settings.apiProvider);
+                const allApiModels = getEnabledApiModels(settings.apiProvider).filter(item=>{
+                  const base=(settings.apiProvider?.providers?.[item.preset]?.baseUrl||(item.preset===settings.apiProvider?.preset?settings.apiProvider?.baseUrl:"")||"").trim().replace(/\/+$/,"");
+                  const modalities=resolveApiModelModalities(item.preset,item.modelId,settings.apiProvider,registryByBase[base]);
+                  return !modalities.output.length||modalities.output.some(value=>value!=="audio");
+                });
                 if (allApiModels.length === 0) {
                   return (
                     <p className="model-menu-empty">
@@ -265,12 +272,14 @@ export function ModelPicker({
               {modelSetup.models.map((model) => {
                 const activeLocal = selectedChat?.localModel ?? settings.localModel;
                 const chosen = activeLocal === model.name;
+                const isAudioGen=model.capabilities?.includes("audio-generation")===true;
+                const needsAudioRuntime=isAudioGen&&model.readiness!=="ready";
                 const isImageGen = model.capabilities?.includes("image-generation") === true;
                 const needsSdEngine = isImageGen && !sdEngine.status.installed;
                 const missingCount = model.missingComponents?.filter(component=>component.role!=="vision_projector").length ?? 0;
                 const incomplete = missingCount > 0 || model.readiness === "missing_components";
-                const unavailable = incomplete || needsSdEngine;
-                const speedConfig = isImageGen
+                const unavailable = incomplete || needsSdEngine || needsAudioRuntime;
+                const speedConfig = isImageGen || isAudioGen
                   ? null
                   : speedSettings(
                       speedCache.data?.profiles?.[model.name],
@@ -284,17 +293,17 @@ export function ModelPicker({
                     );
                 const speed = speedConfig ? modelSpeed(model, speedCache.data, speedConfig) : null;
                 const isDirectLocal =
-                  isImageGen || model.name.startsWith("gguf:") ||
+                  isImageGen || isAudioGen || model.name.startsWith("gguf:") ||
                   model.name.startsWith("local:") ||
                   model.name.startsWith("local-image:");
-                const unavailableTooltip = needsSdEngine
+                const unavailableTooltip = model.readiness==="missing-audio-model" ? t("Audio model files missing") : needsAudioRuntime ? t("Нужен аудиодвижок. Откройте каталог моделей.") : needsSdEngine
                   ? t("Для запуска нужен диффузионный движок. Установите его в настройках моделей.")
                   : incomplete
                     ? t("Не хватает файлов ({{count}}). Откройте настройки или каталог моделей, чтобы установить их.", {
                         count: missingCount || 1,
                       })
                     : undefined;
-                const subLabel = needsSdEngine
+                const subLabel = isAudioGen ? t(model.readiness==="missing-audio-model"?"Audio model files missing":needsAudioRuntime?"Нужен аудиодвижок":model.audioKind==="music"?"Музыка · CPU":"Звуки · CPU") : needsSdEngine
                   ? t("Нужен диффузионный движок")
                   : incomplete
                     ? t("Не хватает файлов ({{count}})", { count: missingCount || 1 })
@@ -329,7 +338,7 @@ export function ModelPicker({
                           size="compact"
                         />
                       </span>
-                      {chosen && !unavailable && !isImageGen && (
+                      {chosen && !unavailable && !isImageGen && !isAudioGen && (
                         <HardwareBadge assessment={hardwareAssessment} />
                       )}
                     </span>
@@ -359,6 +368,7 @@ export function ModelPicker({
               {!activeModelId.startsWith("api:") && imageCaps.isImageGenerator && sdEngine.status.installed && (
                 <ImageGenerationControls model={activeModelId} capabilities={imageCaps} />
               )}
+              {!activeModelId.startsWith("api:")&&audioCaps.generator&&<AudioGenerationControls model={activeModelId} capabilities={audioCaps}/>}
               {!activeModelId.startsWith("api:") && imageCaps.isImageGenerator && !sdEngine.loading && !sdEngine.status.installed && (
                 <p className="model-menu-empty">
                   {t("Для запуска нужен диффузионный движок. Установите его в настройках моделей.")}

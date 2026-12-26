@@ -1,6 +1,6 @@
 // Public LFS blob metadata verified against immutable repository revisions.
 // Do not replace these pins with branch-head URLs or infer companion compatibility by filename.
-static PINS: [Pin; 33] = [
+static PINS: [Pin; 39] = [
     Pin {
         repo: "QuantStack/Qwen-Image-GGUF",
         revision: "257f261fa92593bed760aa6fa3f7921a49fea00f",
@@ -1916,5 +1916,56 @@ static PINS: [Pin; 33] = [
             default_size: 1024,
             preferred_steps: 0,
         },
+    },
+    Pin {
+        repo: "silveroxides/Chroma1-Radiance-GGUF", revision: "a36b30f072739f69615ef6a36a7ef046ad0f9f9b", family: "Chroma", name: "Chroma1 Radiance v0.4", billions: 0.0,
+        variants: &[
+            ("BF16", Blob { path: "Chroma1-Radiance-v0.4/Chroma1-Radiance-v0.4-BF16.gguf", bytes: 19021625312, sha: "76f8f9c75092cf0efb7148ed39a45bed6463ddd38950330c8568439eb7ed3099" }),
+            ("Q8_0", Blob { path: "Chroma1-Radiance-v0.4/Chroma1-Radiance-v0.4-Q8_0.gguf", bytes: 10386601952, sha: "a92bb87e5241cbc876d8e40052cd78b5f7bc851c8a45a66c8fe06ab2082cb0b1" }),
+        ],
+        roles: &["t5xxl"],
+        recipe: Recipe { checkpoint: false, cfg: 4.0, flow_shift: 0.0, fast: false, default_size: 1024, preferred_steps: 20 },
+    },
+    Pin {
+        repo: "speridlabs/iris-3b", revision: "adc05b909fb05d4276d26aae5a52b36406b2ef26", family: "Iris", name: "Iris 3B", billions: 3.0,
+        variants: &[
+            ("CHECKPOINT", Blob { path: "model.safetensors", bytes: 11950112680, sha: "a90e1f4c197bac8491f82078def68884b6a3527ea7fc97a693e3e367372aa80f" }),
+        ],
+        roles: &["llm"],
+        recipe: Recipe { checkpoint: false, cfg: 3.0, flow_shift: 0.0, fast: false, default_size: 1024, preferred_steps: 20 },
+    },
+    Pin {
+        repo: "Comfy-Org/Mage-Flow", revision: "6ff68fbf3c667325e961d551691b246791d5eec0", family: "Mage Flow", name: "Mage Flow Turbo", billions: 4.0,
+        variants: &[
+            ("BF16", Blob { path: "diffusion_models/mage_flow_turbo_bf16.safetensors", bytes: 8231536760, sha: "6df47df3d7efc9ebdad075b87b3e9e4f74d09dca672d592271788f0ee27ab97d" }),
+            ("INT8_CONVROT", Blob { path: "diffusion_models/mage_flow_turbo_int8_convrot.safetensors", bytes: 4159146840, sha: "327c3967a5190ea52e453ec3dd81ba168e37a2a0ff2c763aa3e9260bbbe1913c" }),
+        ],
+        roles: &["vae", "llm"],
+        recipe: Recipe { checkpoint: false, cfg: 1.0, flow_shift: 0.0, fast: true, default_size: 1024, preferred_steps: 4 },
+    },
+    Pin {
+        repo: "stduhpf/Nucleus-Image-sdcpp", revision: "932ebda8391a1a6829407c34bd9637ea018e12f3", family: "Nucleus", name: "Nucleus Image", billions: 17.0,
+        variants: &[
+            ("Q5_1", Blob { path: "Nucleus-Image-Q5_1.gguf", bytes: 12692652736, sha: "ae1a3c955f441120fe017c46622b54352f8667257fd2c1d694bf52b2ec938163" }),
+            ("Q8_0", Blob { path: "Nucleus-Image-Q8_0.gguf", bytes: 17980844608, sha: "03d9d36432b73ec9385e60070947d2e81a869170b140f360f4607f85467264a5" }),
+        ],
+        roles: &["llm", "vae"],
+        recipe: Recipe { checkpoint: false, cfg: 4.5, flow_shift: 1.0, fast: false, default_size: 768, preferred_steps: 24 },
+    },
+    Pin {
+        repo: "segmind/SSD-1B", revision: "60987f37e94cd59c36b1cba832b9f97b57395a10", family: "Stable Diffusion", name: "Segmind SSD-1B", billions: 1.0,
+        variants: &[
+            ("CHECKPOINT", Blob { path: "SSD-1B-A1111.safetensors", bytes: 4465671322, sha: "1895a00bfc769a00b0c0c43a95e433e79e9db8a85402b45a33e8448785bde94d" }),
+        ],
+        roles: &[],
+        recipe: Recipe { checkpoint: true, cfg: 0.0, flow_shift: 0.0, fast: false, default_size: 1024, preferred_steps: 25 },
+    },
+    Pin {
+        repo: "segmind/Segmind-Vega", revision: "7714c4363e5856ff974a4f4b068e8691f26d0b40", family: "Stable Diffusion", name: "Segmind Vega", billions: 0.0,
+        variants: &[
+            ("CHECKPOINT", Blob { path: "segmind-vega.safetensors", bytes: 3293395670, sha: "94762e983e5942056be73c5c1d4464b8ffa1ada500b4fef1267550e2447953ce" }),
+        ],
+        roles: &[],
+        recipe: Recipe { checkpoint: true, cfg: 0.0, flow_shift: 0.0, fast: false, default_size: 1024, preferred_steps: 25 },
     },
 ];

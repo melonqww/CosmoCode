@@ -434,6 +434,7 @@ fn valid_key(key: &str) -> bool {
             | "cosmocode.speech-settings.v1"
             | "cosmocode.compaction-settings.v1"
             | "cosmocode.image-settings.v1"
+            | "cosmocode.audio-settings.v1"
             | "cosmocode.thinking-controls.v1"
             | "cosmocode.api-thinking-caps.v1"
             | "cosmocode.api-thinking-caps.v2"
@@ -476,6 +477,51 @@ fn validate(key: &str, value: &Value) -> Result<(), String> {
         | "cosmocode.download-notifications.v1" => value.is_boolean(),
         "cosmocode.model-runtime.v1" => crate::model_runtime::validate_profiles(value),
         "cosmocode.speech-settings.v1" => crate::speech::valid_settings(value),
+        "cosmocode.audio-settings.v1" => value.as_object().is_some_and(|models| {
+            models.len() <= 500
+                && models.iter().all(|(model, settings)| {
+                    !model.is_empty()
+                        && model.len() <= 512
+                        && settings.as_object().is_some_and(|fields| {
+                            fields.keys().all(|key| {
+                                matches!(
+                                    key.as_str(),
+                                    "voice"
+                                        | "outputFormat"
+                                        | "speed"
+                                        | "duration"
+                                        | "language"
+                                        | "lyrics"
+                                )
+                            }) && fields.get("voice").is_none_or(|v| {
+                                v.is_null() || v.as_str().is_some_and(|s| s.len() <= 100)
+                            }) && fields.get("language").is_none_or(|v| {
+                                v.is_null()
+                                    || v.as_str().is_some_and(|s| {
+                                        s.len() <= 16
+                                            && s.bytes()
+                                                .all(|b| b.is_ascii_alphabetic() || b == b'-')
+                                    })
+                            }) && fields.get("lyrics").is_none_or(|v| {
+                                v.is_null()
+                                    || v.as_str().is_some_and(|s| {
+                                        s.chars().count() <= 4000 && s.len() <= 12000
+                                    })
+                            }) && fields.get("outputFormat").is_none_or(|v| {
+                                v.is_null()
+                                    || v.as_str().is_some_and(|s| {
+                                        ["wav", "mp3", "opus", "ogg", "flac"].contains(&s)
+                                    })
+                            }) && fields.get("duration").is_none_or(|v| {
+                                v.is_null()
+                                    || v.as_f64().is_some_and(|n| (1.0..=120.0).contains(&n))
+                            }) && fields.get("speed").is_none_or(|v| {
+                                v.is_null()
+                                    || v.as_f64().is_some_and(|speed| (0.5..=2.).contains(&speed))
+                            })
+                        })
+                })
+        }),
         "cosmocode.compaction-settings.v1" => value.as_object().is_some_and(|fields| {
             fields.len() <= 4
                 && fields.keys().all(|k| {
@@ -1600,5 +1646,22 @@ mod credential_write_tests {
                 .unwrap(),
             ""
         );
+    }
+}
+
+#[cfg(test)]
+mod audio_settings_validation_tests {
+    use super::*;
+    #[test]
+    fn audio_preferences_preserve_legacy_fields_and_lyrics_and_reject_invalid_duration() {
+        let key = "cosmocode.audio-settings.v1";
+        assert!(validate(key, &serde_json::json!({"voice":{"outputFormat":"wav","voice":"M1","language":"ru","speed":1.0},"music":{"outputFormat":"wav","duration":30,"lyrics":"Original words"}})).is_ok());
+        assert!(validate(key, &serde_json::json!({"music":{"duration":121}})).is_err());
+        assert!(validate(
+            key,
+            &serde_json::json!({"music":{"duration":0,"outputFormat":"wav"}})
+        )
+        .is_err());
+        assert!(validate(key, &serde_json::json!({"voice":{"language":42}})).is_err());
     }
 }

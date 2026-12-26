@@ -67,7 +67,10 @@ export function MissingComponentsBanner({
               type="button"
               className="primary"
               disabled={Boolean(installer.installingModel)}
-              onClick={() => void installer.install(model)}
+              onClick={() => {
+                const files=downloadable.map(c=>c.repo+"/"+c.repoPath).join("\n");
+                if(window.confirm(t("Скачать дополнительные файлы ({{size}} байт)? Проверьте условия лицензии у издателей.",{size:downloadable.reduce((sum,c)=>sum+c.sizeBytes,0).toLocaleString()})+"\n"+files))void installer.install(model);
+              }}
             >
               {t("Установить")}
             </button>

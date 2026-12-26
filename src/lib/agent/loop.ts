@@ -326,6 +326,10 @@ async function runWithToolsInternal(options: AgentRunOptions) {
     selected.add("update_plan");
   const workingViews = new ToolContextViews();
   for (;;) {
+    if (!options.canceled()) {
+      const followUps=options.takeFollowUps?.()??[];
+      if(followUps.length){messages.push(...followUps);save();}
+    }
     const replies = options.questions?.takeAnswers() ?? [];
     if (replies.length) {
       messages.push({ role: "user", content: JSON.stringify({ clarification_answers: replies }) });
@@ -444,6 +448,7 @@ async function runWithToolsInternal(options: AgentRunOptions) {
     const fit = (taskState: string | undefined) => {
       const working = composeAgentPrompt(stablePolicy, beforeTaskState + (taskState ?? " ") + afterTaskState, history, traceStart);
       return fitToolContext({
+        requestId:options.requestId,
         model: options.model,
         messages: working.messages,
         limit: options.limit,
@@ -2017,7 +2022,10 @@ export async function runWithTools(options: Parameters<typeof runWithToolsIntern
   let text = "";
   let last: StreamUpdate = {content:"",thinking:"",done:false,promptTokens:0,outputTokens:0,doneReason:"",stage:"answer",resetContent:false,contextTokens:0};
   const prefix = () => [...blocks.values()].map(block=>"```cosmocode\n"+JSON.stringify(block)+"\n```").join("\n\n");
-  const response = await runWithToolsInternal({...options,
+  let response:StreamUpdate;
+  let currentOptions=options;
+  for (;;) {
+    response = await runWithToolsInternal({...currentOptions,
     onVisual(block) {
       blocks.set(JSON.stringify(block),block);
       options.onVisual?.(block);
@@ -2031,6 +2039,17 @@ export async function runWithTools(options: Parameters<typeof runWithToolsIntern
       else if(chunk.stage==="answer") options.onUpdate({...chunk,content:prefix()+"\n\n"+text,resetContent:true});
       else options.onUpdate({...chunk,resetContent:false});
     },
-  });
+    });
+    // At a completed model boundary all tool calls/results are paired. Handle
+    // follow-ups that arrived during the last response (including the no-tool
+    // fast path), never interrupt or repeat an in-flight generation.
+    const followUps=options.canceled()||response.doneReason==="context_limit"?[]:options.takeFollowUps?.()??[];
+    if(!followUps.length)break;
+    if(response.content.trim())options.messages.push({role:"assistant",content:response.content});
+    options.messages.push(...followUps);
+    options.onHistory?.();
+    options.onUpdate({...response,content:"",thinking:"",done:false,resetContent:true,toolCalls:[]});
+    currentOptions={...options,query:followUps[followUps.length-1].content,taskQuery:((options.taskQuery??options.query??"")+"\n"+followUps.map(m=>m.content).join("\n")).slice(-12000)};
+  }
   return blocks.size ? {...response,content:prefix()+"\n\n"+response.content} : response;
 }

@@ -12,6 +12,8 @@ function mime(name: string) {
         jpeg: "image/jpeg",
         webp: "image/webp",
         gif: "image/gif",
+        wav:"audio/wav", mp3:"audio/mpeg", m4a:"audio/mp4", ogg:"audio/ogg",
+        opus:"audio/opus", flac:"audio/flac", webm:"audio/webm", aac:"audio/aac",
         pdf: "application/pdf",
         docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

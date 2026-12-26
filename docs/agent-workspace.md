@@ -1,4 +1,4 @@
-# Agent workspace in CosmoCode 0.6.2
+# Agent workspace in CosmoCode 0.7.0
 
 The **Test environment** is a disposable, app-managed workspace for a chat or agent. It is not a VM and does not replace the normal project shell.
 
@@ -29,3 +29,7 @@ Request a defensive security audit naturally in chat. The isolated model route o
 A site review issues a single TLS-validated HEAD through the existing DNS-pinned HTTPS broker, with no redirect following, response body, credentials or cookies sent. Only known header-policy observations, counts and status are retained. No external endpoint is accessed without an explicit user target and confirmation.
 
 A local report maps IDs to relative source locations. Optional model analysis receives only redacted IDs, rule descriptions, severities and line numbers, with no agent tools, prior chat, raw paths, URLs or source content. API analysis requires separate disclosure consent. Revoked project access or a deleted Test environment invalidates the current evidence. Audit is not penetration testing or an assurance of security; the normal project shell remains separate and is not an isolation boundary.
+
+## Live text follow-ups
+
+During text inference, send further text in the same chat. Instructions are queued, saved and included at a safe boundary; the running model call is not interrupted. Stop remains a separate action. Queued instructions remain visible after interruption and can be delivered on resume. Model/tool timing excludes explicit user approval waits. Files, special modes and image/audio generation require a separate request.

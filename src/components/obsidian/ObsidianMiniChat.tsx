@@ -762,6 +762,7 @@ export function ObsidianMiniChat({
               },
             ]
           : (await prepareChatContext({
+              requestId:reqId,
               model: selectedModel,
               limit: selectedContextLimit,
               outputTokens: runOutputBudget,
@@ -808,7 +809,7 @@ export function ObsidianMiniChat({
       let useResumeContinuation = Boolean(resume?.continuation?.length);
       let finalMessages = await buildMessages(useResumeContinuation);
       try {
-        const promptCount = await countLocalPrompt(selectedModel, finalMessages);
+        const promptCount = await countLocalPrompt(selectedModel, finalMessages,true,reqId);
         setPromptTokens(promptCount.tokens);
         if (promptCount.tokens > maxPromptTokens && (freshHistory.length - historyStart >= 2 || useResumeContinuation)) {
           await runCompaction(
@@ -1153,7 +1154,7 @@ export function ObsidianMiniChat({
             ref={fileInputRef}
             type="file"
             multiple
-            accept="image/png,image/jpeg,image/webp,.md,.txt,.json,.csv,.tsv,.pdf,.docx,.pptx,.xlsx"
+            accept="image/png,image/jpeg,image/webp,audio/*,.wav,.mp3,.m4a,.ogg,.opus,.flac,.webm,.aac,.md,.txt,.json,.csv,.tsv,.pdf,.docx,.pptx,.xlsx"
             style={{ display: "none" }}
             onChange={(e) => void handleAttachFiles(e)}
           />

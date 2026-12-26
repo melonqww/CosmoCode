@@ -182,7 +182,7 @@ export function estimateCatalogSpeed(
   speedData: SpeedData | null,
   localModels: LocalModel[],
 ): CatalogSpeedEstimate | null {
-  if (model.task === "text-to-image" || (!isModelInstallable(model) && !model.localTag)) return null;
+  if (["text-to-image","text-to-audio","automatic-speech-recognition"].includes(model.task) || (!isModelInstallable(model) && !model.localTag)) return null;
   if (/embed|\bbge\b|\bgte\b/i.test(`${model.id} ${model.name}`)) return null;
 
   const candidateTag = model.localTag ?? `hf.co/${model.id}:${quantName}`;

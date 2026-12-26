@@ -111,7 +111,7 @@ Connect your local Obsidian vault directly inside CosmoCode:
 
 ## Quick start (Windows x64 Beta)
 
-CosmoCode is currently in **beta (`0.6.2`)** and targets **Windows x64**.
+CosmoCode is currently in **beta (`0.7.0`)** and targets **Windows x64**.
 
 1. **Download the installer** — get the `-setup.exe` from [GitHub Releases](https://github.com/melonqww/CosmoCode/releases) and verify its SHA-256 checksum against `SHA256SUMS.txt` from the same release. *(GitHub source archives contain source code only.)*
 2. **Install** — setup includes bundled adapters and runtime resources. If WebView2 or the x64 Microsoft Visual C++ Runtime are missing or outdated, setup downloads hash-verified packages from Microsoft (requires Internet access and may require Windows administrator approval). You can choose whether CosmoCode starts at Windows sign-in.
@@ -124,15 +124,16 @@ CosmoCode is currently in **beta (`0.6.2`)** and targets **Windows x64**.
 
 ---
 
-## What's new in 0.6.2
+## What's new in 0.7.0
 
-- **Defensive security review:** request an audit of an authorized connected project, disposable Test environment, or exact public HTTPS URL in chat. Findings include bounded evidence and remediation; sensitive values are not sent to the model.
-- **Dynamic companion discovery:** optional MTP and image-input projectors, plus required image-generation encoders and VAE files, resolved from exact publisher or engine evidence for downloaded and imported models. Unverified choices require confirmation; optional files do not block text.
-- **Guarded local performance profiles:** capability-checked MTP, KV cache precision and MoE placement, stable prompt-prefix reuse and measured prefill/decode/cache metrics. Image generation can reuse a bounded resident session when the runtime and available memory allow it.
-- **Context and tool recovery:** corrected excerpt boundaries, progress-aware compaction and preserved exact artifact/tool IDs; long-context precision combinations with observed fidelity loss fall back safely.
-- **Runtime choice:** verified download manifests for additional CUDA 13.5, ROCm, SYCL and OpenVINO variants; hardware capability checks and safe fallback. Models, optional runtimes and browsers remain separate from setup.
+- **Local audio:** generate original music and sound effects with the optional audio.cpp runtime. Download compatible model files on demand; no weights are bundled.
+- **Audio input:** attach audio in chat or Obsidian; compatible API models receive supported audio formats, other models receive a local Whisper transcript. Context sizing includes an approximate audio allowance.
+- **Audio library:** listen to generated files, save the original or convert with an existing FFmpeg installation, and reopen results in Storage and the Created panel.
+- **Live task follow-ups:** send more text while a text-model task is working. Additional requests are retained and delivered at safe model/tool boundaries, with segment and total active durations.
+- **Expanded model catalog:** 39 image recipes and 177 primary variants, broader MTP compatibility evidence and verified optional audio packages. Incomplete downloads and unavailable combinations are not presented as ready.
+- **Reliability:** corrected audio preference storage, drag-and-drop, cancellation, model recovery and packaging checks.
 
-See the [0.6.2 release notes](docs/release-notes/0.6.2.md). Optional optimizations are capability-gated; measured results depend on model, device and settings.
+See the [0.7.0 release notes](docs/release-notes/0.7.0.md).
 
 ## What's new in 0.6.1
 
@@ -159,7 +160,7 @@ See the [0.6.0 release notes](docs/release-notes/0.6.0.md), [architecture](docs/
 | **Operating system** | Windows x64 (Tauri 2 + WebView2) |
 | **Local inference** | Native CosmoCode engine powered by a [verified llama.cpp runtime](src-tauri/resources/llama/README.md) with direct GGUF library & Hugging Face support (and read-only reuse of existing local GGUF stores). Weights and optional runtime binaries are separate downloads. |
 | **Cloud APIs** | OpenRouter, Google Gemini, OpenAI, DeepSeek, xAI Grok, and custom OpenAI-compatible endpoints (billed directly by your provider) |
-| **Voice input** | Local Whisper CPU runtime or supported cloud speech APIs |
+| **Voice and audio** | Local Whisper CPU transcription, compatible provider audio input and optional audio.cpp music/sound generation. See [Audio](docs/audio.md). |
 
 Model capabilities — including tool calling, reasoning controls, and context limits — depend on the selected model, provider, and runtime version. Speed and cost figures shown in the app are estimates and may differ from actual performance or provider billing.
 

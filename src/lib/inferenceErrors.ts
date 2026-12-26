@@ -1,4 +1,5 @@
 import { t } from "../i18n";
+import {readableAudioError} from "./audio/errors";
 export class LocalInferenceError extends Error {
   constructor(
     message: string,
@@ -13,6 +14,7 @@ export class LocalInferenceError extends Error {
 }
 export function readableInferenceError(reason: unknown, model: string, tools: unknown[]): unknown {
   const raw = String(reason);
+  if(/^(?:Error: )?(?:audio|speech)_[a-z_]+/.test(raw))return readableAudioError(reason);
   if (raw.includes("moe_cache_memory")) {
     return new LocalInferenceError(t("Недостаточно физической RAM/VRAM для безопасного кеша MoE. Уменьшите контекст, освободите память или выберите меньшую модель."), raw);
   }

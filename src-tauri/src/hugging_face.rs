@@ -1224,7 +1224,7 @@ mod curated_image_catalog_tests {
                 break;
             }
         }
-        assert_eq!(ids.len(), 33);
+        assert_eq!(ids.len(), 39);
         assert!(catalog(
             &root,
             Query {

@@ -375,7 +375,10 @@ export function HfModelCard({
                 files.loading ||
                 !!files.error
               }
-              onClick={() => void setup.start(tag)}
+              onClick={() => {
+                if (isImage && !window.confirm(t("Скачать модель {{model}}? Размер основных весов: {{size}} байт. Проверьте лицензию на странице модели. Дополнительные файлы скачиваются отдельно.",{model:model.name,size:variant?.bytes?.toLocaleString(locale())??"?"}))) return;
+                void setup.start(tag);
+              }}
             >
               {t(setup.starting === tag ? "Подготовка…" : "Скачать модель")}
             </button>

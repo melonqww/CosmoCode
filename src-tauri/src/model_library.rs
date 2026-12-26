@@ -17,6 +17,23 @@ use tokio::sync::Notify;
 pub(crate) mod companion_sources;
 pub(crate) mod components;
 mod download;
+/// Reuse the same resumable body/SHA verifier for a separately approved audio
+/// package. The caller owns the immutable metadata and explicit size consent.
+pub(crate) async fn fetch_verified_audio_weight(
+    client: &reqwest::Client,
+    url: reqwest::Url,
+    path: &std::path::Path,
+    bytes: u64,
+    sha: String,
+    progress: impl FnMut(u64),
+) -> Result<(), String> {
+    let expected = ModelFile {
+        path: "model.gguf".into(),
+        bytes,
+        sha256: Some(sha),
+    };
+    download::fetch_file(client, url, path, &expected, progress).await
+}
 pub(crate) mod image_catalog;
 mod inventory;
 mod manifest;

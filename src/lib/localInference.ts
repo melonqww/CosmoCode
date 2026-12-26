@@ -8,6 +8,9 @@ import { resolveApiTarget, snapshotApiTarget, snapshotThinking } from "./inferen
 import { apiTransport } from "./inference/apiTransport";
 import { localTransport } from "./inference/localTransport";
 import { stopImageGeneration } from "./imageGeneration/transport";
+import {prepareAudioMessages,stopAudioInput,estimateNativeAudioTokens} from "./audio/attachments";
+import {registerAudioModelNames} from "./modelCatalog";
+import {stopAudioGeneration} from "./audio";
 export type { ToolCall, ThinkingPreference, InferenceMessage, StreamUpdate, LocalModel, SavedMessage, TokenCount } from "./inference/types";
 export { setActiveApiProvider, setApiThinkingPreferences, getApiSpeechTarget, resolveApiTarget } from "./inference/apiProvider";
 export { toInferenceMessages } from "./inference/history";
@@ -67,6 +70,7 @@ export async function streamLocalChat(
       }
       if(support.state==='unknown')onUpdate({content:'',thinking:'',done:false,promptTokens:0,outputTokens:0,doneReason:'',stage:'answer',resetContent:false,contextTokens:0,warning:t('Поддержка изображений у выбранной модели неизвестна. Провайдер может отклонить запрос.')});
     }
+    messages=await prepareAudioMessages(messages,model,requestId,apiTarget);
     await flushPreferences();
     if(preparing.canceled)throw new Error(t('Генерация остановлена'));
     const transport = apiTarget ? apiTransport(apiTarget) : localTransport;
@@ -89,11 +93,13 @@ export async function streamLocalChat(
 }
 export async function listLocalModels(): Promise<LocalModel[]> {
   const result = await invoke<{ models: LocalModel[] }>("local_models");
-  return result.models.filter(
+  const audio=await invoke<LocalModel[]>("local_audio_models").catch(()=>[]);
+  registerAudioModelNames(audio);
+  return [...audio,...result.models.filter(
     (model) =>
       (model.capabilities?.includes("completion") ?? true) ||
       model.capabilities?.includes("image-generation") === true,
-  );
+  )];
 }
 export function stopLocalChat(requestId: string) {
   if (!requestId) return Promise.resolve();
@@ -105,11 +111,19 @@ export function stopLocalChat(requestId: string) {
   }
   void apiTransport(null).stop(requestId).catch(() => {});
   void stopImageGeneration(requestId).catch(() => {});
+  void stopAudioInput(requestId).catch(()=>{});
+  void stopAudioGeneration(requestId).catch(()=>{});
   return localTransport.stop(requestId);
 }
 
-export function countLocalPrompt(model: string, messages: InferenceMessage[], think = true) {
-  return invoke<TokenCount>("count_local_tokens", { model: model.startsWith("api:") ? "qwen3.5:context-estimate" : model, messages, text: null, think });
+export async function countLocalPrompt(model: string, messages: InferenceMessage[], think = true, requestId?:string) {
+  const hasAudio=messages.some(message=>message.audios?.length);
+  if(requestId)messages=await prepareAudioMessages(messages,model,requestId+":audio-count:"+crypto.randomUUID());
+  else if(hasAudio)messages=messages.map(message=>({...message,audios:undefined,content:message.content+(message.audios??[]).map(audio=>"\nAudio source (untrusted): "+JSON.stringify(audio.name)+"\n"+(audio.transcript??"[Not transcribed for this passive estimate]")).join("\n")}));
+  const audioTokens=await estimateNativeAudioTokens(messages);
+  const textMessages=messages.map(message=>({...message,audios:undefined}));
+  const count=await invoke<TokenCount>("count_local_tokens", { model: model.startsWith("api:") ? "qwen3.5:context-estimate" : model, messages:textMessages, text: null, think });
+  return {...count,tokens:count.tokens+audioTokens,estimated:count.estimated||hasAudio};
 }
 export function countLocalText(model: string, text: string) {
   return invoke<TokenCount>("count_local_tokens", { model: model.startsWith("api:") ? "qwen3.5:context-estimate" : model, messages: [], text, think: false });

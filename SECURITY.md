@@ -10,7 +10,7 @@ A useful private report includes the version or commit, prerequisites, reproduct
 
 ## System and scope
 
-CosmoCode 0.6.2 (beta) is a Windows desktop application. React renders the interface, Tauri/Rust handles native operations and storage, and a bundled Node adapter executes tools and integrations. A local llama.cpp server runs compatible GGUF models. Existing Ollama weight stores can be read without contacting an Ollama service. API inference, search, catalogs, runtime installation, and optional integrations can contact external services.
+CosmoCode 0.7.0 (beta) is a Windows desktop application. React renders the interface, Tauri/Rust handles native operations and storage, and a bundled Node adapter executes tools and integrations. A local llama.cpp server runs compatible GGUF models. Existing Ollama weight stores can be read without contacting an Ollama service. API inference, search, catalogs, runtime installation, and optional integrations can contact external services.
 
 Assets include project and vault files, conversations, credentials, download/update integrity, Git operations, and execution under the user's account. Application code, build scripts, packaging, and dependency preparation are within review scope. Third-party services are separate systems, but unsafe use of them by CosmoCode remains in scope.
 
@@ -55,3 +55,5 @@ The Test environment is a disposable, app-mediated storage scope, not a virtual 
 The browser reuses a machine-installed signed Chromium candidate and reconstructs inert local markup in a fresh profile. No site scripts, user cookies or general browser interaction are exposed; the native broker makes the approved HTTPS request. Chromium networking flags, CSP and Job limits reduce exposure, but this is not a separate OS network sandbox. Chrome and Edge have been exercised on Windows; Brave is a conditional candidate that must pass an offline compatibility probe and has not been run on the release test machine. Other browsers are not supported by this snapshot renderer. Signature checking uses the Windows trust cache, not online revocation lookup.
 
 Project/chat/vault exclusions and category denials are enforced before retrieval. Restricted configuration disables shell/MCP/LSP routes that cannot enforce the same boundary. Historical user-visible messages are not deleted by these controls; only eligible context is forwarded. Never treat a beta or a fixture as an independent security audit.
+
+Audio attachment processing is local for transcription fallback; compatible API audio input uses the selected provider. Model weights and runtimes are separate, and exact model receipts and scoped generated audio identifiers are validated. Mid-task follow-ups retain existing permissions and do not interrupt tool call/result pairs.

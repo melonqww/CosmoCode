@@ -25,3 +25,9 @@ with a personal user key. CosmoCode is not endorsed or certified by these provid
 requires a subscription explicitly granting storage rights; see legal/SEARCH-REPLACEMENT.md.
 Internet services and retrieved content have separate terms and rights.
 See legal/RELEASE-CHECKLIST.md and legal/REPORT.md for unresolved release items.
+
+Optional local music and sound effects use audio.cpp (Apache-2.0), downloaded
+only when requested. See legal/audio-cpp for upstream source and provenance.
+Stable Audio 3 model weights retain their separate publisher terms; Powered by
+Stability AI. These weights and the audio.cpp runtime are not included in the
+installer. An existing system FFmpeg may be used for audio export conversion.

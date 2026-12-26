@@ -1,6 +1,7 @@
 import { imagePayload } from "../imagePayload";
 import type { InferenceMessage } from "./types";
 import { normalizeSystemMessages } from "./messages";
+import {audioPayload} from "../audio/attachments";
 
 export function toOpenAiMessages(messages: InferenceMessage[], preserveReasoning = false): unknown[] {
   const out: unknown[] = [];
@@ -49,13 +50,14 @@ export function toOpenAiMessages(messages: InferenceMessage[], preserveReasoning
       continue;
     }
 
-    if (m.images && m.images.length > 0) {
+    if (m.images?.length || m.audios?.length) {
       const parts: unknown[] = [];
       if (m.content) parts.push({ type: "text", text: m.content });
-      for (const img of m.images) {
+      for (const img of m.images??[]) {
         const url = imagePayload(img).dataUrl;
         parts.push({ type: "image_url", image_url: { url } });
       }
+      for(const audio of m.audios??[])parts.push({type:"input_audio",input_audio:audioPayload(audio.dataUrl)});
       out.push({ role: m.role, content: parts });
       continue;
     }

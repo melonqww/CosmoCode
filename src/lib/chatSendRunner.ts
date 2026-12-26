@@ -1,4 +1,6 @@
+import {consumeFollowUps,FOLLOW_UP_LIMIT,ActiveTaskClock,type LiveFollowUp} from "./liveFollowUps";
 import {runSecurityAuditChat,securityAuditIntent} from "./securityAuditChat";
+import {loadAudioCapabilities,generateAudio} from "./audio";
 import {shouldWithholdTestEnvironmentHistory,shouldWithholdAgentBrowserHistory} from "./testEnvironment";
 import {effectiveAgentAccess,isScopeExcluded} from "./agentAccess";
 import { configuredOutputBudget } from "./inference/budget";
@@ -119,6 +121,7 @@ export type ActiveInferenceRun = {
   requestId: string;
   cancel: boolean;
   done: Promise<void>;
+  enqueueFollowUp?: (text:string)=>boolean;
 };
 
 export type ChatSendContext = {
@@ -271,6 +274,21 @@ export async function runChatSend(
   }
   event?.preventDefault();
   if (isAppExiting()) return;
+  const running=selectedChatId?activeInference.current.get(selectedChatId):undefined;
+  if(running&&!revision&&!resume){
+    if(!running.enqueueFollowUp||running.cancel){
+      if(draft.trim())setNotice(t("Follow-ups available at the next safe text task."));
+      return;
+    }
+    if(!draft.trim())return;
+    if(securityAuditIntent(draft)||parseGoalCommand(draft).isGoal||/^\s*\/automation\b/i.test(draft)){
+      setNotice(t("Start a separate task for audits, goal mode or automations."));return;
+    }
+    if(files.length||pendingLinks.length){setNotice(t("Send text only while a task is running. Keep attachments for the next task."));return;}
+    if(!running.enqueueFollowUp(draft.trim())){setNotice(t("Follow-up limit reached or task is finishing."));return;}
+    setDraft(current=>current===draft?"":current);
+    return;
+  }
   const original =
     resume?.original ??
     (revision
@@ -395,6 +413,8 @@ export async function runChatSend(
   const warningKind = contextLimit > hardwareAssessment.recommendedContext ? "context" : "model";
   if (
     !isApiSendModel &&
+    !activeSendModel.startsWith("piper:") &&
+    !activeSendModel.startsWith("audio-gen:") &&
     hardwareWarningsEnabled &&
     !hardwareApproved &&
     hardwareAssessment.warn &&
@@ -425,7 +445,7 @@ export async function runChatSend(
   const done = new Promise<void>((resolve) => {
     finishRun = resolve;
   });
-  const run = { chatId: targetId, requestId: messageId, cancel: false, done };
+  const run:ActiveInferenceRun = { chatId: targetId, requestId: messageId, cancel: false, done };
   activeInference.current.set(targetId, run);
   if (revision) {
     setMessageEdit(null);
@@ -442,6 +462,10 @@ export async function runChatSend(
   const planningTask = planningRequested && !combinedOutputs;
   const model = activeSendModel;
   const { startedAt, elapsedMs } = resumeRunTiming(resume?.message.run);
+  const taskClock=new ActiveTaskClock(elapsedMs);
+  let questionClockRelease:(()=>void)|undefined;
+  let followUpDirty=false;
+  let followUps:LiveFollowUp[]=(resume?.message.followUps??[]).map(row=>({...row}));
   const limit = contextLimit;
   const projectRoots = selectedProject
     ? [
@@ -527,9 +551,10 @@ export async function runChatSend(
                       text: answer,
                       runCheckpoint,
                       toolTrace: [...toolHistory],
+                      followUps:followUps.length?[...followUps]:undefined,
                       sources,
                       activity: events,
-                      run: { startedAt, elapsedMs, updatedAt: now, status: phase, stage, demo: false },
+                      run: { startedAt, elapsedMs, ...taskClock.snapshot(), updatedAt: now, status: phase, stage, demo: false },
                     },
               ),
             },
@@ -562,6 +587,8 @@ export async function runChatSend(
     },
     (waiting) => {
       if (!run.cancel) {
+        if(waiting&&!questionClockRelease)questionClockRelease=taskClock.pause();
+        if(!waiting){questionClockRelease?.();questionClockRelease=undefined;}
         phase = waiting ? "waiting" : "running";
         if (waiting) {
           executionPlans = pauseExecutionPlans(executionPlans, messageId);
@@ -593,7 +620,9 @@ export async function runChatSend(
     }
     if (run.cancel) throw new Error(t("Генерация остановлена"));
     const imageCaps = await loadImageModelCapabilities(model, settings.apiProvider);
-    if (resume && !model.startsWith("api:") && !imageCaps.isImageGenerator) {
+    const audioCaps = await loadAudioCapabilities(model);
+    if((model.startsWith("piper:")||model.startsWith("audio-gen:"))&&!audioCaps.generator)throw new Error(t("Selected audio model is unavailable. Choose a music or sound model."));
+    if (resume && !model.startsWith("api:") && !imageCaps.isImageGenerator && !audioCaps.generator) {
       // Retry health checks while a restarted engine starts listening, not work.
       for (let attempt = 0; attempt < 12; attempt++) {
         if (run.cancel) throw new Error(t("Генерация остановлена"));
@@ -626,8 +655,7 @@ export async function runChatSend(
     if (switchedLocalModel) {
       await invoke("unload_idle_model", { model: previousLocalModel }).catch(() => {});
     }
-    await invoke("begin_model_task", { requestId: messageId, model });
-    modelRegistered = true;
+    if(!audioCaps.generator){await invoke("begin_model_task", { requestId: messageId, model });modelRegistered = true;}
     const attachments: Attachment[] = resume
       ? (resume.original.attachments ?? [])
       : revision
@@ -770,6 +798,16 @@ export async function runChatSend(
         ),
       );
     created = true;
+    if(!audioCaps.generator&&!imageCaps.isImageGenerator&&!auditRequested){
+      run.enqueueFollowUp=(value)=>{
+        if(run.cancel||phase==="completed"||phase==="interrupted"||followUps.length>=FOLLOW_UP_LIMIT||value.length>12000)return false;
+        const row:LiveFollowUp={id:crypto.randomUUID(),text:value,sentAt:Date.now(),elapsedMs:taskClock.elapsed(),status:"queued"};
+        followUps=[...followUps,row];
+        flushSync(()=>flush());
+        void flushHistory().catch(reason=>setNotice(String(reason)));
+        return true;
+      };
+    }
     if (!revision && !resume) {
       setDraft((current) => (current === draft ? "" : current));
       setFiles((current) => current.filter((file) => !files.includes(file)));
@@ -784,7 +822,7 @@ export async function runChatSend(
       const updateAudit=(report:import("./securityAudit").AuditReport,analysis?:string)=>{
         setChats(current=>current.map(chat=>chat.id!==targetId?chat:{...chat,messages:chat.messages.map(message=>message.id!==messageId?message:{...message,auditReport:{...report,analysis}})}));
       };
-      const result=imageCaps.isImageGenerator
+      const result=imageCaps.isImageGenerator||audioCaps.generator
         ?{text:t("Select a text model to request a security audit."),report:undefined,analysis:undefined}
         :await runSecurityAuditChat({requestId:messageId,chatId:targetId,projectId:selectedProject?.id??null,model,text,links,roots:projectRoots,limit,
             canceled:()=>run.cancel,approve:request=>requestToolApproval(request,messageId,selectedChat?.title??titleFrom(text)),onReport:updateAudit});
@@ -795,6 +833,16 @@ export async function runChatSend(
         run:{startedAt,elapsedMs,updatedAt:finishedAt,finishedAt,status:"completed",stage:"answer",demo:false}})}));
       announceChatFinished(targetId,result.text,false,true,selectedChat?.title??titleFrom(text));
       return;
+    }
+    if(audioCaps.generator&&!auditRequested){
+      if(run.cancel)throw new Error(t("Генерация остановлена"));
+      if(attachments.length)throw new Error(t("Выбранная аудиомодель принимает текстовое описание. Для вложения выберите текстовую или мультимодальную модель."));
+      const showAudioProgress=(stage:string)=>{if(run.cancel)return;setChats(current=>current.map(chat=>chat.id!==targetId?chat:{...chat,messages:chat.messages.map(message=>message.id!==messageId?message:{...message,text:t(stage==="encoding"?"Сохранение аудио…":stage==="generating"?"Генерация аудио…":"Подготовка аудио…")})}));};
+      showAudioProgress("preparing");const audio=await generateAudio(messageId,targetId,model,text,audioCaps,showAudioProgress);
+      if(run.cancel)throw new Error(t("Генерация остановлена"));
+      const finishedAt=Date.now();phase="completed";
+      setChats(current=>current.map(chat=>chat.id!==targetId?chat:{...chat,hasUnreadCompletion:visibleChatRef.current!==targetId,messages:chat.messages.map(message=>message.id!==messageId?message:{...message,text:"",generatedAudio:[...(message.generatedAudio??[]),audio],run:{startedAt,elapsedMs,updatedAt:finishedAt,finishedAt,status:"completed",stage:"answer",demo:false}})}));
+      announceChatFinished(targetId,t("Аудио готово"),false,true,selectedChat?.title??titleFrom(text));ctx.onAutomationFinished?.();return;
     }
     const previous = holdOldContext?[]:(
       resume?.previous ??
@@ -1188,6 +1236,7 @@ export async function runChatSend(
       preparedPrevious = prepared.previous;
       currentMessage = prepared.current;
       return prepareChatContext({
+        requestId:messageId,
         model,
         limit,
         outputTokens: replyBudget,
@@ -1397,13 +1446,15 @@ export async function runChatSend(
         const effectiveThreshold = Math.max(limitUSD, budgetApprovedAbove);
         if (spent < effectiveThreshold) return;
         if (!ctx.requestBudgetApproval) return;
-        const allowed = await ctx.requestBudgetApproval({
+        const releaseClock=taskClock.pause();flush();
+        let allowed:boolean;
+        try{allowed=await ctx.requestBudgetApproval({
           requestId: messageId,
           spentUSD: spent,
           limitUSD,
           model: modelDisplayName(model),
           chatTitle: selectedChat?.title ?? titleFrom(text),
-        });
+        });}finally{releaseClock();flush();}
         if (!allowed) {
           throw new Error("BUDGET_LIMIT_PAUSED");
         }
@@ -1424,6 +1475,9 @@ export async function runChatSend(
             automationMode: !strictScope&&!planningTask && automationParsed.isAutomation,
             automationProjectId: selectedProject?.id ?? null,
             onModelRequest: async (requestMessages, requestTools) => {
+          // Persist the exact consumed instruction and trace together before the
+          // next model call. A failed database write must not silently lose it.
+          if(followUpDirty){flushSync(()=>flush());await flushHistory();followUpDirty=false;}
           await checkApiBudget();
           if (model.startsWith("api:")) {
             setChats((current) =>
@@ -1564,8 +1618,18 @@ export async function runChatSend(
               }
             : undefined,
         canceled: () => run.cancel,
-        approve: (request) =>
-          requestToolApproval(request, messageId, selectedChat?.title ?? titleFrom(text)),
+        approve: async(request) =>{
+          const releaseClock=taskClock.pause();flush();
+          try{return await requestToolApproval(request, messageId, selectedChat?.title ?? titleFrom(text));}
+          finally{releaseClock();flush();}
+        },
+        takeFollowUps:()=>{
+          if(run.cancel)return [];
+          const result=consumeFollowUps(followUps);
+          followUps=result.rows;
+          if(result.messages.length)followUpDirty=true;
+          return result.messages;
+        },
         onHistory: () => {
           toolHistory.splice(0, toolHistory.length, ...messages.slice(toolBase));
           flush();
@@ -1661,6 +1725,7 @@ export async function runChatSend(
       stage = update.stage;
       flush();
       if (update.doneReason !== "context_limit") {
+        run.enqueueFollowUp=undefined;
         finalUpdate = update;
         break;
       }
@@ -1731,6 +1796,7 @@ export async function runChatSend(
       };
     }
     phase = "completed";
+    taskClock.finish();
     flush();
     const finishedAt = Date.now();
     setChats((current) =>
@@ -1767,6 +1833,7 @@ export async function runChatSend(
                       run: {
                         startedAt,
                         elapsedMs,
+                        ...taskClock.snapshot(),
                         updatedAt: finishedAt,
                         finishedAt,
                         status: "completed",
@@ -1785,8 +1852,10 @@ export async function runChatSend(
       selectedChat?.title ?? titleFrom(text),
     );
   } catch (error) {
+    run.enqueueFollowUp=undefined;
     if (created) {
       phase = "interrupted";
+      taskClock.finish();
       if (reasoning) reasoningFinishedAt ??= Date.now();
       activity.forEach((item) => {
         if (item.status === "running") {
@@ -1847,6 +1916,7 @@ export async function runChatSend(
                         run: {
                           startedAt,
                           elapsedMs,
+                          ...taskClock.snapshot(),
                           updatedAt: finishedAt,
                           finishedAt,
                           status: "interrupted",

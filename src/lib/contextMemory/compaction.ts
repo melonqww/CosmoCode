@@ -13,9 +13,9 @@ import {
 import type { MemorySource, MemoryVersion } from "./types";
 import { validateSummary, buildDeterministicSummary, preserveSummaryAnchors } from "./summary";
 import { summaryInstruction } from "./instructions";
+import {prepareAudioMessages} from "../audio/attachments";
 
-function pruneOldToolTrace(message: MemorySource): string {
-  const trace = toInferenceMessages([message]);
+function pruneOldToolTrace(message: MemorySource,trace=toInferenceMessages([message])): string {
   const pruned = trace.map((entry) => {
     if (entry.role !== "tool" || typeof entry.content !== "string") return entry;
     if (entry.content.length <= 420) return entry;
@@ -107,20 +107,20 @@ export async function compactMemory(options: {
   const target = Math.min(Math.floor(limit * 0.45), Math.floor(maximum * 0.8));
   let cut = Math.max(options.historyStart, previous.length - 4);
   let retained = memoryMessages(options.systemPrompt, "", previous, cut, current, options.taskMemory, options.referenceMessages);
-  let recentTokens = (await countLocalPrompt(model, retained)).tokens;
+  let recentTokens = (await countLocalPrompt(model, retained,true,requestId)).tokens;
   // Preserve the latest exchange where possible, and always the current user message.
   while (recentTokens > Math.min(target * 0.65, maximum * 0.65) && cut < previous.length) {
     cut += 1;
     retained = memoryMessages(options.systemPrompt, "", previous, cut, current, options.taskMemory, options.referenceMessages);
-    recentTokens = (await countLocalPrompt(model, retained)).tokens;
+    recentTokens = (await countLocalPrompt(model, retained,true,requestId)).tokens;
   }
   if (cut === options.historyStart && cut < previous.length - 2) {
     cut = previous.length - 2;
     retained = memoryMessages(options.systemPrompt, "", previous, cut, current, options.taskMemory, options.referenceMessages);
-    recentTokens = (await countLocalPrompt(model, retained)).tokens;
+    recentTokens = (await countLocalPrompt(model, retained,true,requestId)).tokens;
   }
   const hasAttachments = current.some(
-    (m) => (m.images?.length ?? 0) > 0 || (m.content?.includes("[Attached") ?? false),
+    (m) => (m.images?.length ?? 0) > 0 || !!m.audios?.length || (m.content?.includes("[Attached") ?? false),
   );
   const currentChars = current.reduce((sum, m) => sum + (m.content?.length ?? 0), 0);
   if (
@@ -179,13 +179,18 @@ export async function compactMemory(options: {
     attachments?: { name: string; type: string }[];
     images?: string[];
   };
-  const records: SourceRecord[] = old.map((message, index) => {
-    const prepared = toInferenceMessages([message])[0];
-    return {
+  const records: SourceRecord[] = [];
+  for(const [index,message]of old.entries()){
+    if(options.canceled())throw new Error(t("Генерация остановлена"));
+    // Summary JSON must contain the actual transcript, never raw base64 or just
+    // an audio filename. Use local ASR even when the summarizer accepts audio.
+    const trace=await prepareAudioMessages(toInferenceMessages([message]),summaryModel,requestId+":audio-summary:"+index,null);
+    const prepared = trace[0];
+    records.push({
       id: message.id ?? "message-" + (options.historyStart + index),
       role: message.role,
       text: message.toolTrace?.length
-        ? pruneOldToolTrace(message)
+        ? pruneOldToolTrace(message,trace)
         : (prepared?.content ?? message.text),
       images: prepared?.images,
       ...(replaced.has(sourceId(message, options.historyStart + index))
@@ -197,8 +202,8 @@ export async function compactMemory(options: {
         name: attachment.name,
         type: attachment.type,
       })),
-    };
-  });
+    });
+  }
   if (options.interrupted?.answer)
     records.push({
       id: "interrupted-answer",
@@ -315,7 +320,7 @@ export async function compactMemory(options: {
         },
         { role: "user", content: JSON.stringify(payload), ...(images.length ? { images } : {}) },
       ];
-      if ((await countLocalPrompt(summaryModel, sourceMessages, false)).tokens + budget + 512 >= summaryLimit)
+      if ((await countLocalPrompt(summaryModel, sourceMessages, false,requestId)).tokens + budget + 512 >= summaryLimit)
         throw new Error(
           t("Источник сводки не помещается без обрезания. Исходная память сохранена; увеличьте окно."),
         );
@@ -477,6 +482,7 @@ export async function compactMemory(options: {
     await countLocalPrompt(
       model,
       memoryMessages(options.systemPrompt, candidate, previous, cut, current, options.taskMemory, options.referenceMessages),
+      true,requestId,
     )
   ).tokens;
   if (retainedTokens >= maximum)

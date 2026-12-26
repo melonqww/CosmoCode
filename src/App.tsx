@@ -145,7 +145,7 @@ import { WorkspaceSidebar } from "./components/app/WorkspaceSidebar";
 import { ConversationMessages } from "./components/app/ConversationMessages";
 import { ChatHeader } from "./components/app/ChatHeader";
 import { ChatComposer } from "./components/composer/ChatComposer";
-import { runChatSend } from "./lib/chatSendRunner";
+import { runChatSend, type ActiveInferenceRun } from "./lib/chatSendRunner";
 
 export { SettingsPage };
 
@@ -593,7 +593,7 @@ function App() {
   const questionSessions = useRef(new Map<string, UserQuestionSession>());
   const [questionBusy, setQuestionBusy] = useState(false);
   const activeInference = useRef(
-    new Map<string, { chatId: string; requestId: string; cancel: boolean; done: Promise<void> }>(),
+    new Map<string, ActiveInferenceRun>(),
   );
   const sending = useRef(new Set<string>());
   const selectedChatRef = useRef(selectedChatId);
@@ -1033,6 +1033,7 @@ function App() {
     !!pendingQuestion || (selectedChat?.messages.some((message) => isRunActive(message.run)) ?? false);
   const composerMode = composerAction({
     running: isCurrentChatRunning,
+    allowFollowUp:!!(selectedChatId&&activeInference.current.get(selectedChatId)?.enqueueFollowUp),
     text: draft,
     files: files.length,
     links: pendingLinks.length,

@@ -31,6 +31,14 @@ const firstWrite=store.writePreference('race-first','first');
 releaseFirst();queueMicrotask(()=>{lateWrite=store.writePreference('race-second','second');});
 await firstWrite;await lateWrite;
 assert.equal(native['race-second'],'second','A write arriving between drain completion and promise cleanup must be durable');
+// A permanent schema failure is not retried forever and does not block another key.
+const previousInvoke=globalThis.storageInvoke;
+globalThis.storageInvoke=(name,args)=>args?.key==='bad-setting'?Promise.reject('Invalid stored preference: bad-setting'):previousInvoke(name,args);
+await assert.rejects(()=>store.writePreference('bad-setting',{invalid:true}),/Invalid stored preference/);
+await store.writePreference('unrelated-setting','still writable');
+assert.equal(native['unrelated-setting'],'still writable');
+await store.flushPreferences();
+
 old.set(key,'malformed JSON');const other=await import('../../tests/.storage-runtime/workspace.mjs?bad');
 await assert.rejects(()=>other.initializeWorkspace());assert.throws(()=>other.readPreference(key,[]),/not ready/);
 await writeFile('tests/.storage-runtime/frontend-results.json',JSON.stringify({ok:true,checks:['bootstrap required before reads','legacy sent to native without overwriting source','native values win','failed writes stay pending with visible error','retry flush persists changes','latest write wins','malformed legacy blocks mounting and default writes']},null,2));

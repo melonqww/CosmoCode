@@ -37,6 +37,8 @@ pub(crate) struct Pair {
     proof_doc: String,
     proof_sha: String,
     proof_command: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    proof_quant_scope: Option<String>,
 }
 #[derive(Clone, Debug)]
 pub(crate) struct Companion {
@@ -92,7 +94,7 @@ pub(crate) fn external_format(m: &Metadata) -> Option<&'static str> {
     }
     match m.arch() {
         "gemma4" => Some("assistant"),
-        "qwen35" => Some("nextn"),
+        "qwen35" | "qwen35moe" => Some("nextn"),
         _ => None,
     }
 }
@@ -162,8 +164,14 @@ impl Pair {
             && matches!(self.proof_doc.as_str(), "README.md" | "MTP/README.md")
             && hex(&self.proof_sha, 64)
             && self.proof_command.len() <= 4096
-            && declared_pair(&self.proof_command)
-                .is_some_and(|(a, b)| a == self.target && b == self.head)
+            && declared_pair(&self.proof_command).is_some_and(|(a, b)| {
+                b == self.head
+                    && (a == self.target
+                        || self
+                            .proof_quant_scope
+                            .as_deref()
+                            .is_some_and(|scope| quant_scope_matches(&a, &self.target, scope)))
+            })
     }
     pub fn target_verified(&self, path: &Path) -> bool {
         self.valid() && verified_hash(path, self.target_bytes, &self.target_sha)
@@ -216,6 +224,63 @@ fn declared_pair(command: &str) -> Option<(String, String)> {
         return None;
     }
     Some((target.into(), head.into()))
+}
+// Quantization aliases are never inferred from a model name alone. They are
+// accepted only together with a publisher's explicit any-quant declaration,
+// one exact verified representative command, and immutable metadata for both
+// files in the same repository. Preserve QAT/instruct/fine-tune suffixes.
+fn quant_base(path: &str) -> Option<String> {
+    if path.contains('/') || path.contains("-of-") || head_hint(path) {
+        return None;
+    }
+    let quant = crate::hugging_face::quant_from_name(path)?;
+    let upper = path.to_ascii_uppercase();
+    let stem = upper.strip_suffix(".GGUF")?;
+    let base = stem.strip_suffix(&format!("-{quant}"))?;
+    (!base.is_empty()).then(|| base.to_ascii_lowercase())
+}
+fn quant_scope_matches(representative: &str, target: &str, scope: &str) -> bool {
+    let Some(a) = quant_base(representative) else {
+        return false;
+    };
+    let Some(b) = quant_base(target) else {
+        return false;
+    };
+    if a != b || scope.len() > 200 {
+        return false;
+    }
+    let Some(label) = scope
+        .strip_prefix("The drafter pairs with any quant of the ")
+        .and_then(|s| s.strip_suffix('.'))
+    else {
+        return false;
+    };
+    let label = label.trim_end_matches(" model").to_ascii_lowercase();
+    let tokens = label
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>();
+    let base = a
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .collect::<Vec<_>>();
+    !tokens.is_empty()
+        && tokens.iter().any(|s| s.bytes().any(|x| x.is_ascii_digit()))
+        && tokens.iter().all(|s| base.contains(s))
+}
+fn declared_quant_scope(repo: &str, text: &str) -> Option<String> {
+    // Verify the declaration applies to this precise source model, not a
+    // different repository mentioned in the README.
+    if !text.contains(&format!("for `{repo}`")) {
+        return None;
+    }
+    let needle = "The drafter pairs with any quant of the ";
+    let mut lines = text.match_indices(needle).filter_map(|(i, _)| {
+        let tail = &text[i..];
+        let end = tail.find('.')?;
+        (end < 200).then(|| tail[..=end].to_owned())
+    });
+    let first = lines.next()?;
+    lines.next().is_none().then_some(first)
 }
 fn commands(readme: &str) -> Vec<String> {
     let mut fenced = false;
@@ -273,9 +338,21 @@ fn make_pair(source: &Source, target: &ModelFile, doc: &str, text: &str) -> Opti
         let Some((base, head)) = declared_pair(&command) else {
             continue;
         };
-        if base != target.path {
-            continue;
-        }
+        let scope = if base == target.path {
+            None
+        } else {
+            let Some(scope) = declared_quant_scope(&source.repo, text) else {
+                continue;
+            };
+            if !quant_scope_matches(&base, &target.path, &scope)
+                || !source.files.iter().any(|f| {
+                    f.path == base && f.bytes > 0 && f.sha256.as_ref().is_some_and(|s| hex(s, 64))
+                })
+            {
+                continue;
+            }
+            Some(scope)
+        };
         let Some(file) = source.files.iter().find(|f| f.path == head) else {
             continue;
         };
@@ -288,7 +365,7 @@ fn make_pair(source: &Source, target: &ModelFile, doc: &str, text: &str) -> Opti
         let pair = Pair {
             repo: source.repo.clone(),
             revision: source.revision.clone(),
-            target: base,
+            target: target.path.clone(),
             target_bytes: target.bytes,
             target_sha,
             head,
@@ -297,6 +374,7 @@ fn make_pair(source: &Source, target: &ModelFile, doc: &str, text: &str) -> Opti
             proof_doc: doc.into(),
             proof_sha: format!("{:x}", Sha256::digest(text)),
             proof_command: command,
+            proof_quant_scope: scope,
         };
         if pair.valid() {
             found.push(pair)
@@ -891,7 +969,7 @@ pub(crate) fn queue_discovery(
 
 #[cfg(test)]
 pub(crate) fn fixture_pair() -> Pair {
-    Pair{repo:"unsloth/Future-Example-GGUF".into(),revision:"a".repeat(40),target:"Future-Q4_K_M.gguf".into(),target_bytes:3,target_sha:"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".into(),head:"MTP/new-head.gguf".into(),head_bytes:4,head_sha:"b".repeat(64),proof_doc:"MTP/README.md".into(),proof_sha:"c".repeat(64),proof_command:"llama-server -m Future-Q4_K_M.gguf --model-draft MTP/new-head.gguf --spec-type draft-mtp".into()}
+    Pair{repo:"unsloth/Future-Example-GGUF".into(),revision:"a".repeat(40),target:"Future-Q4_K_M.gguf".into(),target_bytes:3,target_sha:"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".into(),head:"MTP/new-head.gguf".into(),head_bytes:4,head_sha:"b".repeat(64),proof_doc:"MTP/README.md".into(),proof_sha:"c".repeat(64),proof_command:"llama-server -m Future-Q4_K_M.gguf --model-draft MTP/new-head.gguf --spec-type draft-mtp".into(),proof_quant_scope:None}
 }
 #[cfg(test)]
 mod tests {
@@ -1028,4 +1106,91 @@ async fn live_dynamic_mtp_metadata() {
             repo, pair.head, pair.head_bytes, pair.head_sha
         );
     }
+}
+#[cfg(test)]
+#[tokio::test]
+#[ignore = "public metadata and immutable README only, no weights"]
+async fn live_any_quant_mtp_coverage() {
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(20))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap();
+    let mut total = 0;
+    for repo in [
+        "unsloth/gemma-4-E2B-it-GGUF",
+        "unsloth/gemma-4-E4B-it-GGUF",
+        "unsloth/gemma-4-12B-it-qat-GGUF",
+        "unsloth/gemma-4-26B-A4B-it-GGUF",
+        "unsloth/gemma-4-31B-it-GGUF",
+    ] {
+        let source = fetch_source(&client, repo, None)
+            .await
+            .expect("public repository");
+        let text = String::from_utf8(
+            fetch_bounded(
+                &client,
+                format!(
+                    "https://huggingface.co/{repo}/raw/{}/MTP/README.md",
+                    source.revision
+                ),
+                MAX_DOC,
+            )
+            .await
+            .expect("public immutable MTP declaration"),
+        )
+        .unwrap();
+        let scope = declared_quant_scope(repo, &text).expect("explicit publisher quant scope");
+        let files = source
+            .files
+            .iter()
+            .filter(|f| quant_base(&f.path).is_some())
+            .collect::<Vec<_>>();
+        let mut supported = 0;
+        for f in &files {
+            if let Some(pair) = make_pair(&source, f, "MTP/README.md", &text) {
+                assert!(pair.valid());
+                assert_eq!(pair.target_sha, f.sha256.clone().unwrap());
+                supported += 1;
+            }
+        }
+        println!(
+            "MTP {repo} {supported}/{} exact single-file variants; {scope}",
+            files.len()
+        );
+        assert_eq!(supported, files.len());
+        total += supported;
+    }
+    println!("MTP total verified single-file variants {total}");
+    assert!(total > 5);
+}
+#[cfg(test)]
+#[test]
+fn quant_scope_excludes_other_model_or_tune() {
+    let scope = "The drafter pairs with any quant of the 12B QAT model.";
+    assert!(quant_scope_matches(
+        "Example-12B-it-qat-Q4_K_M.gguf",
+        "Example-12B-it-qat-UD-Q8_K_XL.gguf",
+        scope
+    ));
+    assert!(!quant_scope_matches(
+        "Example-12B-it-qat-Q4_K_M.gguf",
+        "Example-12B-it-Q8_0.gguf",
+        scope
+    ));
+    assert!(!quant_scope_matches(
+        "Example-12B-it-qat-Q4_K_M.gguf",
+        "Example-12B-it-qat-BF16-00001-of-00002.gguf",
+        scope
+    ));
+    assert!(!quant_scope_matches(
+        "Example-12B-it-Q4_K_M.gguf",
+        "Example-12B-it-Q8_0.gguf",
+        scope
+    ));
+    assert!(!quant_scope_matches(
+        "Example-12B-it-Q4_K_M.gguf",
+        "Example-12B-it-Q8_0.gguf",
+        "The drafter pairs with any quant of the 31B."
+    ));
 }

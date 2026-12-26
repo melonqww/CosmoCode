@@ -2,6 +2,7 @@ mod agent_browser;
 mod agent_file_scope;
 mod api_inference;
 mod app_updater;
+mod audio_inference;
 mod completion;
 #[cfg(windows)]
 mod completion_activation;
@@ -117,6 +118,11 @@ pub fn run() {
             lifecycle::setup(app)?;
             thinking_registry::start(app.handle());
             models_registry::load(app.handle());
+            if verification_mode() {
+                if let Some(fixtures) = std::env::var_os("COSMOCODE_VERIFY_AUDIO_ROOT") {
+                    audio_inference::verify::start(app.handle(), fixtures.into());
+                }
+            }
             if let Some(path) = std::env::var("COSMOCODE_VERIFY_ADAPTER_REPORT")
                 .ok()
                 .filter(|_| cfg!(debug_assertions) || verification_mode())
@@ -256,6 +262,21 @@ pub fn run() {
             planning::save_plan_artifact,
             planning::export_plan_artifact,
             speech::speech_status,
+            audio_inference::audio_model_capabilities,
+            audio_inference::generate_audio,
+            audio_inference::stop_audio_generation,
+            audio_inference::library::list_stored_audio,
+            audio_inference::library::read_generated_audio,
+            audio_inference::library::export_stored_audio_download,
+            audio_inference::library::export_stored_audio_format,
+            audio_inference::library::reveal_stored_audio,
+            audio_inference::local_audio_models,
+            audio_inference::generative::generative_audio_catalog,
+            audio_inference::generative::preview_generative_audio_model,
+            audio_inference::generative::install_generative_audio_runtime,
+            audio_inference::generative::install_generative_audio_model,
+            audio_inference::conversion::audio_export_formats,
+            audio_inference::delete_audio_model,
             speech::allow_microphone_access,
             speech::install_speech_model,
             speech::transcribe_speech,

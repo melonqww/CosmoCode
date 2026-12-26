@@ -124,7 +124,11 @@ function formatModelToken(part: string): string {
   return part.charAt(0).toUpperCase() + part.slice(1);
 }
 
+const audioNames=new Map<string,string>();
+export function registerAudioModelNames(models:{name:string;displayName?:string}[]){for(const model of models)if(model.name.startsWith("audio-gen:")&&model.displayName)audioNames.set(model.name,model.displayName);}
 export function modelDisplayName(tag: string): string {
+  if(tag.startsWith("audio-gen:"))return audioNames.get(tag)??"Audio · "+tag.slice(10,18);
+  if(tag.startsWith("piper:"))return audioNames.get(tag)??"Audio · "+tag.slice(6,14);
   if (tag.startsWith("local-image:") || tag.startsWith("local:")) {
     const raw = tag.startsWith("local-image:") ? tag.slice("local-image:".length) : tag.slice("local:".length);
     const leaf = raw.includes("/") ? (raw.split("/").filter(Boolean).pop() ?? raw) : raw;

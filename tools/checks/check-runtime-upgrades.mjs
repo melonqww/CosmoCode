@@ -17,7 +17,7 @@ await check('Composer resumes only an empty interrupted task; every typed messag
  assert.equal(api.composerAction(base),'resume');assert.equal(api.composerAction({...base,text:'   '}),'resume');
  for(const text of ['Новый запрос','продолжи','continue','resume'])assert.equal(api.composerAction({...base,text}),'send');
  assert.equal(api.composerAction({...base,files:1}),'send');assert.equal(api.composerAction({...base,links:1}),'send');
- assert.equal(api.composerAction({...base,running:true}),'stop');assert.equal(api.composerAction({...base,last:{role:'assistant',run:{status:'completed'}}}),'send');
+ assert.equal(api.composerAction({...base,running:true}),'stop');assert.equal(api.composerAction({...base,running:true,allowFollowUp:true,text:'new direction'}),'send');assert.equal(api.composerAction({...base,running:true,allowFollowUp:true,text:''}),'stop');assert.equal(api.composerAction({...base,last:{role:'assistant',run:{status:'completed'}}}),'send');
  assert.equal(api.composerAction({...base,last:undefined}),'send');assert.equal(api.composerAction({...base,last:{...base.last,supersededBy:'edited'}}),'send');
 });
 await check('Core capabilities do not depend on wording or language; advanced tools stay discoverable',()=>{

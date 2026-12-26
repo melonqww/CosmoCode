@@ -180,6 +180,7 @@ pub fn complete_app_exit(
     }
     crate::model_setup::cancel_all(&app);
     crate::speech::cancel_all(&app);
+    crate::audio_inference::cancel_all();
     if let Ok(guard) = app.state::<crate::sd_installer::SdInstallState>().0.lock() {
         if let Some(notify) = guard.as_ref() {
             notify.notify_one();

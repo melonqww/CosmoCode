@@ -1,5 +1,6 @@
 import { t } from "../i18n";
 import { modelBillions } from "./modelCatalog";
+import { isAudioAttachment } from "./audio/attachments";
 export function modelAttachmentLimit(profile: string): number {
   const billions = modelBillions(profile);
   if (billions >= 27) return 12;
@@ -22,7 +23,7 @@ export function isTextAttachment(name: string, type = "") {
 }
 export function attachmentError(file: Pick<File, "name" | "size" | "type">): string {
   if (file.size > MAX_ATTACHMENT_BYTES) return t("Файл {{name}} превышает 25 МБ.", { name: file.name });
-  if (!/\.(pdf|docx|pptx|xlsx|png|jpe?g|webp)$/i.test(file.name) && !isTextAttachment(file.name, file.type))
+  if (!/\.(pdf|docx|pptx|xlsx|png|jpe?g|webp)$/i.test(file.name) && !isTextAttachment(file.name, file.type) && !isAudioAttachment(file.name,file.type))
     return t(
       "Формат файла {{name}} пока не поддерживается. Добавьте документ, изображение или текстовый файл.",
       { name: file.name },

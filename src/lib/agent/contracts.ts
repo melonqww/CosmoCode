@@ -85,6 +85,7 @@ export type AgentRunOptions = {
   onCheckpoint?: (checkpoint: RunCheckpoint) => Promise<void>;
   restoredTools?: string[];
   onHistory?: () => void;
+  takeFollowUps?: () => InferenceMessage[];
   persistentMemory?: {
     userEnabled: boolean;
     projectEnabled: boolean;

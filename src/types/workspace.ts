@@ -36,6 +36,8 @@ export type Attachment = {
 };
 
 export type Message = {
+  followUps?: import("../lib/liveFollowUps").LiveFollowUp[];
+  generatedAudio?: import("../lib/audio").AudioRecord[];
   visual?: boolean;
   document?: boolean;
   runCheckpoint?: RunCheckpoint;

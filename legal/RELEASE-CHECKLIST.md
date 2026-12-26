@@ -29,3 +29,5 @@ A successful build is not a release approval. Record evidence for the exact sour
 - [ ] Publish only after the applicable gates above are satisfied. Test the download as the intended audience.
 
 Before a paid or contractual offering, separately determine the licensor/seller, contact, and applicable terms. Original application code is MIT; external services and models retain their own terms. No company registration or legal clearance is asserted by this checklist.
+
+For 0.7.0 check the optional audio.cpp license manifest. No audio-generation runtime, model weights or FFmpeg are bundled; optional downloads retain publisher-specific terms.
