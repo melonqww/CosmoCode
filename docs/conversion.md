@@ -2,6 +2,8 @@
 
 CosmoCode converts documents locally using existing bundled JavaScript libraries and the application's WebView2 PDF printer. Users do not install or download LibreOffice, Microsoft Office or a separate converter. WebView2 remains the application's existing Windows runtime requirement. No cloud conversion service or external Office process is used.
 
+Audio export is a separate feature: see [Audio](audio.md) for the optional existing system FFmpeg and managed audio export.
+
 ## Supported pairs
 
 - DOCX, PPTX and XLSX to PDF through the local HTML/SVG renderer.

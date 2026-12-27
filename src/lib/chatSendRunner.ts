@@ -1,6 +1,7 @@
 import {consumeFollowUps,FOLLOW_UP_LIMIT,ActiveTaskClock,type LiveFollowUp} from "./liveFollowUps";
 import {runSecurityAuditChat,securityAuditIntent} from "./securityAuditChat";
-import {loadAudioCapabilities,generateAudio} from "./audio";
+import {knownAudioModelRef} from "./audio/apiCapabilities";
+import {loadAudioCapabilities,createAudioGeneration,generateAudioBatch,audioRecords,readAudioSettings,type AudioGenerationState} from "./audio";
 import {shouldWithholdTestEnvironmentHistory,shouldWithholdAgentBrowserHistory} from "./testEnvironment";
 import {effectiveAgentAccess,isScopeExcluded} from "./agentAccess";
 import { configuredOutputBudget } from "./inference/budget";
@@ -479,6 +480,7 @@ export async function runChatSend(
   const toolMode = selectedProject ? accessMode : "auto";
   let modelRegistered = false;
   let imageState: ImageGenerationState | undefined;
+  let audioState:AudioGenerationState|undefined;
   let created = false;
   let answer = resume?.message.text ? resume.message.text + "\n\n" : "";
   let reasoning = "";
@@ -619,9 +621,10 @@ export async function runChatSend(
       );
     }
     if (run.cancel) throw new Error(t("Генерация остановлена"));
+    if(model.startsWith("api:")&&!resolveApiTarget(model))throw new Error(t("Selected API model is disabled or unavailable."));
     const imageCaps = await loadImageModelCapabilities(model, settings.apiProvider);
     const audioCaps = await loadAudioCapabilities(model);
-    if((model.startsWith("piper:")||model.startsWith("audio-gen:"))&&!audioCaps.generator)throw new Error(t("Selected audio model is unavailable. Choose a music or sound model."));
+    if((model.startsWith("piper:")||model.startsWith("audio-gen:")||knownAudioModelRef(model))&&!audioCaps.generator)throw new Error(t("Selected audio model is unavailable. Choose a music or sound model."));
     if (resume && !model.startsWith("api:") && !imageCaps.isImageGenerator && !audioCaps.generator) {
       // Retry health checks while a restarted engine starts listening, not work.
       for (let attempt = 0; attempt < 12; attempt++) {
@@ -837,11 +840,15 @@ export async function runChatSend(
     if(audioCaps.generator&&!auditRequested){
       if(run.cancel)throw new Error(t("Генерация остановлена"));
       if(attachments.length)throw new Error(t("Выбранная аудиомодель принимает текстовое описание. Для вложения выберите текстовую или мультимодальную модель."));
-      const showAudioProgress=(stage:string)=>{if(run.cancel)return;setChats(current=>current.map(chat=>chat.id!==targetId?chat:{...chat,messages:chat.messages.map(message=>message.id!==messageId?message:{...message,text:t(stage==="encoding"?"Сохранение аудио…":stage==="generating"?"Генерация аудио…":"Подготовка аудио…")})}));};
-      showAudioProgress("preparing");const audio=await generateAudio(messageId,targetId,model,text,audioCaps,showAudioProgress);
+      audioState=createAudioGeneration(model,text,readAudioSettings(model,audioCaps),audioCaps,resume?.message.audioGeneration);
+      const syncAudio=(next:AudioGenerationState)=>{audioState=next;const records=audioRecords(next);setChats(current=>current.map(chat=>chat.id!==targetId?chat:{...chat,messages:chat.messages.map(message=>message.id!==messageId?message:{...message,text:"",audioGeneration:next,generatedAudio:records})}));};
+      syncAudio(audioState);
+      if(model.startsWith("api:")&&(settings.apiBudgetLimitUSD??0)>0){const {spent}=imageBudgetState(notificationChats.current,targetId);const allowed=await ctx.requestBudgetApproval?.({requestId:messageId,spentUSD:spent,limitUSD:settings.apiBudgetLimitUSD!,costIncomplete:true,model:modelDisplayName(model),chatTitle:selectedChat?.title??titleFrom(text)});if(!allowed)throw new Error("BUDGET_LIMIT_PAUSED");}
+      if(run.cancel)throw new Error(t("Генерация остановлена"));
+      const audio=await generateAudioBatch(messageId,targetId,audioState,audioCaps,syncAudio,()=>run.cancel);
       if(run.cancel)throw new Error(t("Генерация остановлена"));
       const finishedAt=Date.now();phase="completed";
-      setChats(current=>current.map(chat=>chat.id!==targetId?chat:{...chat,hasUnreadCompletion:visibleChatRef.current!==targetId,messages:chat.messages.map(message=>message.id!==messageId?message:{...message,text:"",generatedAudio:[...(message.generatedAudio??[]),audio],run:{startedAt,elapsedMs,updatedAt:finishedAt,finishedAt,status:"completed",stage:"answer",demo:false}})}));
+      setChats(current=>current.map(chat=>chat.id!==targetId?chat:{...chat,hasUnreadCompletion:visibleChatRef.current!==targetId,messages:chat.messages.map(message=>message.id!==messageId?message:{...message,text:"",audioGeneration:undefined,generatedAudio:audio,run:{startedAt,elapsedMs,updatedAt:finishedAt,finishedAt,status:"completed",stage:"answer",demo:false}})}));
       announceChatFinished(targetId,t("Аудио готово"),false,true,selectedChat?.title??titleFrom(text));ctx.onAutomationFinished?.();return;
     }
     const previous = holdOldContext?[]:(
@@ -1908,6 +1915,7 @@ export async function runChatSend(
                         ...message,
                         error: displayError,
                         imageGeneration: imageState ? { ...imageState, active: false } : undefined,
+                        audioGeneration:audioState?{...audioState,active:false}:undefined,
                         errorDetails:
                           !stoppedByUser && !pausedByBudget && error instanceof LocalInferenceError
                             ? error.details

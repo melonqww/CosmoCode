@@ -1277,6 +1277,7 @@ async function runWithToolsInternal(options: AgentRunOptions) {
               if (r.generatedImages?.length && ev.subagent) {
                 ev.subagent = { ...ev.subagent, generatedImages: r.generatedImages };
               }
+              if(r.generatedAudio?.length&&ev.subagent)ev.subagent={...ev.subagent,generatedAudio:r.generatedAudio};
               // Return a compact English summary so parent chat context stays clean even with 40+ subagents.
               out = JSON.stringify(
                 {
@@ -1301,6 +1302,7 @@ async function runWithToolsInternal(options: AgentRunOptions) {
                         })),
                       }
                     : {}),
+                  ...(r.generatedAudio?.length?{generatedAudio:r.generatedAudio.map(a=>({id:a.id,path:a.path,format:a.format}))}:{}),
                   summary: r.answer,
                   ...(r.error ? { error: r.error } : {}),
                   note: r.note,

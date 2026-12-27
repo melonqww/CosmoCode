@@ -2,6 +2,7 @@
 //! bundled or downloaded automatically. Outputs are validated before publishing.
 use std::{
     fs,
+    io::{Read, Write},
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -63,25 +64,63 @@ fn available_export_formats(original_format: Option<&str>, converter: bool) -> V
         _ => vec!["wav"],
     }
 }
+pub(super) fn read_bounded_audio(path: &Path, limit: usize) -> Result<Vec<u8>, String> {
+    if super::is_reparse(path)
+        || !fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() > 0 && m.len() <= limit as u64)
+    {
+        return Err("audio_size".into());
+    }
+    let mut bytes = Vec::new();
+    fs::File::open(path)
+        .map_err(|_| "audio_storage")?
+        .take(limit as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| "audio_storage")?;
+    if bytes.len() > limit {
+        return Err("audio_size".into());
+    }
+    super::library::sniff(&bytes)?;
+    Ok(bytes)
+}
+const EXPORT_MAX_BYTES: usize = 128 * 1024 * 1024;
 pub async fn convert_file(
     source: &Path,
     format: &str,
     stage: &Path,
     stop: &Notify,
 ) -> Result<Vec<u8>, String> {
-    if super::is_reparse(source)
-        || !fs::metadata(source).is_ok_and(|m| {
-            m.is_file() && m.len() > 44 && m.len() <= super::library::MAX_BYTES as u64
-        })
-    {
-        return Err("audio_size".into());
+    convert_with_limit(source, format, stage, stop, super::library::MAX_BYTES).await
+}
+pub async fn convert_file_for_export(
+    source: &Path,
+    format: &str,
+    stage: &Path,
+    stop: &Notify,
+) -> Result<Vec<u8>, String> {
+    convert_with_limit(source, format, stage, stop, EXPORT_MAX_BYTES).await
+}
+async fn convert_with_limit(
+    source: &Path,
+    format: &str,
+    stage: &Path,
+    stop: &Notify,
+    limit: usize,
+) -> Result<Vec<u8>, String> {
+    tokio::select! {biased;_=stop.notified()=>return Err("audio_cancelled".into()),_=std::future::ready(())=>{}}
+    let input = read_bounded_audio(source, super::library::MAX_BYTES)?;
+    let (_, source_format) = super::library::sniff(&input)?;
+    if source_format == format {
+        return Ok(input);
     }
-    let path = if format == "wav"
-        && fs::read(source)
-            .is_ok_and(|b| super::library::sniff(&b).is_ok_and(|(_, ext)| ext == "wav"))
-    {
-        source.to_path_buf()
-    } else {
+    let input_path = stage.join(format!("verified-input.{source_format}"));
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&input_path)
+        .and_then(|mut f| f.write_all(&input))
+        .map_err(|_| "audio_storage")?;
+    drop(input);
+    let path = {
         let (codec, extension) = match format {
             "wav" => ("pcm_s16le", "wav"),
             "mp3" => ("libmp3lame", "mp3"),
@@ -101,10 +140,13 @@ pub async fn convert_file(
                 "-n",
                 "-protocol_whitelist",
                 "file,pipe",
+                "-f",
+                source_format,
                 "-i",
             ])
-            .arg(source)
+            .arg(&input_path)
             .args(["-map", "0:a:0", "-vn", "-map_metadata", "-1", "-c:a", codec])
+            .args(["-fs", &(limit + 65536).to_string()])
             .arg(&destination)
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
@@ -123,12 +165,7 @@ pub async fn convert_file(
         }
         destination
     };
-    if !fs::metadata(&path)
-        .is_ok_and(|m| m.len() > 0 && m.len() <= super::library::MAX_BYTES as u64)
-    {
-        return Err("audio_size".into());
-    }
-    let bytes = fs::read(path).map_err(|_| "audio_storage")?;
+    let bytes = read_bounded_audio(&path, limit)?;
     let (_, ext) = super::library::sniff(&bytes)?;
     if ext != format {
         return Err("audio_invalid_format".into());
@@ -139,6 +176,66 @@ pub async fn convert_file(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn rejects_playlist_and_preserves_bounded_large_wav_export() {
+        let directory =
+            crate::runtime_install::TempDir::new(&std::env::temp_dir(), ".audio-export-test-")
+                .unwrap();
+        let fake = directory.path().join("playlist.mp3");
+        fs::write(&fake, b"#EXTM3U\nfile:///unrelated/private/file.wav\n").unwrap();
+        assert!(
+            convert_file_for_export(&fake, "wav", directory.path(), &Notify::new())
+                .await
+                .is_err()
+        );
+        let Some(ffmpeg) = ffmpeg() else {
+            eprintln!("FFmpeg unavailable: skipped real silence fixture");
+            return;
+        };
+        let mp3 = directory.path().join("silence.mp3");
+        let mut cmd = std::process::Command::new(ffmpeg);
+        cmd.args([
+            "-nostdin",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "anullsrc=r=44100:cl=stereo",
+            "-t",
+            "300",
+            "-c:a",
+            "libmp3lame",
+            "-b:a",
+            "64k",
+        ])
+        .arg(&mp3);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x08000000);
+        }
+        assert!(cmd.status().unwrap().success());
+        let stage =
+            crate::runtime_install::TempDir::new(&std::env::temp_dir(), ".audio-export-test-")
+                .unwrap();
+        let result = convert_file_for_export(&mp3, "wav", stage.path(), &Notify::new())
+            .await
+            .unwrap();
+        assert!(result.len() > super::super::library::MAX_BYTES);
+        assert!(result.len() <= EXPORT_MAX_BYTES);
+        assert_eq!(super::super::library::sniff(&result).unwrap().1, "wav");
+        let stage =
+            crate::runtime_install::TempDir::new(&std::env::temp_dir(), ".audio-export-test-")
+                .unwrap();
+        assert_eq!(
+            convert_file(&mp3, "wav", stage.path(), &Notify::new())
+                .await
+                .unwrap_err(),
+            "audio_size"
+        );
+    }
     #[test]
     fn no_converter_does_not_advertise_impossible_wav_export() {
         assert_eq!(available_export_formats(Some("WAV"), false), vec!["wav"]);

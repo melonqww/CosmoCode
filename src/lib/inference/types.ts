@@ -70,7 +70,7 @@ export type SavedMessage = {
   supersededBy?: string;
   webPages?: LinkedPage[];
   rollbackFiles?: string[];
-  activity?: { kind: string; title: string; detail?: string; command?: string; output?: string }[];
+  activity?: { kind: string; title: string; detail?: string; command?: string; output?: string; subagent?: {generatedAudio?:import("../audio").AudioRecord[]} }[];
   toolTrace?: InferenceMessage[];
   role: "user" | "assistant";
   text: string;

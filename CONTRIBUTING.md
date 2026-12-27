@@ -62,4 +62,4 @@ For dependency changes, run `npm run audit:licenses` and review the notices and 
 
 Contributions use the project's [MIT license](LICENSE). Third-party material needs compatible, documented terms. Review and response times are not guaranteed. Follow [SECURITY.md](SECURITY.md) for vulnerabilities; keep exploit details out of public issues.
 
-For audio changes, run `npm run test:audio` and the targeted Rust audio tests. Keep local model weights and optional codecs out of committed or bundled resources. See [Audio](docs/audio.md).
+For 0.7.1 audio changes, run `npm run test:audio`, `npm run test:subagents`, and the targeted Rust audio, model timing and SQLite bootstrap tests. Report synthetic provider fixtures separately from live paid API tests. Keep local model weights and optional codecs out of committed or bundled resources. See [Audio](docs/audio.md).

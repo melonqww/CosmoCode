@@ -155,8 +155,8 @@ export function DocumentLibrary({
   historyReady?: boolean;
 }) {
   const { t } = useTranslation();
-  const [storedAudio,setStoredAudio]=useState<AudioRecord[]>([]),[audioViewer,setAudioViewer]=useState<AudioRecord|null>(null);
-  useEffect(()=>{let alive=true;const refresh=()=>void invoke<AudioRecord[]>("list_stored_audio").then(value=>{if(alive)setStoredAudio(Array.isArray(value)?value:[]);}).catch(()=>{});refresh();window.addEventListener("stored-audio-changed",refresh);return()=>{alive=false;window.removeEventListener("stored-audio-changed",refresh);};},[]);
+  const [storedAudio,setStoredAudio]=useState<AudioRecord[]>([]),[audioViewer,setAudioViewer]=useState<AudioRecord|null>(null),[audioError,setAudioError]=useState("");
+  useEffect(()=>{let alive=true,epoch=0;const refresh=()=>{const seq=++epoch;void invoke<AudioRecord[]>("list_stored_audio").then(value=>{if(alive&&seq===epoch){setStoredAudio(Array.isArray(value)?value:[]);setAudioError("");}}).catch(()=>{if(alive&&seq===epoch)setAudioError(t("Не удалось открыть библиотеку файлов."));});};refresh();window.addEventListener("stored-audio-changed",refresh);return()=>{alive=false;window.removeEventListener("stored-audio-changed",refresh);};},[]);
   const [storedImages,setStoredImages]=useState<GeneratedImageRecord[]>([]),[imageViewer,setImageViewer]=useState<GeneratedImageRecord|null>(null);
   useEffect(()=>{const refresh=()=>{void invoke<GeneratedImageRecord[]>("list_stored_images").then(setStoredImages).catch(()=>setError(t("Не удалось открыть библиотеку файлов.")));};refresh();window.addEventListener("stored-images-changed",refresh);return()=>window.removeEventListener("stored-images-changed",refresh);},[]);
   const [historyFiles, setHistoryFiles] = useState<LibraryFile[]>([]);
@@ -949,10 +949,10 @@ export function DocumentLibrary({
           </div>
         </>
       )}
-      {error && (
+      {(error||audioError) && (
         <p className="notes-error" role="alert">
-          {error}
-          <button aria-label={t("Закрыть")} onClick={() => setError("")}>
+          {error||audioError}
+          <button aria-label={t("Закрыть")} onClick={() => {setError("");setAudioError("");}}>
             <CloseIcon size={15} />
           </button>
         </p>

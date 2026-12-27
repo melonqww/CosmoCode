@@ -1439,7 +1439,8 @@ function App() {
       window.setTimeout(() => void flushPreferences().catch(() => {}), 0);
       return;
     }
-    if (patch.localModel && patch.localModel.startsWith("api:")) {
+    // Audio models do not use the LLM context/VRAM estimate; their native scheduler enforces resource admission.
+    if (patch.localModel && (patch.localModel.startsWith("api:") || patch.localModel.startsWith("audio-gen:"))) {
       apply();
       return;
     }

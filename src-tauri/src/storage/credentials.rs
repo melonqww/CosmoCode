@@ -172,6 +172,22 @@ pub(super) fn merge_public_settings(value: &mut Value, old: &Value) -> Result<()
     }
     Ok(())
 }
+#[cfg(test)]
+#[test]
+fn disabled_models_are_provider_scoped() {
+    let settings = serde_json::json!({"apiProvider":{"preset":"google","providers":{"google":{"disabledModels":["lyria-4"]},"elevenlabs":{"disabledModels":[]}}}});
+    assert!(model_disabled(&settings, "google", "lyria-4"));
+    assert!(!model_disabled(&settings, "google", "lyria-3-clip-preview"));
+    assert!(!model_disabled(&settings, "elevenlabs", "lyria-4"));
+}
+pub(super) fn model_disabled(settings: &Value, provider_id: &str, model_id: &str) -> bool {
+    let provider = &settings["apiProvider"];
+    provider["providers"]
+        .get(provider_id)
+        .or_else(|| (provider["preset"] == provider_id).then_some(provider))
+        .and_then(|entry| entry["disabledModels"].as_array())
+        .is_some_and(|list| list.iter().any(|id| id.as_str() == Some(model_id)))
+}
 pub(super) fn credential_from_settings(
     settings: &Value,
     provider_id: &str,

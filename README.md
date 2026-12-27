@@ -111,12 +111,13 @@ Connect your local Obsidian vault directly inside CosmoCode:
 
 ## Quick start (Windows x64 Beta)
 
-CosmoCode is currently in **beta (`0.7.0`)** and targets **Windows x64**.
+CosmoCode is currently in **beta (`0.7.1`)** and targets **Windows x64**.
 
 1. **Download the installer** — get the `-setup.exe` from [GitHub Releases](https://github.com/melonqww/CosmoCode/releases) and verify its SHA-256 checksum against `SHA256SUMS.txt` from the same release. *(GitHub source archives contain source code only.)*
 2. **Install** — setup includes bundled adapters and runtime resources. If WebView2 or the x64 Microsoft Visual C++ Runtime are missing or outdated, setup downloads hash-verified packages from Microsoft (requires Internet access and may require Windows administrator approval). You can choose whether CosmoCode starts at Windows sign-in.
 3. **Connect a model**:
    - *Local:* install a compatible llama.cpp runtime from the application when prompted, then download a GGUF model from the built-in catalog. Existing compatible weights in a local Ollama store can also be reused without starting Ollama.
+   - *Local image/audio:* install the respective optional engines in **Computer & context** and choose compatible model variants in the catalog.
    - *Cloud API:* open **Settings → Model settings**, enter your provider URL, save the API key using the write-only field, and enable the models you want to use.
 4. **Add a project folder** (optional) — attach one or more folders when you want the assistant to search or edit files. Review your access mode first and start with a test folder or a Git-tracked repository.
 
@@ -124,16 +125,17 @@ CosmoCode is currently in **beta (`0.7.0`)** and targets **Windows x64**.
 
 ---
 
-## What's new in 0.7.0
+## What's new in 0.7.1
 
-- **Local audio:** generate original music and sound effects with the optional audio.cpp runtime. Download compatible model files on demand; no weights are bundled.
-- **Audio input:** attach audio in chat or Obsidian; compatible API models receive supported audio formats, other models receive a local Whisper transcript. Context sizing includes an approximate audio allowance.
-- **Audio library:** listen to generated files, save the original or convert with an existing FFmpeg installation, and reopen results in Storage and the Created panel.
-- **Live task follow-ups:** send more text while a text-model task is working. Additional requests are retained and delivered at safe model/tool boundaries, with segment and total active durations.
-- **Expanded model catalog:** 39 image recipes and 177 primary variants, broader MTP compatibility evidence and verified optional audio packages. Incomplete downloads and unavailable combinations are not presented as ready.
-- **Reliability:** corrected audio preference storage, drag-and-drop, cancellation, model recovery and packaging checks.
+- **Music and sound effects:** optional local audio.cpp v0.9.9 (CPU), 24 pinned GGUF variants in 12 model cards across six families, and supported cloud ElevenLabs Music/SFX and Google Lyria music. Install only the applicable model and runtime; cloud generation may incur charges.
+- **Audio generation in chat:** choose format, supported duration and up to four sequential local clips from the bottom model picker. Actual Stable Audio pipeline progress, saved result players and measured per-model timing; other engines/synchronous APIs show indeterminate progress unless counters are verified.
+- **Audio input and files:** compatible OpenAI/OpenRouter audio inputs receive validated WAV/MP3 attachments; other models can receive a local Whisper speech transcript. Saved audio appears in Storage and the chat's Created panel, supports original download and optional FFmpeg conversion. Generated audio metadata, not raw sound, is included automatically in model history.
+- **Unified model catalog:** common text/image/audio cards, real quantization choices, one localized size, separate publisher-required consent and large-download confirmation. All three local engines share Computer & context. Includes 39 image recipes and 177 primary variants and wider MTP companion discovery.
+- **Project agents:** delegate to a ready local audio model or supported configured API audio model; audio is stored in its child chat and linked to the parent. Cloud delegation requires approval. Cross-chat audio bytes are not automatically shared.
+- **Reliability:** cancel preparation, inference and series safely, preserve completed outputs, reject disabled API models and unsupported/empty audio replies, fix long WAV exports, material loading, native SQLite startup contention and Windows CI checks.
+- **Live text follow-ups:** add instructions while a text-model task is working; requests are retained and delivered at safe model/tool boundaries with measured active durations.
 
-See the [0.7.0 release notes](docs/release-notes/0.7.0.md).
+See the [0.7.1 beta release notes](docs/release-notes/0.7.1.md) and [original 0.7.0 beta notes](docs/release-notes/0.7.0.md).
 
 ## What's new in 0.6.1
 
@@ -160,7 +162,7 @@ See the [0.6.0 release notes](docs/release-notes/0.6.0.md), [architecture](docs/
 | **Operating system** | Windows x64 (Tauri 2 + WebView2) |
 | **Local inference** | Native CosmoCode engine powered by a [verified llama.cpp runtime](src-tauri/resources/llama/README.md) with direct GGUF library & Hugging Face support (and read-only reuse of existing local GGUF stores). Weights and optional runtime binaries are separate downloads. |
 | **Cloud APIs** | OpenRouter, Google Gemini, OpenAI, DeepSeek, xAI Grok, and custom OpenAI-compatible endpoints (billed directly by your provider) |
-| **Voice and audio** | Local Whisper CPU transcription, compatible provider audio input and optional audio.cpp music/sound generation. See [Audio](docs/audio.md). |
+| **Voice and audio** | Local Whisper CPU speech transcription, verified provider audio input, optional audio.cpp and supported cloud music/sound generation, playback and export. See [Audio](docs/audio.md). |
 
 Model capabilities — including tool calling, reasoning controls, and context limits — depend on the selected model, provider, and runtime version. Speed and cost figures shown in the app are estimates and may differ from actual performance or provider billing.
 

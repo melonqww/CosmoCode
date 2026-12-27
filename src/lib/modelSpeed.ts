@@ -25,12 +25,14 @@ export type SpeedSample = {
   effectiveRuntime?: Record<string,unknown>;
 };
 export type ImageSpeedSample = {model:string;digest:string;width:number;height:number;steps:number;generationMs:number;count:number;updatedAt:number;mode?:"cli"|"resident-series"};
+export type AudioSpeedSample={model:string;identity:string;durationMs:number;batchCount:number;format:string;generationMs:number;samples:number;updatedAt:number};
 export type SpeedData = {
   device: string;
   deviceInfo?: { ramGB?: number; gpus?: { totalGB?: number }[] };
   engineVersion?: string | null;
   samples: SpeedSample[];
   imageSamples?: ImageSpeedSample[];
+  audioSamples?: AudioSpeedSample[];
   profiles?: Record<string, Record<string, number>>;
   speech?: { threads?: number };
   thinking?: Record<string, { enabled: boolean; level?: string }>;
@@ -223,4 +225,9 @@ export function measuredImageSpeed(model:LocalModel|undefined,data:SpeedData|nul
  if(!model?.digest)return null;
  const mode=data?.profiles?.[model.name]?.image_reuse===1?"resident-series":"cli";
  return (data?.imageSamples??[]).filter(s=>(s.mode??"cli")===mode&&s.model===model.name&&s.digest===model.digest&&Number.isFinite(s.generationMs)&&s.generationMs>0&&s.count>0&&s.width>0&&s.height>0&&s.steps>0).sort((a,b)=>b.updatedAt-a.updatedAt)[0]??null;
+}
+
+export function measuredAudioSpeed(model:string,caps:import("./audio/types").AudioCapabilities,settings:import("./audio/types").AudioSettings,data:SpeedData|null):AudioSpeedSample|null{
+ if(!caps.generator||!caps.timingIdentity)return null;const durationMs=caps.duration?Math.round((settings.duration??caps.defaultDuration??0)*1000):0;
+ return (data?.audioSamples??[]).find(s=>s.model===model&&s.identity===caps.timingIdentity&&s.durationMs===durationMs&&s.batchCount===(settings.count??1)&&s.format===(settings.outputFormat??caps.formats[0])&&Number.isFinite(s.generationMs)&&s.generationMs>0&&s.samples>0)??null;
 }

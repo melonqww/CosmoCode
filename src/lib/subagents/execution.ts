@@ -1,3 +1,5 @@
+import {generateAudioBatch,createAudioGeneration,loadAudioCapabilities,type AudioRecord,type AudioGenerationState} from "../audio";
+import {knownAudioModelRef} from "../audio/apiCapabilities";
 import {imageBudgetState} from "../imageGeneration/budget";
 import { resolveSubagentReasoning } from "./reasoning";
 import { invoke } from "@tauri-apps/api/core";
@@ -168,7 +170,9 @@ export async function runSubagentTask(params: {
   const messagesToParent: SubagentParentMessage[] = [...(existingChat?.subagent?.messagesToParent ?? [])];
   const collectedArtifacts: DocumentArtifact[] = [...(existingChat?.subagent?.artifacts ?? [])];
   const collectedImages: GeneratedImageRecord[] = [...(existingChat?.subagent?.generatedImages ?? [])];
+  const collectedAudio:AudioRecord[]=[...(existingChat?.subagent?.generatedAudio??[])];
   let liveImageGeneration: ImageGenerationState | undefined;
+  let liveAudioGeneration:AudioGenerationState|undefined;
   let answer = "";
   let thinking = "";
   let liveContext = existingChat?.contextUsed ?? 0;
@@ -192,7 +196,9 @@ export async function runSubagentTask(params: {
     },
     activity: assistantActivity.map((e) => ({ ...e })),
     ...(liveImageGeneration ? { imageGeneration: liveImageGeneration } : {}),
+    ...(liveAudioGeneration?{audioGeneration:liveAudioGeneration}:{}),
     ...(collectedImages.length > 0 ? { generatedImages: [...collectedImages] } : {}),
+    ...(collectedAudio.length?{generatedAudio:[...collectedAudio]}:{}),
     ...(projectFolders(host.project).length > 0 ? { checkpointId: subagentRequestId } : {}),
     ...(collectedSources.length > 0 ? { sources: [...collectedSources] } : {}),
   });
@@ -240,6 +246,7 @@ export async function runSubagentTask(params: {
             messagesToParent: [...messagesToParent],
             artifacts: [...collectedArtifacts],
             ...(collectedImages.length > 0 ? { generatedImages: [...collectedImages] } : {}),
+    ...(collectedAudio.length?{generatedAudio:[...collectedAudio]}:{}),
             createdAt: now,
             finishedAt,
           },
@@ -286,6 +293,7 @@ export async function runSubagentTask(params: {
             messagesToParent: [...messagesToParent],
             artifacts: [...collectedArtifacts],
             ...(collectedImages.length > 0 ? { generatedImages: [...collectedImages] } : {}),
+    ...(collectedAudio.length?{generatedAudio:[...collectedAudio]}:{}),
             finishedAt,
           },
         };
@@ -306,6 +314,8 @@ export async function runSubagentTask(params: {
         messagesToParent: [...messagesToParent],
         artifacts: [...collectedArtifacts],
         ...(collectedImages.length > 0 ? { generatedImages: [...collectedImages] } : {}),
+    ...(collectedAudio.length?{generatedAudio:[...collectedAudio]}:{}),
+        audioGeneration:liveAudioGeneration,
         stepCount,
       },
       subStatus === "completed"
@@ -339,9 +349,19 @@ export async function runSubagentTask(params: {
     syncChildChat("running");
 
     const roots = projectFolders(host.project);
-    await invoke("begin_model_task", { requestId: subagentRequestId, model: targetModel }).catch(() => {});
-    modelRegistered = true;
-
+    const audioCaps=await loadAudioCapabilities(targetModel);
+    if(!audioCaps.generator){await invoke("begin_model_task", { requestId: subagentRequestId, model: targetModel }).catch(() => {});modelRegistered=true;}
+    if((targetModel.startsWith("audio-gen:")||knownAudioModelRef(targetModel))&&!audioCaps.generator)throw new Error(t("Selected audio model is unavailable. Choose a music or sound model."));
+    if(audioCaps.generator){
+      if(forwardedAttachments.length||forwardedProjectPaths.length)throw new Error(t("Audio generation subagents accept text prompts only."));
+      if(targetModel.startsWith("api:")){const allowed=await host.requestToolApproval({name:"api_budget",args:{model:targetModel,duration:args.audioDuration??audioCaps.defaultDuration??null},reason:t("Cloud audio generation may incur provider charges. Continue?")},subagentRequestId,rawName);if(!allowed)throw new Error(t("Cloud audio generation was not approved."));}
+      if(isCanceled())throw new Error(t("Генерация остановлена"));
+      liveAudioGeneration={...createAudioGeneration(targetModel,rawTask,{duration:typeof args.audioDuration==="number"?args.audioDuration:undefined,count:typeof args.audioCount==="number"?args.audioCount:undefined,outputFormat:typeof args.outputFormat==="string"?args.outputFormat.toLowerCase():undefined},audioCaps),subagent:{id:subagentChatId,chatId:subagentChatId,name:rawName}};
+      syncChildChat("running");
+      try{await generateAudioBatch(subagentRequestId,subagentChatId,liveAudioGeneration,audioCaps,next=>{liveAudioGeneration=next;for(const slot of next.slots)if(slot.audio&&!collectedAudio.some(a=>a.id===slot.audio!.id))collectedAudio.push(slot.audio);syncChildChat("running");},isCanceled);}catch(error){if(liveAudioGeneration)liveAudioGeneration={...liveAudioGeneration,active:false};throw error;}
+      if(isCanceled())throw new Error(t("Генерация остановлена"));liveAudioGeneration=undefined;answer=t("Аудио готово");if(flushTimer){clearTimeout(flushTimer);flushTimer=undefined;}syncChildChat("completed",undefined,Date.now());
+      return {subagentId:subagentChatId,chatId:subagentChatId,name:rawName,model:targetModel,modelDisplayName:targetDisplayName,effort,contextLimit,status:"completed",completed:true,filesCreated:[],filesModified:[],toolErrors:[],answer,messagesToParent:[],artifacts:[],generatedAudio:[...collectedAudio],note:"Audio generation completed; the native audio artifact is linked to the parent reply."};
+    }
     const imageCaps = await loadImageModelCapabilities(targetModel, host.settings.apiProvider);
     if (imageCaps.isImageGenerator) {
       const requestedSettings = normalizeImageSettings(

@@ -13,6 +13,7 @@ export type HfModel = {
   task: string;
   downloads: number;
   gated: boolean;
+  license?: string;
   censorship?: string;
   format?: string;
   languages?: string[];

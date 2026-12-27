@@ -9,7 +9,7 @@ export function collectChatMaterials(messages:Message[],stored:GeneratedImageRec
   for(const [messageIndex,message] of messages.entries()){
     if(message.supersededBy)continue;
     const date=message.sentAt??0;
-    for(const audio of message.generatedAudio??[])entries.set("audio:"+audio.path,{key:"audio:"+audio.path,name:audio.prompt||audio.path,date:audio.createdAt||date,origin:"model",model:audio.model,kind:"audio",audio});
+    for(const audio of [...(message.generatedAudio??[]),...(message.activity??[]).flatMap(e=>e.subagent?.generatedAudio??[])])entries.set("audio:"+audio.path,{key:"audio:"+audio.path,name:audio.prompt||audio.path,date:audio.createdAt||date,origin:"model",model:audio.model,kind:"audio",audio});
     for(const image of [...(message.generatedImages??[]),...(message.activity??[]).flatMap(e=>e.subagent?.generatedImages??[])])entries.set(image.path,{key:image.path,name:image.prompt||image.path.split("/").pop()||"",date:image.createdAt||date,origin:image.editedByUser||image.userProvided?"user":"model",model:image.model||"",kind:"image",image});
     for(const event of message.activity??[]){
       for(const document of [...(event.artifact?[event.artifact]:[]),...(event.subagent?.artifacts??[])])entries.set("doc:"+document.id,{key:"doc:"+document.id,name:document.name,date:document.createdAt||date,origin:"model",model:document.model||(event.subagent?.artifacts?.some(a=>a.id===document.id)?event.subagent.model:message.model)||"",kind:"document",document});

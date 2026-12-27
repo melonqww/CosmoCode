@@ -21,5 +21,5 @@ export function nativeErrorMessage(reason: unknown): string {
    return t("Ошибка операции с изображением ({{code}}).",{code});
  }
  const text=reason instanceof Error?reason.message:String(reason);
- return labels[text]?t(labels[text]):text;
+ return labels[text]?t(labels[text]):text.startsWith("audio_")?t(text):text;
 }

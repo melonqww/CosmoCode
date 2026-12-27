@@ -5,7 +5,7 @@ Reference guide for CosmoCode's public GitHub repository metadata, brand assets,
 ## 1. Repository Metadata (GitHub About)
 
 - **Short Description (EN):**
-  > Personal AI workspace for Windows: local models & cloud APIs, image creation/editing, Obsidian, documents, and project tools.
+  > Personal AI workspace for Windows: local models & cloud APIs, image creation/editing, music and sound generation, Obsidian, documents, and project tools.
 - **Website:** Link to the latest GitHub Release or project landing page once published.
 - **GitHub Topics:**
   `ai-workspace`, `local-llm`, `llama-cpp`, `tauri`, `windows`, `obsidian`, `mcp`, `huggingface`, `gguf`, `desktop-app`, `open-source`, `rust`

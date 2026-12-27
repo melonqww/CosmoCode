@@ -27,6 +27,7 @@ import {
 } from "../../lib/speechModels";
 import { RepositoryDownloadAction, ModelFolderButton } from "./RepositoryDownload";
 import { CatalogSelect } from "../ui/CatalogSelect";
+import { CatalogCardHeader, CatalogCardQuantization, CatalogCardFooter, catalogModelSize } from "./CatalogCardLayout";
 
 export function HfModelCard({
   entry,
@@ -120,11 +121,12 @@ export function HfModelCard({
     };
   })();
   const taskLabel: Record<string, string> = {
-    "text-to-image": "Генерация картинок",
+    "text-to-image": "Генерация изображений",
     "text-to-video": "Генерация видео",
-    "text-to-audio": "Генерация аудио",
+    "text-to-audio": "Генерация звуков",
     "automatic-speech-recognition": "Расшифровка аудио",
   };
+  const license = model.license || "";
   const href = entry.id.startsWith("local:") ? null : `https://huggingface.co/${model.id}`;
   async function open(event?: MouseEvent<HTMLAnchorElement>) {
     event?.preventDefault();
@@ -138,25 +140,11 @@ export function HfModelCard({
   }
   return (
     <article className="catalog-model-card">
-      <div className="catalog-model-header">
-        <div className="catalog-model-mark" aria-hidden="true">
-          {model.family === "Qwen" ? "Q" : model.name[0]?.toUpperCase()}
-        </div>
-        <div className="catalog-model-identity">
-          <h2>
-            {href ? (
-              <a href={href} onClick={open} data-tooltip={t("Открыть модель на Hugging Face")}>
-                {model.name}
-              </a>
-            ) : (
-              model.name
-            )}
-          </h2>
-        </div>
-      </div>
-      <p className="catalog-model-description">
-        {entry.localTag ? t("Установлена локально.") : model.id.split("/")[0]}
-      </p>
+      <CatalogCardHeader
+        mark={model.family === "Qwen" ? "Q" : model.name[0]?.toUpperCase()}
+        title={href ? <a href={href} onClick={open} data-tooltip={t("Открыть модель на Hugging Face")}>{model.name}</a> : model.name}
+        provider={entry.localTag ? t("Установлена локально.") : model.id.split("/")[0]}
+      />
       <div className="catalog-model-tags">
         {displayBillions > 0 && (
           <span
@@ -187,7 +175,7 @@ export function HfModelCard({
           </span>
         )}
         <span>{t(model.family)}</span>
-        {isImage && <span>{t("Генерация картинок")}</span>}
+        {isImage && <span>{t("Генерация изображений")}</span>}
         {(model.format || (!isImage && (entry.localTag || model.variants.length > 0))) && (
           <span>{model.format || "GGUF"}</span>
         )}
@@ -211,7 +199,7 @@ export function HfModelCard({
             {loadInfo.label}
           </span>
         )}
-        {isImage && <ImageSpeedValue sample={measuredImageSpeed(found,speedData)}/>}
+        {isImage && measuredImageSpeed(found,speedData) && <ImageSpeedValue sample={measuredImageSpeed(found,speedData)}/>}
         {(model.imageCompanionBytes ?? 0) > 0 && <span data-tooltip={t("Required compatible VAE and text encoder; download after primary model")}>{t("Additional files: {{size}} GiB",{size:((model.imageCompanionBytes ?? 0)/1024**3).toLocaleString(locale(),{maximumFractionDigits:1})})}</span>}
         {isImage && model.imageCompanionsRequired && !(model.imageCompanionBytes ?? 0) && <span data-tooltip={t("Compatible companion sizes are checked after primary installation.")}>{t("Additional files required")}</span>}
         {modelCompatible && !variantIncompatible && selectedSpeed && (
@@ -234,16 +222,15 @@ export function HfModelCard({
         {model.censorship === "censored" && <span>{t("С цензурой")}</span>}
       </div>
       {variants.length > 0 && (
-        <div className="catalog-variant">
-          <span>{isImage?t("Weight variant"):t("Квантование")}</span>
-          <CatalogSelect
-            label={isImage?t("Weight variant"):t("Квантование {{name}}", { name: model.name })}
+        <CatalogCardQuantization
+            name={model.name}
             value={variant?.quant ?? ""}
             onChange={setChoice}
             options={variants.map((item) => {
               if (!item.complete) {
                 return { value: item.quant, label: `${item.quant} · ${t("Несовместим")}` };
               }
+              if (isImage) return { value:item.quant, label:item.quant };
               const speed = estimateVariantSpeed(item.quant, item.bytes);
               if (speed) {
                 return {
@@ -254,7 +241,6 @@ export function HfModelCard({
               return { value: item.quant, label: item.quant };
             })}
           />
-        </div>
       )}
       {found?.mtpStatus && !isImage && <OptionalMtpBanner model={found} runtimeReady={setup.runtimeExternalMtp && (found.mtpExternalFormat!=="nextn" || setup.runtimeExternalNextnMtp)} onInstalled={()=>setup.refresh(true)}/>}
       {found && !!found.missingComponents?.length && <MissingComponentsBanner model={found.name} components={found.missingComponents} onInstalled={()=>setup.refresh(true)}/>}
@@ -286,32 +272,15 @@ export function HfModelCard({
           {t("Не удалось скачать модель: {{error}}", { error: job.error ?? "" })}
         </p>
       )}
-      <footer className="catalog-model-footer">
-        <div className="catalog-model-size">
-          <strong>
-            {bytes
-              ? `${(bytes / 1024 ** 3).toLocaleString(locale(), { maximumFractionDigits: 2 })} ${t("ГБ")}`
-              : estimatedBytesForLoad && installable
-                ? `≈ ${(estimatedBytesForLoad / 1024 ** 3).toLocaleString(locale(), { maximumFractionDigits: 2 })} ${t("ГБ")}`
-                : files.loading
-                  ? t("Уточняем размер…")
-                  : installable
-                    ? t("Размер неизвестен")
-                    : t(taskLabel[model.task] ?? "Страница модели")}
-          </strong>
-          <small>
-            {t(
-              found || model.libraryId
-                ? "На диске"
-                : installable
-                  ? bytes
-                    ? (isImage?"Model file size":"Размер файлов GGUF")
-                    : (isImage?"Estimated model file size":"Примерный размер GGUF")
-                  : "Страница модели",
-            )}
-          </small>
-        </div>
-        <div className="catalog-model-actions">
+      <CatalogCardFooter
+        size={bytes ? catalogModelSize(bytes)
+          : estimatedBytesForLoad && installable ? "≈ " + catalogModelSize(estimatedBytesForLoad)
+          : files.loading ? t("Уточняем размер…")
+          : installable ? t("Размер неизвестен") : t(taskLabel[model.task] ?? "Страница модели")}
+        description={t(found || model.libraryId ? "На диске" : installable
+          ? bytes ? (isImage && model.format !== "GGUF" ? "Model file size" : "Размер файлов GGUF")
+          : (isImage ? "Estimated model file size" : "Примерный размер GGUF") : "Страница модели")}
+      >
           {model.libraryId ||
           (!installable && !model.speechFiles?.length) ||
           (!setup.connected && !isImage && !entry.localTag && !model.speechFiles?.length) ? (
@@ -371,20 +340,25 @@ export function HfModelCard({
                 !!setup.starting ||
                 !!setup.deleting ||
                 model.gated ||
+                (isImage && variant?.bytes == null) ||
                 !variant?.complete ||
                 files.loading ||
                 !!files.error
               }
               onClick={() => {
-                if (isImage && !window.confirm(t("Скачать модель {{model}}? Размер основных весов: {{size}} байт. Проверьте лицензию на странице модели. Дополнительные файлы скачиваются отдельно.",{model:model.name,size:variant?.bytes?.toLocaleString(locale())??"?"}))) return;
+                if (isImage && (variant?.bytes == null || variant.bytes > 500_000_000 || !["mit","apache-2.0","bsd-2-clause","bsd-3-clause","cc-by-4.0"].includes(license.toLowerCase()))) {
+                  if (!window.confirm(t("Confirm image download: {{model}} · {{size}} · {{license}}. Additional files are separate.", {
+                    model:model.name, size:variant?.bytes == null ? t("Размер неизвестен") : catalogModelSize(variant.bytes),
+                    license:license && license !== "other" ? license : t("Publisher terms"),
+                  }))) return;
+                }
                 void setup.start(tag);
               }}
             >
               {t(setup.starting === tag ? "Подготовка…" : "Скачать модель")}
             </button>
           )}
-        </div>
-      </footer>
+      </CatalogCardFooter>
     </article>
   );
 }

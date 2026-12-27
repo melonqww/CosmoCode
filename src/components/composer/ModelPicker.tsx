@@ -20,7 +20,8 @@ import { HardwareBadge } from "../models/HardwareAdvice";
 import { ThinkingControls } from "../models/ThinkingControls";
 import { ImageGenerationControls } from "../models/ImageGenerationControls";
 import {AudioGenerationControls} from "../models/AudioGenerationControls";
-import {useAudioCapabilities} from "../../lib/audio";
+import {apiAudioKind} from "../../lib/audio/apiCapabilities";
+import {useAudioCapabilities,useAudioSettings} from "../../lib/audio";
 import {
   formatImageSettingsBadge,
   useImageGenerationSettings,
@@ -79,12 +80,13 @@ export function ModelPicker({
   const activeModelId = chatModel(selectedChat, settings.localModel);
   const sdEngine = useSdRuntimeStatus();
   const imageCaps = useImageModelCapabilities(activeModelId, settings.apiProvider);
-  const audioCaps=useAudioCapabilities(activeModelId);
+  const audioCaps=useAudioCapabilities(activeModelId,settings.apiProvider);
+  const [audioSettings]=useAudioSettings(activeModelId,audioCaps);
   const [imageSettings] = useImageGenerationSettings(activeModelId, imageCaps);
   const imageBadge = formatImageSettingsBadge(imageSettings, imageCaps);
   const effectiveBadge = imageCaps.isImageGenerator
     ? (imageBadge ?? (imageCaps.supportsReasoning ? activeThinkingBadge : null))
-    : activeThinkingBadge;
+    : audioCaps.generator?(audioCaps.duration?`${audioSettings.duration??audioCaps.defaultDuration??0} ${t("sec.")}${(audioSettings.count??1)>1?` · ×${audioSettings.count}`:""}`:audioSettings.outputFormat?.toUpperCase()):activeThinkingBadge;
   const [registryByBase, setRegistryByBase] = useState<Record<string, Record<string, ModelModalities>>>({});
 
   useEffect(() => {
@@ -165,7 +167,7 @@ export function ModelPicker({
                 const allApiModels = getEnabledApiModels(settings.apiProvider).filter(item=>{
                   const base=(settings.apiProvider?.providers?.[item.preset]?.baseUrl||(item.preset===settings.apiProvider?.preset?settings.apiProvider?.baseUrl:"")||"").trim().replace(/\/+$/,"");
                   const modalities=resolveApiModelModalities(item.preset,item.modelId,settings.apiProvider,registryByBase[base]);
-                  return !modalities.output.length||modalities.output.some(value=>value!=="audio");
+                  return !!apiAudioKind(item.preset,item.modelId,base)||(!modalities.output.length||modalities.output.some(value=>value!=="audio"));
                 });
                 if (allApiModels.length === 0) {
                   return (
@@ -221,10 +223,10 @@ export function ModelPicker({
                               <span>
                                 <strong>{formatApiModelName(item.modelId)}</strong>
                                 <span className="model-option-meta-row">
-                                  <small>{item.presetLabel} · API</small>
+                                  <small>{item.presetLabel} · API{apiAudioKind(item.preset,item.modelId,itemBase)?" · "+t(apiAudioKind(item.preset,item.modelId,itemBase)==="music"?"Музыка":"Звуковые эффекты"):""}</small>
                                   <ModelCapabilityIcons modalities={modalities} size="compact" />
                                 </span>
-                                <ApiModelPrice model={item.apiId} config={settings.apiProvider} />
+                                {!apiAudioKind(item.preset,item.modelId,itemBase)&&<ApiModelPrice model={item.apiId} config={settings.apiProvider} />}
                               </span>
                               {apiChosen && (
                                 <span className="model-check" aria-label={t("Выбрана")}>
@@ -246,7 +248,7 @@ export function ModelPicker({
               >
                 {t("Настроить API-провайдер")}
               </button>
-              {activeModelId.startsWith("api:") && (!imageCaps.isImageGenerator || imageCaps.supportsReasoning) && (
+              {activeModelId.startsWith("api:") && !audioCaps.generator && (!imageCaps.isImageGenerator || imageCaps.supportsReasoning) && (
                 <ThinkingControls
                   model={activeModelId}
                   connected={true}
@@ -296,7 +298,7 @@ export function ModelPicker({
                   isImageGen || isAudioGen || model.name.startsWith("gguf:") ||
                   model.name.startsWith("local:") ||
                   model.name.startsWith("local-image:");
-                const unavailableTooltip = model.readiness==="missing-audio-model" ? t("Audio model files missing") : needsAudioRuntime ? t("Нужен аудиодвижок. Откройте каталог моделей.") : needsSdEngine
+                const unavailableTooltip = model.readiness==="missing-audio-model" ? t("Audio model files missing") : needsAudioRuntime ? t("Нужен аудиодвижок. Откройте «Компьютер и контекст» в настройках.") : needsSdEngine
                   ? t("Для запуска нужен диффузионный движок. Установите его в настройках моделей.")
                   : incomplete
                     ? t("Не хватает файлов ({{count}}). Откройте настройки или каталог моделей, чтобы установить их.", {
@@ -357,7 +359,7 @@ export function ModelPicker({
               >
                 {t("Открыть каталог моделей")}
               </button>
-              {!activeModelId.startsWith("api:") && (!imageCaps.isImageGenerator || imageCaps.supportsReasoning) && (
+              {!activeModelId.startsWith("api:") && !audioCaps.generator && (!imageCaps.isImageGenerator || imageCaps.supportsReasoning) && (
                 <ThinkingControls
                   model={activeModelId}
                   connected={modelSetup.connected || activeModelId.startsWith("gguf:")}
@@ -368,7 +370,7 @@ export function ModelPicker({
               {!activeModelId.startsWith("api:") && imageCaps.isImageGenerator && sdEngine.status.installed && (
                 <ImageGenerationControls model={activeModelId} capabilities={imageCaps} />
               )}
-              {!activeModelId.startsWith("api:")&&audioCaps.generator&&<AudioGenerationControls model={activeModelId} capabilities={audioCaps}/>}
+              {audioCaps.generator&&<AudioGenerationControls model={activeModelId} capabilities={audioCaps} speedData={speedCache.data}/>}
               {!activeModelId.startsWith("api:") && imageCaps.isImageGenerator && !sdEngine.loading && !sdEngine.status.installed && (
                 <p className="model-menu-empty">
                   {t("Для запуска нужен диффузионный движок. Установите его в настройках моделей.")}
@@ -376,6 +378,7 @@ export function ModelPicker({
               )}
             </>
           )}
+          {modelMenuTab === "api" && audioCaps.generator && <AudioGenerationControls model={activeModelId} capabilities={audioCaps} speedData={speedCache.data}/>}
         </div>
       )}
     </div>

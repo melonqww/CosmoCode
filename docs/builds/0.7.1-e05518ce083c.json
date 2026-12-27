@@ -1,0 +1,117 @@
+{
+  "version": "0.7.1",
+  "suggestedTag": "v0.7.1-beta",
+  "profile": "release/LTO",
+  "architecture": "Windows x64",
+  "localBuild": true,
+  "published": false,
+  "signed": false,
+  "dirtySource": true,
+  "baseCommit": "ce72efc7eb10d27ce38096cd99d76978661275f2",
+  "preReceiptSourceTree": "5bfc0e5eee72733f14f92fad2a89040347952d90",
+  "builtAtUtc": "2026-12-27T12:35:50.699Z",
+  "artifacts": [
+    {
+      "file": "CosmoCode_0.7.1_x64-setup.exe",
+      "sha256": "e05518ce083c111f47293ba92b1297084bb0111f12671406d72fc997cc3d2dec",
+      "bytes": 57587511,
+      "authenticode": "NotSigned",
+      "productVersion": "0.7.1",
+      "fileVersion": "0.7.1"
+    },
+    {
+      "file": "CosmoCode.exe (actual NSIS payload)",
+      "sha256": "509303e2787c6937c3af664b3f9d9c069d58c237bb82826837b618ba490d3a61",
+      "bytes": 32299008,
+      "authenticode": "NotSigned",
+      "productVersion": "0.7.1",
+      "fileVersion": "0.7.1"
+    }
+  ],
+  "nsis": {
+    "installerSha256": "e05518ce083c111f47293ba92b1297084bb0111f12671406d72fc997cc3d2dec",
+    "decompressedBytes": 281337956,
+    "headerBytes": 1243808,
+    "packagedExeOffset": 1362502,
+    "packagedExeSha256": "509303e2787c6937c3af664b3f9d9c069d58c237bb82826837b618ba490d3a61",
+    "packagedExeSize": 32299008,
+    "markerNormalized": "UNK to NSS only",
+    "payloadChunks": 3823,
+    "resourceFiles": 5779,
+    "resourceBytes": 257784953,
+    "matchedAllManifestResources": true,
+    "resourceManifestSha256": "f6c3532a3720de11ede815460aa22de1016d37afe49432167550f305ce443683"
+  },
+  "verification": {
+    "versionManifestsSynchronized": true,
+    "lockedCargoMetadata": "0.7.1",
+    "typeScriptAndProductionBundle": true,
+    "targetedOfflineRegression": {
+      "app-updater": {
+        "passed": 5,
+        "failed": 0
+      },
+      "storage": {
+        "passed": 1,
+        "failed": 0
+      },
+      "audio": {
+        "passed": 32,
+        "failed": 0
+      }
+    },
+    "nativeUpdater": {
+      "passed": 11,
+      "failed": 0,
+      "ignored": 2
+    },
+    "licenses": {
+      "npm": 479,
+      "rust": 339,
+      "releaseQuestions": 0
+    },
+    "installerFixtures": {
+      "callbacksEnRu": true,
+      "migration": true,
+      "prerequisites": true
+    },
+    "nativePayload": {
+      "isolated": true,
+      "adapterOk": true,
+      "imageCatalog": {
+        "invalidRejected": true,
+        "models": 39,
+        "verifiedDownloadTags": 177,
+        "weightsDownloaded": false
+      }
+    },
+    "nativeLocalAudio": {
+      "actualModel": "Stable Audio 3 Small SFX Q8_0",
+      "runtime": "audio.cpp v0.9.9 CPU 4 threads",
+      "durationSeconds": 1,
+      "generationMs": 8085,
+      "wavBytes": 176444,
+      "checks": 7,
+      "player": true,
+      "storage": true,
+      "progress": true,
+      "timing": true,
+      "paidRequests": 0
+    },
+    "previousFunctionalSource": "Unchanged from verified 0.7.0 beta.2 local candidate; only package metadata, lockfiles and documentation changed here.",
+    "priorCandidateBuild": "0.7.0-3985314aa70e.json",
+    "priorCandidateVerification": "75/75 offline suites, 531 PASS; Rust 317 PASS, 24 ignored; real local music/SFX and audio exports, native APIs mocked only; two live external news/image search smoke checks returned empty results. Full previous regression not repeated for version-only rebuild.",
+    "limitations": [
+      "No live paid Google/ElevenLabs generation; prior native mock only.",
+      "Project-wide raw audio sharing not fully exercised E2E.",
+      "No real clean-machine install/uninstall; actual payload and installer fixtures verified.",
+      "No Linux/macOS native run; no new model downloads or paid calls."
+    ]
+  },
+  "cleanup": {
+    "bytes": 1683576512,
+    "files": 1,
+    "scope": "Redundant 0.7.1 validation-only weight copy; original approved QA weight retained, generated WAV, receipts and profile preserved",
+    "sha256": "BFE435D2C5841868A7025433929EE250E51E491BE369A279F341221539C71841"
+  }
+}

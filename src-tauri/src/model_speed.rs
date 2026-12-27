@@ -266,6 +266,93 @@ fn image_rows(db: &Connection, device: &str, runtime: &str) -> Result<Vec<Value>
     rows.collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())
 }
+fn initialize_audio(db: &Connection) -> Result<(), String> {
+    db.execute_batch("CREATE TABLE IF NOT EXISTS audio_speed_samples(id TEXT PRIMARY KEY, model TEXT NOT NULL, identity TEXT NOT NULL, device TEXT NOT NULL, duration_ms INTEGER NOT NULL, batch_count INTEGER NOT NULL, format TEXT NOT NULL, ms INTEGER NOT NULL, updated_at INTEGER NOT NULL);").map_err(|e|e.to_string())
+}
+#[allow(clippy::too_many_arguments)] // Same explicit immutable identity/settings as the image measurements.
+fn record_audio(
+    db: &Connection,
+    id: &str,
+    model: &str,
+    identity: &str,
+    device: &str,
+    duration_ms: u64,
+    count: u32,
+    format: &str,
+    ms: u64,
+    updated_at: u64,
+) -> Result<(), String> {
+    initialize_audio(db)?;
+    if ms == 0 || count == 0 || count > 4 {
+        return Ok(());
+    }
+    db.execute("INSERT OR IGNORE INTO audio_speed_samples(id,model,identity,device,duration_ms,batch_count,format,ms,updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",params![id,model,identity,device,duration_ms as i64,count,format,ms as i64,updated_at as i64]).map_err(|e|e.to_string())?;
+    Ok(())
+}
+#[allow(clippy::too_many_arguments)]
+pub fn save_audio(
+    app: &tauri::AppHandle,
+    record: &crate::audio_inference::AudioRecord,
+    identity: &str,
+    device: &str,
+    duration_ms: u64,
+    count: u32,
+    format: &str,
+    ms: u64,
+) -> Result<(), String> {
+    let db = crate::storage::workspace_db(&crate::storage::root(app)?)?;
+    record_audio(
+        &db,
+        &record.id,
+        &record.model,
+        identity,
+        device,
+        duration_ms,
+        count,
+        format,
+        ms,
+        record.created_at,
+    )?;
+    let _ = app.emit("cosmocode-model-speed-updated", ());
+    Ok(())
+}
+fn audio_rows(db: &Connection, device: &str) -> Result<Vec<Value>, String> {
+    initialize_audio(db)?;
+    let mut stmt=db.prepare("SELECT model,identity,duration_ms,batch_count,format,AVG(ms),COUNT(*),MAX(updated_at) FROM audio_speed_samples WHERE device=?1 GROUP BY model,identity,duration_ms,batch_count,format ORDER BY MAX(updated_at) DESC LIMIT 500").map_err(|e|e.to_string())?;
+    let rows=stmt.query_map(params![device],|row|Ok(json!({"model":row.get::<_,String>(0)?,"identity":row.get::<_,String>(1)?,"durationMs":row.get::<_,i64>(2)?,"batchCount":row.get::<_,u32>(3)?,"format":row.get::<_,String>(4)?,"generationMs":row.get::<_,f64>(5)?,"samples":row.get::<_,i64>(6)?,"updatedAt":row.get::<_,i64>(7)?}))).map_err(|e|e.to_string())?;
+    rows.collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())
+}
+#[cfg(test)]
+#[test]
+fn audio_timing_is_scoped_to_device_identity_duration_count_and_format() {
+    let db = Connection::open_in_memory().unwrap();
+    for (id, device, duration, count, format, ms) in [
+        ("a", "one", 1000, 2, "wav", 8000),
+        ("b", "one", 1000, 2, "wav", 10000),
+        ("c", "two", 1000, 2, "wav", 50000),
+        ("d", "one", 8000, 1, "mp3", 60000),
+    ] {
+        record_audio(
+            &db,
+            id,
+            "local-audio",
+            "digest",
+            device,
+            duration,
+            count,
+            format,
+            ms,
+            5,
+        )
+        .unwrap();
+    }
+    let rows = audio_rows(&db, "one").unwrap();
+    assert_eq!(rows.len(), 2);
+    let row = rows.iter().find(|r| r["batchCount"] == 2).unwrap();
+    assert_eq!(row["generationMs"], 9000.);
+    assert_eq!(row["samples"], 2);
+}
 #[tauri::command]
 pub async fn model_speed_history(app: tauri::AppHandle) -> Result<Value, String> {
     let mut data = machine().await?;
@@ -277,7 +364,7 @@ pub async fn model_speed_history(app: tauri::AppHandle) -> Result<Value, String>
     data["speech"] = crate::storage::preference(&app, crate::speech::SETTINGS_KEY)?;
     data["thinking"] = crate::storage::preference(&app, "cosmocode.thinking-controls.v1")?;
     let device = data["device"].as_str().unwrap_or_default().to_owned();
-    let (samples, image_samples) =
+    let (samples, image_samples, audio_samples) =
         tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
             let db = crate::storage::workspace_db(&crate::storage::root(&app)?)?;
             let runtime = current_image_runtime_identity(&app);
@@ -287,12 +374,14 @@ pub async fn model_speed_history(app: tauri::AppHandle) -> Result<Value, String>
                     .map(|id| image_rows(&db, &device, &id))
                     .transpose()?
                     .unwrap_or_default(),
+                audio_rows(&db, &device)?,
             ))
         })
         .await
         .map_err(|e| e.to_string())??;
     data["samples"] = json!(samples);
     data["imageSamples"] = json!(image_samples);
+    data["audioSamples"] = json!(audio_samples);
     Ok(data)
 }
 // Opt-in debug verification exercises the real inference/meter/storage path.

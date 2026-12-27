@@ -12,4 +12,4 @@
 
 Runtime preparation can download verified dependencies. Generated adapters, vendor caches, test workspaces, and reports are excluded from Git.
 
-Audio: `checks/check-audio.mjs` tests audio input routing, generative settings, storage and UI; the pinned optional audio.cpp manifest and generation family specs are under `src-tauri/src/audio_inference/`.
+Audio: `checks/check-audio.mjs` tests audio input routing, generated clip settings, serial batch cancellation/retry, measured timing scopes, storage and UI; the pinned optional audio.cpp manifest and generation family specs are under `src-tauri/src/audio_inference/`.

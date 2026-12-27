@@ -187,6 +187,7 @@ export function ConversationMessages({
                   {message.role === "assistant" && message.run ? (
                     <AgentActivity
                       isImageJob={!!message.imageGeneration && !message.imageGeneration.subagent}
+                      isAudioJob={!!message.audioGeneration}
                       questions={(selectedChat?.userQuestions ?? []).filter(
                         (q) => q.requestId === message.id,
                       )}
@@ -246,7 +247,7 @@ export function ConversationMessages({
                       />
                     ) : null;
                   })()}
-                  {!!message.generatedAudio?.length&&<AudioGallery records={message.generatedAudio}/>}
+                  {(() => {const records=[...(message.generatedAudio??[]),...(message.activity??[]).flatMap(e=>e.subagent?.generatedAudio??[])];const states=[...(message.audioGeneration?[{...message.audioGeneration,active:message.audioGeneration.active&&!!message.run&&["running","waiting","compacting"].includes(message.run.status)}]:[]),...(message.activity??[]).flatMap(e=>e.subagent?.audioGeneration?[{...e.subagent.audioGeneration,active:e.subagent.audioGeneration.active&&e.subagent.status==="running"&&!!message.run&&["running","waiting","compacting"].includes(message.run.status)}]:[])];return records.length||states.length?<>{states.map((generation,index)=><AudioGallery key={generation.subagent?.id??index} records={[]} generation={generation}/>)}{!!records.length&&<AudioGallery records={[...new Map(records.map(a=>[a.path,a])).values()]}/>}</>:null;})()}
                   {message.plan && message.role === "assistant" ? (
                     <PlanCard
                       plan={message.plan}

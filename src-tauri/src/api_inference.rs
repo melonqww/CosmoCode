@@ -211,7 +211,11 @@ pub(crate) async fn test_connection_inner(
         let mut req = client.get(&url);
         let key = api_key.trim();
         if !key.is_empty() {
-            req = req.bearer_auth(key);
+            req = if base == "https://api.elevenlabs.io/v1" {
+                req.header("xi-api-key", key)
+            } else {
+                req.bearer_auth(key)
+            };
         }
         let resp = req
             .send()
@@ -270,6 +274,24 @@ pub(crate) async fn test_connection_inner(
                 model_contexts.entry(id).or_insert(ctx);
             }
             thinking_models.extend(google_thinking);
+        }
+        let audio_models = match base.as_str() {
+            "https://api.elevenlabs.io/v1" => crate::audio_inference::provider::ELEVEN_MODELS,
+            "https://generativelanguage.googleapis.com/v1beta/openai" => {
+                crate::audio_inference::provider::GOOGLE_MODELS
+            }
+            _ => &[],
+        };
+        for id in audio_models {
+            models.push((*id).into());
+            model_modalities.insert(
+                (*id).into(),
+                ModelModalities {
+                    input: vec!["text".into()],
+                    output: vec!["audio".into()],
+                    ..Default::default()
+                },
+            );
         }
         models.sort();
         models.dedup();

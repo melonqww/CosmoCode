@@ -52,6 +52,8 @@ export type AgentEvent = {
     messagesToParent?: { id: string; text: string; status?: string; sentAt: number }[];
     artifacts?: DocumentArtifact[];
     generatedImages?: import("./imageGeneration/types").GeneratedImageRecord[];
+    generatedAudio?: import("./audio").AudioRecord[];
+    audioGeneration?: import("./audio/types").AudioGenerationState;
     stepCount?: number;
   };
   id?: string;

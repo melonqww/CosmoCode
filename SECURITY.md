@@ -10,7 +10,7 @@ A useful private report includes the version or commit, prerequisites, reproduct
 
 ## System and scope
 
-CosmoCode 0.7.0 (beta) is a Windows desktop application. React renders the interface, Tauri/Rust handles native operations and storage, and a bundled Node adapter executes tools and integrations. A local llama.cpp server runs compatible GGUF models. Existing Ollama weight stores can be read without contacting an Ollama service. API inference, search, catalogs, runtime installation, and optional integrations can contact external services.
+CosmoCode 0.7.1 (beta) is a Windows desktop application. React renders the interface, Tauri/Rust handles native operations and storage, and a bundled Node adapter executes tools and integrations. A local llama.cpp server runs compatible GGUF models. Existing Ollama weight stores can be read without contacting an Ollama service. API inference, search, catalogs, runtime installation, and optional integrations can contact external services.
 
 Assets include project and vault files, conversations, credentials, download/update integrity, Git operations, and execution under the user's account. Application code, build scripts, packaging, and dependency preparation are within review scope. Third-party services are separate systems, but unsafe use of them by CosmoCode remains in scope.
 
@@ -56,4 +56,4 @@ The browser reuses a machine-installed signed Chromium candidate and reconstruct
 
 Project/chat/vault exclusions and category denials are enforced before retrieval. Restricted configuration disables shell/MCP/LSP routes that cannot enforce the same boundary. Historical user-visible messages are not deleted by these controls; only eligible context is forwarded. Never treat a beta or a fixture as an independent security audit.
 
-Audio attachment processing is local for transcription fallback; compatible API audio input uses the selected provider. Model weights and runtimes are separate, and exact model receipts and scoped generated audio identifiers are validated. Mid-task follow-ups retain existing permissions and do not interrupt tool call/result pairs.
+Audio attachment processing is local for transcription fallback; compatible API audio input uses the selected provider. Model weights and runtimes are separate, and exact model receipts and scoped generated audio identifiers are validated. Audio cloud routes use only supported native provider contracts, validated response bytes and bounded formats; no arbitrary returned media URL is fetched or automatically retried. Disabled model choices are checked before provider initiation. Generated audio files are confined to managed storage and linked chat records, not automatically exposed to unrelated project chats or other models as raw audio. Mid-task follow-ups retain existing permissions and do not interrupt tool call/result pairs.

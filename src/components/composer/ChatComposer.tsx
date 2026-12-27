@@ -1,5 +1,7 @@
 import { ImageSpeedValue } from "../models/ImageSpeedValue";
-import { measuredImageSpeed } from "../../lib/modelSpeed";
+import { measuredImageSpeed,measuredAudioSpeed } from "../../lib/modelSpeed";
+import {useAudioCapabilities,useAudioSettings} from "../../lib/audio";
+import {AudioSpeedValue} from "../models/AudioSpeedValue";
 import { useEffect, useMemo, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { CloseIcon } from "../ui/CloseIcon";
@@ -172,8 +174,10 @@ export function ChatComposer({
 }: ChatComposerProps) {
   const activeModelId = chatModel(selectedChat, modelPickerProps.settings.localModel);
   const imageCaps = useImageModelCapabilities(activeModelId, modelPickerProps.settings.apiProvider);
-  const hideContextMeter = imageCaps.isImageGenerator && !imageCaps.supportsContext;
-  const hideGenerationSpeed = imageCaps.isPureImageModel;
+  const audioCaps=useAudioCapabilities(activeModelId,modelPickerProps.settings.apiProvider);
+  const [audioSettings]=useAudioSettings(activeModelId,audioCaps);
+  const hideContextMeter = audioCaps.generator || (imageCaps.isImageGenerator && !imageCaps.supportsContext);
+  const hideGenerationSpeed = imageCaps.isPureImageModel||audioCaps.generator;
   const hasDraftUrls = useMemo(() => findUrlRanges(draft).length > 0, [draft]);
   const [ctrlHeld, setCtrlHeld] = useState(false);
   useEffect(() => {
@@ -205,7 +209,8 @@ export function ChatComposer({
 
   return (
     <div className="composer-area">
-      {hideGenerationSpeed && !isActiveApiModel && <div className="generation-speed"><ImageSpeedValue sample={measuredImageSpeed(modelPickerProps.modelSetup.models.find(model=>model.name===activeModelId),modelPickerProps.speedCache.data)}/></div>}
+      {audioCaps.generator&&<div className="generation-speed"><AudioSpeedValue sample={measuredAudioSpeed(activeModelId,audioCaps,audioSettings,modelPickerProps.speedCache.data)} count={audioSettings.count??1}/></div>}
+      {imageCaps.isPureImageModel && !isActiveApiModel && <div className="generation-speed"><ImageSpeedValue sample={measuredImageSpeed(modelPickerProps.modelSetup.models.find(model=>model.name===activeModelId),modelPickerProps.speedCache.data)}/></div>}
       {!hideGenerationSpeed && (
         <GenerationSpeed
           isApiModel={isActiveApiModel}

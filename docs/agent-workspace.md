@@ -1,4 +1,4 @@
-# Agent workspace in CosmoCode 0.7.0
+# Agent workspace in CosmoCode 0.7.1
 
 The **Test environment** is a disposable, app-managed workspace for a chat or agent. It is not a VM and does not replace the normal project shell.
 
@@ -29,6 +29,10 @@ Request a defensive security audit naturally in chat. The isolated model route o
 A site review issues a single TLS-validated HEAD through the existing DNS-pinned HTTPS broker, with no redirect following, response body, credentials or cookies sent. Only known header-policy observations, counts and status are retained. No external endpoint is accessed without an explicit user target and confirmation.
 
 A local report maps IDs to relative source locations. Optional model analysis receives only redacted IDs, rule descriptions, severities and line numbers, with no agent tools, prior chat, raw paths, URLs or source content. API analysis requires separate disclosure consent. Revoked project access or a deleted Test environment invalidates the current evidence. Audit is not penetration testing or an assurance of security; the normal project shell remains separate and is not an isolation boundary.
+
+## Audio generation in project chats
+
+Choose a ready local audio model or a supported configured API audio model with `spawn_subagent`. Local audio subagents can generate a bounded sequence of clips; a cloud generation delegates one request and requires explicit approval. Output is stored in the child chat, linked to the parent message and shown in Created. Generated audio is not automatically written into the project folder or sent as raw content to another model. Attach audio explicitly for analysis by a verified compatible input model; Whisper fallback is for speech. The parent/child integration was tested with synthetic native fixtures, not a complete live cloud project workflow.
 
 ## Live text follow-ups
 

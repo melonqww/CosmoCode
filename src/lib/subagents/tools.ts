@@ -5,7 +5,7 @@ export const spawnSubagentTool = {
   function: {
     name: "spawn_subagent",
     description:
-      "Spawn an isolated project subagent (or continue an existing one via subagentId) to perform a self-contained coding, research, or document creation task in the current project. Subagents have full project tools (read/edit code, commands, DOCX/PPTX/XLSX/PDF documents, web search, skills, MCP) but cannot spawn nested subagents. Only available in project chats.",
+      "Spawn an isolated project subagent (or continue an existing one via subagentId) to perform a self-contained coding, research, audio/image generation, or document creation task in the current project. Subagents have full project tools (read/edit code, commands, DOCX/PPTX/XLSX/PDF documents, web search, skills, MCP) but cannot spawn nested subagents. Only available in project chats.",
     parameters: {
       type: "object",
       properties: {
@@ -72,8 +72,10 @@ export const spawnSubagentTool = {
         outputFormat: {
           type: "string",
           description:
-            "Optional file format ONLY when delegating to an image-generation model that supports it (e.g. 'PNG', 'JPEG', 'WebP').",
+            "Optional file format for image or audio generation supported by the chosen model (e.g. PNG, MP3, WAV).",
         },
+        audioCount:{type:"integer",minimum:1,maximum:4,description:"Number of independent clips only when the local audio model allows multiple outputs. Cloud audio remains one request."},
+        audioDuration: {type:"number",minimum:0.5,maximum:120,description:"Requested duration in seconds ONLY for supported audio-generation models; some models determine duration themselves."},
         imageCount: {
           type: "integer",
           minimum: 1,

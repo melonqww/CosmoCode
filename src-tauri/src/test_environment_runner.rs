@@ -213,6 +213,30 @@ mod windows_runner {
             unsafe { DeleteProcThreadAttributeList(self.ptr) }
         }
     }
+    #[cfg(test)]
+    pub(super) fn host_is_elevated() -> Result<bool> {
+        unsafe {
+            let mut raw = null_mut();
+            check(
+                OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut raw),
+                "test host token",
+            )?;
+            let token = Handle(raw);
+            let mut elevated = 0u32;
+            let mut got = 0;
+            check(
+                GetTokenInformation(
+                    token.0,
+                    TokenElevation,
+                    (&mut elevated as *mut u32).cast(),
+                    4,
+                    &mut got,
+                ),
+                "test host elevation",
+            )?;
+            Ok(elevated != 0)
+        }
+    }
     fn token_check(process: HANDLE, sid: PSID) -> Result<()> {
         unsafe {
             let mut raw = null_mut();
@@ -1001,6 +1025,14 @@ pub(crate) use windows_runner::run;
 #[cfg(windows)]
 pub(crate) use windows_runner::{cleanup_profile, programs, run_program, Program};
 
+#[cfg(all(windows, test))]
+pub(crate) fn assert_standard_test_host() {
+    assert!(
+        !windows_runner::host_is_elevated().unwrap(),
+        "Native AppContainer tests require a non-elevated Windows process. Use tools/checks/check-rust-windows.ps1 on hosted CI."
+    );
+}
+
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;
@@ -1098,8 +1130,41 @@ mod tests {
         }
     }
     #[test]
+    fn elevated_worker_is_refused_before_execution() {
+        let _serial = TEST_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let f = Fixture::new();
+        let script = f.work.join("main.cjs");
+        fs::write(&script, "console.log('NON_ELEVATED_ONLY')").unwrap();
+        let result = run(
+            &f.stage,
+            &f.node,
+            &script,
+            &[],
+            &format!("{}.elevation", f.tag),
+            1024 * 1024,
+            Arc::new(AtomicBool::new(false)),
+            || true,
+        );
+        if windows_runner::host_is_elevated().unwrap() {
+            assert_eq!(result.unwrap_err(), "Elevated worker refused.");
+        } else {
+            let result = result.unwrap();
+            assert_eq!(result["exitCode"], 0, "{result}");
+            assert_eq!(
+                result["stdout"].as_str().unwrap().trim(),
+                "NON_ELEVATED_ONLY"
+            );
+        }
+    }
+
+    #[test]
     fn genuine_windows_worker() {
-        let _serial = TEST_LOCK.lock().unwrap();
+        super::assert_standard_test_host();
+        let _serial = TEST_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         std::env::set_var("COSMO_TEST_SECRET", "synthetic-canary-not-a-real-secret");
         struct EnvCleanup;
         impl Drop for EnvCleanup {
@@ -1149,7 +1214,10 @@ try{fs.readFileSync(process.argv[2]);c.outsideRead=true}catch{};try{fs.writeFile
     }
     #[test]
     fn typed_node_tests_and_python_os_scope() {
-        let _serial = TEST_LOCK.lock().unwrap();
+        super::assert_standard_test_host();
+        let _serial = TEST_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let f = Fixture::new();
         let test = f.work.join("sample.test.cjs");
         fs::write(&test,"const {test}=require('node:test');const assert=require('node:assert/strict');test('sum',()=>assert.equal(2+3,5));").unwrap();
@@ -1249,7 +1317,10 @@ print(json.dumps(c))"#).unwrap();
     }
     #[test]
     fn genuine_windows_limits_and_stop() {
-        let _serial = TEST_LOCK.lock().unwrap();
+        super::assert_standard_test_host();
+        let _serial = TEST_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let f = Fixture::new();
         let c = Arc::new(AtomicBool::new(false));
         let signal = c.clone();

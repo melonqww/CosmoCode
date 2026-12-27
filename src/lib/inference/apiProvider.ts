@@ -39,6 +39,7 @@ export function resolveApiTarget(model: string): ApiTarget | null {
     const preset = rest.slice(0, colonIdx) as ApiPresetKey;
     const modelId = rest.slice(colonIdx + 1);
     const entry = activeApiConfig.providers?.[preset];
+    if(entry?.disabledModels?.includes(modelId))return null;
     if (preset.startsWith("custom-") && !entry?.baseUrl?.trim()) return null;
     if (entry?.baseUrl?.trim()) {
       return {
@@ -49,7 +50,7 @@ export function resolveApiTarget(model: string): ApiTarget | null {
         disableStreamOptions: entry.disableStreamOptions,
       };
     }
-    if (["openrouter", "google", "openai", "deepseek", "xai", "custom"].includes(preset)) {
+    if (["openrouter", "google", "openai", "deepseek", "xai", "elevenlabs", "custom"].includes(preset)) {
       if (preset !== activeApiConfig.preset || !activeApiConfig.baseUrl?.trim()) return null;
       return {
         baseUrl: activeApiConfig.baseUrl.trim(),
@@ -63,6 +64,7 @@ export function resolveApiTarget(model: string): ApiTarget | null {
   if (activeApiConfig.baseUrl?.trim()) {
     const modelId = rest || activeApiConfig.model;
     const entry = activeApiConfig.providers?.[activeApiConfig.preset];
+    if(entry?.disabledModels?.includes(modelId))return null;
     return {
       baseUrl: activeApiConfig.baseUrl.trim(),
       providerId: activeApiConfig.preset,

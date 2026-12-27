@@ -9,6 +9,7 @@ import { AgentActivity } from "../chat/AgentActivity";
 import { useResourceScheduleTasks } from "../../lib/resourceScheduler";
 import { AssistantText } from "../chat/AssistantText";
 import { DocumentArtifacts } from "../chat/DocumentArtifacts";
+import {AudioGallery} from "../chat/AudioGallery";
 import { GeneratedImageGallery } from "../chat/GeneratedImageGallery";
 import { SourceList } from "../chat/SourceList";
 import { subagentStatusLabel } from "../chat/SubagentList";
@@ -292,6 +293,7 @@ export function ProjectSubagentsPanel({
                 <div className="message-current">
                   {message.role === "assistant" && message.run ? (
                     <AgentActivity
+                      isAudioJob={!!message.audioGeneration}
                       events={message.activity ?? []}
                       run={message.run}
                       sources={message.sources ?? []}
@@ -302,6 +304,7 @@ export function ProjectSubagentsPanel({
                       )}
                     />
                   ) : null}
+                  {message.role==="assistant"&&(message.generatedAudio?.length||message.audioGeneration)&&<AudioGallery records={message.generatedAudio??[]} generation={message.audioGeneration?{...message.audioGeneration,active:message.audioGeneration.active&&message.run?.status==="running"}:undefined}/>}
                   {!message.run && message.sources?.length ? (
                     <SourceList sources={message.sources} />
                   ) : null}

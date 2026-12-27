@@ -1,6 +1,6 @@
 //! Optional local text-to-music and sound effects. The native runner and model
 //! package specification are pinned. Weight inspection never downloads weights.
-use super::{AudioRequest, Guard, JOBS};
+use super::{begin_job, AudioRequest, Guard, JOBS};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
@@ -19,6 +19,7 @@ const CPU_SHA: &str = "ff5bd6f59d5ab11b765f0b1253df74da63b4edf153845d68064ddfa2d
 // User explicitly approved optional in-app downloads larger than 500 MB ONLY
 // after affirmative, exact-size/license confirmation. The current PC's test cap
 // is separate: automated tests never download these large model files.
+const LARGE_MODEL_BYTES: u64 = 500_000_000;
 const DOWNLOAD_LIMIT: u64 = 32 * 1024 * 1024 * 1024;
 const SPECS: &[(&str, &str)] = &[
     ("stable_audio", include_str!("stable_audio_spec.json")),
@@ -379,17 +380,7 @@ fn resolve_preview(package: Package, v: &Value) -> Result<Preview, String> {
     })
 }
 fn begin(id: &str) -> Result<(Arc<Notify>, Guard), String> {
-    if id.is_empty() || id.len() > 64 || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
-    {
-        return Err("audio_request".into());
-    }
-    let mut jobs = JOBS.lock().map_err(|_| "audio_busy")?;
-    if !jobs.is_empty() {
-        return Err("audio_busy".into());
-    }
-    let stop = Arc::new(Notify::new());
-    jobs.insert(id.into(), stop.clone());
-    Ok((stop, Guard(id.into())))
+    begin_job(id, id, 1)
 }
 fn progress(app: &tauri::AppHandle, id: &str, stage: &str, received: u64, total: u64) {
     let _ = app.emit(
@@ -494,17 +485,30 @@ fn check_header(path: &Path) -> Result<(), String> {
     }
     Ok(())
 }
+fn require_large_download_consent(
+    bytes: u64,
+    from_file: bool,
+    approved: Option<bool>,
+) -> Result<(), String> {
+    if !from_file && bytes > LARGE_MODEL_BYTES && approved != Some(true) {
+        return Err("audio_large_download_required".into());
+    }
+    Ok(())
+}
 #[tauri::command]
+// Keep the explicit IPC consent, revision and byte-bound fields separate.
+#[allow(clippy::too_many_arguments)]
 pub async fn install_generative_audio_model(
     app: tauri::AppHandle,
     package_id: String,
     revision: String,
     license_accepted: bool,
+    large_download_approved: Option<bool>,
     approved_bytes: u64,
     request_id: String,
     local_path: Option<String>,
 ) -> Result<String, String> {
-    if !license_accepted {
+    if package(&package_id)?.family == "stable_audio" && !license_accepted {
         return Err("audio_license_required".into());
     }
     let (stop, _guard) = begin(&request_id)?;
@@ -512,6 +516,7 @@ pub async fn install_generative_audio_model(
     if preview.revision != revision || approved_bytes != preview.bytes {
         return Err("audio_metadata_changed".into());
     }
+    require_large_download_consent(preview.bytes, local_path.is_some(), large_download_approved)?;
     let id = format!("audio-gen:{}", preview.sha256);
     let dest = model_dir(&app, &id)?;
     if let Ok(receipt) = read_receipt(&app, &id) {
@@ -620,7 +625,7 @@ pub fn capabilities(app: &tauri::AppHandle, id: &str) -> Value {
     match read_receipt(app, id) {
         Ok(r) => {
             let p = r.preview.package;
-            json!({"generator":true,"kind":p.kind,"formats":super::conversion::formats(),"duration":true,"maxDuration":max_duration(&p),"defaultDuration":default_duration(&p),"lyrics":p.family=="ace_step"||p.family=="heartmula","runtimeReady":executable(app).is_ok(),"source":"audio.cpp","attribution":p.attribution})
+            json!({"generator":true,"kind":p.kind,"formats":super::conversion::formats(),"duration":true,"maxCount":4,"timingIdentity":format!("audio.cpp:{VERSION}:cpu:4:{}",r.preview.sha256),"progressKind":if p.family=="stable_audio"{"stages"}else{"indeterminate"},"maxDuration":max_duration(&p),"defaultDuration":default_duration(&p),"lyrics":p.family=="ace_step"||p.family=="heartmula","runtimeReady":executable(app).is_ok(),"source":"audio.cpp","attribution":p.attribution})
         }
         Err(_) => json!({"generator":false,"kind":"none"}),
     }
@@ -631,7 +636,8 @@ pub fn attribution(app: &tauri::AppHandle, id: &str) -> Option<String> {
         .map(|r| r.preview.package.attribution)
 }
 pub fn delete(app: &tauri::AppHandle, id: &str) -> Result<(), String> {
-    if !JOBS.lock().map_err(|_| "audio_busy")?.is_empty() {
+    let jobs = JOBS.lock().map_err(|_| "audio_busy")?;
+    if !jobs.active.is_empty() {
         return Err("audio_busy".into());
     }
     let receipt = read_receipt(app, id)?;
@@ -665,7 +671,7 @@ pub async fn generate(
     app: &tauri::AppHandle,
     request: &AudioRequest,
     stop: &Notify,
-) -> Result<Vec<u8>, String> {
+) -> Result<(Vec<u8>, Option<f64>), String> {
     let receipt = read_receipt(app, &request.model)?;
     weight_present(app, &request.model, &receipt)?;
     let cli = executable(app)?;
@@ -691,11 +697,26 @@ pub async fn generate(
     let output = stage.path().join("output.wav");
     let _ = app.emit(
         "audio-generation-progress",
-        json!({"requestId":request.request_id,"stage":"generating"}),
+        json!({"requestId":request.request_id,"jobToken":request.job_token,"stage":"generating"}),
     );
     let mut cmd = generation_command(&cli, &model, &package, request, duration, &output)?;
     let mut child = cmd.spawn().map_err(|_| "audio_runtime")?;
-    let result = tokio::select! {biased;_=stop.notified()=>Err("audio_cancelled"),_=tokio::time::sleep(Duration::from_secs(1800))=>Err("audio_timeout"),r=child.wait()=>r.map_err(|_|"audio_runtime")};
+    let stdout = child.stdout.take().ok_or("audio_runtime")?;
+    let progress = async {
+        use tokio::io::AsyncBufReadExt;
+        let mut lines = tokio::io::BufReader::new(stdout).lines();
+        let mut last = 0;
+        while let Some(line) = lines.next_line().await.map_err(|_| "audio_runtime")? {
+            if let Some((phase, completed)) = runtime_progress(&package.family, &line) {
+                if completed > last {
+                    last = completed;
+                    let _=app.emit("audio-generation-progress",json!({"requestId":request.request_id,"jobToken":request.job_token,"stage":phase,"completedStages":completed,"totalStages":4}));
+                }
+            }
+        }
+        child.wait().await.map_err(|_| "audio_runtime")
+    };
+    let result = tokio::select! {biased;_=stop.notified()=>Err("audio_cancelled"),_=tokio::time::sleep(Duration::from_secs(1800))=>Err("audio_timeout"),r=progress=>r};
     if result.is_err() {
         let _ = child.kill().await;
         let _ = child.wait().await;
@@ -705,9 +726,36 @@ pub async fn generate(
     }
     let _ = app.emit(
         "audio-generation-progress",
-        json!({"requestId":request.request_id,"stage":"encoding"}),
+        json!({"requestId":request.request_id,"jobToken":request.job_token,"stage":"encoding"}),
     );
-    super::conversion::convert_file(&output, format, stage.path(), stop).await
+    let wav = super::conversion::read_bounded_audio(&output, super::library::MAX_BYTES)?;
+    let actual_duration = super::library::wav_duration(&wav);
+    drop(wav);
+    Ok((
+        super::conversion::convert_file(&output, format, stage.path(), stop).await?,
+        actual_duration,
+    ))
+}
+// Only milestones actually emitted by pinned audio.cpp v0.9.9. Stage percentage is NOT elapsed-time percentage.
+fn runtime_progress(family: &str, line: &str) -> Option<(&'static str, u32)> {
+    if family != "stable_audio" || !line.starts_with("[TIMING ts=") {
+        return None;
+    }
+    let (_, tail) = line.split_once("] ")?;
+    let (key, value) = tail.split_once(' ')?;
+    if !value
+        .trim()
+        .parse::<f64>()
+        .is_ok_and(|n| n.is_finite() && n >= 0.)
+    {
+        return None;
+    }
+    match key {
+        "stable_audio.conditioner_ms" => Some(("conditioned", 1)),
+        "stable_audio.rf_dit_ms" => Some(("synthesized", 2)),
+        "stable_audio.same_decode_ms" => Some(("decoded", 3)),
+        _ => None,
+    }
 }
 
 fn validate_options(p: &Package, request: &AudioRequest, duration: f64) -> Result<(), String> {
@@ -755,6 +803,12 @@ fn generation_command(
             "--model-spec-override",
         ])
         .arg(&spec_path);
+    if let Some(token) = request.job_token.as_deref() {
+        use sha2::{Digest, Sha256};
+        let digest = Sha256::digest(token.as_bytes());
+        let seed = u32::from_le_bytes(digest[..4].try_into().expect("digest length")) & 0x7fff_ffff;
+        cmd.arg("--seed").arg(seed.to_string());
+    }
     match package.family.as_str() {
         "stable_audio" => {
             cmd.arg("--text")
@@ -792,12 +846,13 @@ fn generation_command(
         }
         _ => return Err("audio_model".into()),
     }
-    cmd.arg("--out-format")
+    cmd.args(["--log", "--load-progress", "1", "--metrics"])
+        .arg("--out-format")
         .arg("pcm16")
         .arg("--out")
         .arg(output)
         .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
         .kill_on_drop(true)
         .env("OMP_NUM_THREADS", "4");
@@ -832,6 +887,8 @@ pub(super) async fn verify_native(
             .find(|p| p.family == *family)
             .ok_or("missing family")?;
         let req = AudioRequest {
+            job_token: None,
+            batch_count: None,
             request_id: "verify-missing".into(),
             chat_id: "verify".into(),
             model: "missing".into(),
@@ -888,6 +945,7 @@ pub(super) async fn verify_native(
         packages()[0].id.clone(),
         "invalid".into(),
         false,
+        None,
         0,
         "verify-no-consent".into(),
         None,
@@ -906,6 +964,14 @@ pub(super) async fn verify_native(
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn large_consent_distinguishes_imports_and_downloads() {
+        assert!(super::require_large_download_consent(500_000_000, false, None).is_ok());
+        assert!(super::require_large_download_consent(500_000_001, false, None).is_err());
+        assert!(super::require_large_download_consent(500_000_001, false, Some(false)).is_err());
+        assert!(super::require_large_download_consent(500_000_001, false, Some(true)).is_ok());
+        assert!(super::require_large_download_consent(500_000_001, true, None).is_ok());
+    }
     use super::*;
     #[test]
     fn upstream_gguf_packages_distinguish_music_from_sfx() {
@@ -924,6 +990,48 @@ mod tests {
     }
 
     #[test]
+    fn only_real_stable_audio_milestones_are_counted() {
+        assert_eq!(
+            runtime_progress(
+                "stable_audio",
+                "[TIMING ts=20261227-160706] stable_audio.conditioner_ms 275.8334"
+            ),
+            Some(("conditioned", 1))
+        );
+        assert_eq!(
+            runtime_progress(
+                "stable_audio",
+                "[TIMING ts=20261227-160710] stable_audio.rf_dit_ms 3812.1785"
+            ),
+            Some(("synthesized", 2))
+        );
+        assert_eq!(
+            runtime_progress(
+                "stable_audio",
+                "[TIMING ts=20261227-160710] stable_audio.same_decode_ms 622.7811"
+            ),
+            Some(("decoded", 3))
+        );
+        assert_eq!(
+            runtime_progress(
+                "ace_step",
+                "[TIMING ts=20261227-160710] stable_audio.same_decode_ms 622.7811"
+            ),
+            None
+        );
+        assert_eq!(
+            runtime_progress(
+                "stable_audio",
+                "[TIMING ts=20261227-160710] stable_audio.same_decode_ms nan"
+            ),
+            None
+        );
+        assert_eq!(
+            runtime_progress("stable_audio", "metrics.wall_ms=8325.31"),
+            None
+        );
+    }
+    #[test]
     fn sound_and_music_keep_distinct_duration_and_lyrics_boundaries() {
         let packages = packages();
         let sound = packages
@@ -932,6 +1040,8 @@ mod tests {
             .unwrap();
         let music = packages.iter().find(|p| p.family == "ace_step").unwrap();
         let mut req = AudioRequest {
+            job_token: None,
+            batch_count: None,
             request_id: "test".into(),
             chat_id: "test".into(),
             model: "audio-gen:test".into(),
@@ -952,6 +1062,8 @@ mod tests {
             crate::runtime_install::TempDir::new(&std::env::temp_dir(), ".audio-command-test-")
                 .unwrap();
         let req = AudioRequest {
+            job_token: None,
+            batch_count: None,
             request_id: "test".into(),
             chat_id: "test".into(),
             model: "audio-gen:test".into(),

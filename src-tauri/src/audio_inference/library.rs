@@ -16,7 +16,7 @@ pub(super) fn root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     }
     Ok(dir)
 }
-fn segment(s: &str) -> bool {
+pub(super) fn segment(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= 80
         && s.bytes()
@@ -66,6 +66,34 @@ pub(super) fn sniff(bytes: &[u8]) -> Result<(&'static str, &'static str), String
     }
     Err("audio_invalid_format".into())
 }
+pub(super) fn wav_duration(bytes: &[u8]) -> Option<f64> {
+    if sniff(bytes).ok()?.1 != "wav" {
+        return None;
+    }
+    let mut cursor = 12;
+    let mut byte_rate = None;
+    let mut data_len = None;
+    while cursor + 8 <= bytes.len() {
+        let tag = &bytes[cursor..cursor + 4];
+        let len = u32::from_le_bytes(bytes[cursor + 4..cursor + 8].try_into().ok()?) as usize;
+        let start = cursor + 8;
+        let end = start.checked_add(len)?;
+        if end > bytes.len() {
+            return None;
+        }
+        if tag == b"fmt " && len >= 16 {
+            byte_rate = Some(u32::from_le_bytes(
+                bytes[start + 8..start + 12].try_into().ok()?,
+            ));
+        } else if tag == b"data" {
+            data_len = Some(len);
+        }
+        cursor = end.checked_add(len % 2)?;
+    }
+    let rate = byte_rate?;
+    let len = data_len?;
+    (rate > 0 && len > 0).then_some(len as f64 / rate as f64)
+}
 pub(super) fn save(
     app: &tauri::AppHandle,
     chat: &str,
@@ -73,6 +101,7 @@ pub(super) fn save(
     prompt: &str,
     bytes: &[u8],
     attribution: Option<String>,
+    duration: Option<f64>,
 ) -> Result<AudioRecord, String> {
     if !segment(chat) || bytes.is_empty() || bytes.len() > MAX_BYTES {
         return Err("audio_size_or_chat".into());
@@ -90,7 +119,12 @@ pub(super) fn save(
     let time = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default();
-    let id = format!("audio-{:x}", time.as_nanos());
+    static SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let id = format!(
+        "audio-{:x}-{:x}",
+        time.as_nanos(),
+        SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    );
     let relative = format!("{chat}/{id}.{ext}");
     let path = root.join(&relative);
     let record = AudioRecord {
@@ -103,12 +137,14 @@ pub(super) fn save(
         prompt: prompt.chars().take(2000).collect(),
         created_at: time.as_millis() as u64,
         attribution,
+        duration,
     };
     let mut file = fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(&path)
         .map_err(|e| e.to_string())?;
+    let mut created_meta = false;
     let result = (|| {
         file.write_all(bytes)
             .and_then(|_| file.sync_all())
@@ -118,6 +154,7 @@ pub(super) fn save(
             .create_new(true)
             .open(path.with_extension("audio.json"))
             .map_err(|e| e.to_string())?;
+        created_meta = true;
         meta.write_all(&serde_json::to_vec(&record).map_err(|e| e.to_string())?)
             .and_then(|_| meta.sync_all())
             .map_err(|e| e.to_string())
@@ -125,7 +162,9 @@ pub(super) fn save(
     if let Err(e) = result {
         drop(file);
         let _ = fs::remove_file(&path);
-        let _ = fs::remove_file(path.with_extension("audio.json"));
+        if created_meta {
+            let _ = fs::remove_file(path.with_extension("audio.json"));
+        }
         return Err(e);
     }
     let _ = app.emit("stored-audio-changed", ());
@@ -212,7 +251,7 @@ pub fn read_generated_audio(app: tauri::AppHandle, path: String) -> Result<Strin
 pub fn export_stored_audio_download(app: tauri::AppHandle, path: String) -> Result<String, String> {
     let source = confined(&root(&app)?, &path)?;
     let destination = app.path().download_dir().map_err(|e| e.to_string())?;
-    let bytes = fs::read(&source).map_err(|e| e.to_string())?;
+    let bytes = super::conversion::read_bounded_audio(&source, MAX_BYTES)?;
     let (_, ext) = sniff(&bytes)?;
     let name = crate::image_inference::library::write_unique(
         &destination,
@@ -237,7 +276,8 @@ pub async fn export_stored_audio_format(
     let source = confined(&root(&app)?, &path)?;
     let stage = crate::runtime_install::TempDir::new(&root(&app)?, ".audio-export-")?;
     let stop = tokio::sync::Notify::new();
-    let bytes = super::conversion::convert_file(&source, &format, stage.path(), &stop).await?;
+    let bytes =
+        super::conversion::convert_file_for_export(&source, &format, stage.path(), &stop).await?;
     let destination = app.path().download_dir().map_err(|e| e.to_string())?;
     let name = crate::image_inference::library::write_unique(
         &destination,

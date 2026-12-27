@@ -1,3 +1,4 @@
+import {apiAudioKind} from "../audio/apiCapabilities";
 import { getEnabledApiModels, getApiModelContextWindow } from "../apiPresets";
 import { contextChoices, formatApiModelName, modelDisplayName } from "../modelCatalog";
 import type { Hardware } from "../hardwareAdvisor";
@@ -102,6 +103,7 @@ export function checkLocalSubagentFit(params: {
       alternatives: (availableOptions ?? []).filter((o) => o.fitsNow).map((o) => o.id).slice(0, 8),
     };
   }
+  if(found.capabilities?.includes("audio-generation")) { const fits=found.readiness==="ready"&&(!hardware||hardware.availableRAMGB-reserveRAMGB >= (found.size??0)/GiB*2+2);return{fits,kind:"local",requiresParentUnload:false,reason:fits?undefined:"Audio model or runtime unavailable, or insufficient free RAM."}; }
   // Same local model reuses already-resident weights in memory; queued sequentially behind parent/siblings.
   if (targetModel === parentModel) {
     return { fits: true, kind: "local", requiresParentUnload: false };
@@ -183,6 +185,7 @@ export function listSubagentModels(params: {
       maxContext,
       fitsNow: fit.fits,
       isImageGenerator,
+      audioKind:m.capabilities?.includes("audio-generation")?(m.audioKind==="sound"?"sound":"music"):undefined,
       fitNote:
         m.name === parentModel
           ? "resident (same as parent)"
@@ -213,6 +216,7 @@ export function listSubagentModels(params: {
       maxContext: getApiModelContextWindow(apiConfig, item.apiId) ?? 128000,
       fitsNow: true,
       isImageGenerator,
+      audioKind:apiAudioKind(item.preset,item.modelId,entry?.baseUrl??(apiConfig?.preset===item.preset?apiConfig.baseUrl:""))??undefined,
     });
   }
 

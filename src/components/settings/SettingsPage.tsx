@@ -34,7 +34,6 @@ export function SettingsPage({
   modelSetup,
   openSearch = false,
   category,
-  onCategoryChange,
   advisor,
   assessment,
   hardwareWarningsEnabled,
@@ -176,7 +175,6 @@ export function SettingsPage({
           {category === "catalog" && (
             <ModelCatalog
               setup={modelSetup}
-              onOpenEngineSettings={() => onCategoryChange?.("model")}
             />
           )}
           {category === "tuning" && (

@@ -2,6 +2,20 @@
 
 Changes are recorded here before publication. A section under Unreleased does not mean that its installer has been published or independently tested on every supported machine.
 
+## 0.7.1 (beta)
+
+The application version advances to 0.7.1. This release supersedes the locally built, unpublished 0.7.0 beta.2 candidate; the original 0.7.0 beta release and checksum are retained.
+
+- **Music and sound effects:** optional local audio.cpp v0.9.9 (CPU), 24 pinned GGUF variants in 12 model cards across six families, and supported cloud ElevenLabs Music/SFX and Google Lyria music. Install only the applicable model and runtime; cloud generation may incur charges.
+- **Audio generation in chat:** choose format, supported duration and up to four sequential local clips from the bottom model picker. Actual Stable Audio pipeline progress, saved result players and measured per-model timing; other engines/synchronous APIs show indeterminate progress unless counters are verified.
+- **Audio input and files:** compatible OpenAI/OpenRouter audio inputs receive validated WAV/MP3 attachments; other models can receive a local Whisper speech transcript. Saved audio appears in Storage and the chat's Created panel, supports original download and optional FFmpeg conversion. Generated audio metadata, not raw sound, is included automatically in model history.
+- **Unified model catalog:** common text/image/audio cards, real quantization choices, one localized size, separate publisher-required consent and large-download confirmation. All three local engines share Computer & context. Includes 39 image recipes and 177 primary variants and wider MTP companion discovery.
+- **Project agents:** delegate to a ready local audio model or supported configured API audio model; audio is stored in its child chat and linked to the parent. Cloud delegation requires approval. Cross-chat audio bytes are not automatically shared.
+- **Reliability:** cancel preparation, inference and series safely, preserve completed outputs, reject disabled API models and unsupported/empty audio replies, fix long WAV exports, material loading, native SQLite startup contention and Windows CI checks.
+- **Live text follow-ups:** add instructions while a text-model task is working; requests are retained and delivered at safe model/tool boundaries with measured active durations.
+
+- See the [0.7.1 beta release notes](docs/release-notes/0.7.1.md).
+
 ## 0.7.0 (beta)
 
 - **Local audio:** generate original music and sound effects with the optional audio.cpp runtime. Download compatible model files on demand; no weights are bundled.

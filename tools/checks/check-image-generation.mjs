@@ -409,7 +409,7 @@ assert.ok(storageRs.includes('"cosmocode.image-settings.v1"') && storageRs.inclu
 const imageParamsRs = fs.readFileSync("src-tauri/src/models_registry/image_params.rs", "utf8");
 assert.ok(imageParamsRs.includes('"resolutions": []') && imageParamsRs.includes('"qualities": []'), "local_sd_image_capabilities must not fabricate unsupported resolutions or quality presets");
 const catalogTsx = fs.readFileSync("src/components/models/ModelCatalog.tsx", "utf8");
-assert.ok(catalogTsx.includes("onOpenEngineSettings") && catalogTsx.includes("LocalModelsFolderCard"), "ModelCatalog must include compact models folder button and engine redirect");
+assert.ok(!catalogTsx.includes("onOpenEngineSettings") && !catalogTsx.includes("useSdRuntimeStatus") && catalogTsx.includes("LocalModelsFolderCard") && setupTsx.includes("sd.install()"), "ModelCatalog retains the compact folder button; runtime installation belongs exclusively in Computer & context");
 // Embedded viewer opens from the real shared gallery, not a synthetic stand-in.
 const viewerRoot = createRoot(rootEl);
 const viewerImages = [0,1].map(i => ({id:'viewer-'+i,path:'chat/image-'+i+'.png',mimeType:'image/png',format:'PNG',model:'fixture',prompt:'Fixture image',createdAt:i}));

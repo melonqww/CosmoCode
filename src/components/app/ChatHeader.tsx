@@ -174,7 +174,7 @@ export function ChatHeader({
             </svg>
           </button>
         )}
-        {(selectedProject || selectedChat?.messages.some(message=>message.unloaded||message.generatedImages?.length||message.generatedAudio?.length||message.attachments?.length||message.activity?.some(event=>event.artifact||event.subagent?.artifacts?.length||event.subagent?.generatedImages?.length))) && (
+        {(selectedProject || selectedChat?.messages.some(message=>message.unloaded||message.generatedImages?.length||message.generatedAudio?.length||message.attachments?.length||message.activity?.some(event=>event.artifact||event.subagent?.artifacts?.length||event.subagent?.generatedImages?.length||event.subagent?.generatedAudio?.length))) && (
           <button
             className={`project-panel-toggle ${projectPanelOpen ? "active" : ""}`}
             onClick={() => onOpenMaterials?onOpenMaterials():setProjectPanelOpen((open) => !open)}

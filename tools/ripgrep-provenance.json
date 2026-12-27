@@ -10,9 +10,9 @@
     "features": "default; PCRE2 disabled",
     "retrievedAt": "2026-10-07T08:16:33.146Z"
   },
-  "binarySha256": "1da76ef9cb911d1eed4a98cb2d6f38dc9c16f9b498761346666ed3afc4836ef3",
+  "binarySha256": "5447386ff123f58b0f1d09db3d7c2e63823980c56bbe6da4fa9b70dbaccbe84f",
   "inventory": "ripgrep/inventory.json",
-  "inventorySha256": "bc07eca2915cd49a80c7d54bcc3c9e32112cc4a031b6c9775148936042587a93",
+  "inventorySha256": "d69e750ed0323e0cec08646acf38ec4bdeb74350b7b43261b459d8d8ff3f3b36",
   "toolchain": "rustc 1.98.1 (48a229cea 2026-09-01)\nbinary: rustc\ncommit-hash: 48a229ceaefd4985c50990b14116b6d856af0985\ncommit-date: 2026-09-01\nhost: x86_64-pc-windows-msvc\nrelease: 1.98.1\nLLVM version: 22.1.8\n",
   "embeddedDependencyInventory": "Active Cargo normal/build closure with copied full notices; PCRE2 disabled"
 }

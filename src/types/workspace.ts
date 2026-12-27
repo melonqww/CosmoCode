@@ -37,6 +37,7 @@ export type Attachment = {
 
 export type Message = {
   followUps?: import("../lib/liveFollowUps").LiveFollowUp[];
+  audioGeneration?: import("../lib/audio/types").AudioGenerationState;
   generatedAudio?: import("../lib/audio").AudioRecord[];
   visual?: boolean;
   document?: boolean;
@@ -97,6 +98,7 @@ export type SubagentMeta = {
   messagesToParent?: SubagentParentMessage[];
   artifacts?: import("../lib/chatLifecycle").DocumentArtifact[];
   generatedImages?: GeneratedImageRecord[];
+  generatedAudio?: import("../lib/audio").AudioRecord[];
   createdAt: number;
   finishedAt?: number;
 };
@@ -176,7 +178,7 @@ export type ProjectEditorDraft = {
 
 export type Mode = "confirm" | "auto" | "full";
 
-export type ApiPresetKey = "openrouter" | "google" | "openai" | "deepseek" | "xai" | "custom" | `custom-${string}`;
+export type ApiPresetKey = "openrouter" | "google" | "openai" | "deepseek" | "xai" | "elevenlabs" | "custom" | `custom-${string}`;
 
 export type ModelModality = "text" | "image" | "audio" | "video";
 

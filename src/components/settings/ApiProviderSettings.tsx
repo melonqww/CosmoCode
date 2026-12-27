@@ -1,3 +1,4 @@
+import {apiAudioKind} from "../../lib/audio/apiCapabilities";
 import {flushPreferences} from "../../lib/workspaceStorage";
 import {nativeErrorMessage} from "../../lib/nativeError";
 import { ApiModelPrice } from "../models/ApiModelPrice";
@@ -45,6 +46,7 @@ export function ApiProviderSettings({
   const registryModalities = useProviderRegistryModalities(entry.baseUrl, providerModelIds);
   const isCustomPreset = preset === "custom" || preset.startsWith("custom-");
   const selectedModelId = entry.model.trim();
+  const selectedAudio=apiAudioKind(preset,selectedModelId,entry.baseUrl);
   const selectedOverride: ApiModelOverride = (selectedModelId && entry.modelOverrides?.[selectedModelId]) || {};
   const selectedResolvedModalities = selectedModelId
     ? resolveApiModelModalities(preset, selectedModelId, value, registryModalities)
@@ -187,7 +189,7 @@ export function ApiProviderSettings({
     <section className="tuning-model-card api-provider-card" aria-label={t("Настройка API-провайдера")}>
       <div className="api-provider-header">
         <div>
-          <h2>{t("Онлайн-провайдеры (OpenAI-compatible API)")}</h2>
+          <h2>{t("API providers")}</h2>
           <p>
             {t(
               "Можно подключить сразу несколько провайдеров — ключи и модели сохраняются отдельно для каждого.",
@@ -265,6 +267,7 @@ export function ApiProviderSettings({
         </label>
       </div>
 
+      {(preset==="elevenlabs"||preset==="google")&&<p>{t("Music and sound model availability depends on your provider account. Generation may incur charges; connection checks do not generate audio.")}</p>}
       <div className="api-provider-actions">
         <button
           type="button"
@@ -281,7 +284,7 @@ export function ApiProviderSettings({
         )}
       </div>
 
-      {(isCustomPreset || selectedModelId) && (
+      {!selectedAudio && (isCustomPreset || selectedModelId) && (
         <details className="api-override-panel">
           <summary>
             {selectedModelId

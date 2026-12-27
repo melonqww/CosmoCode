@@ -1,3 +1,4 @@
+import {apiAudioKind} from "./audio/apiCapabilities";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -136,6 +137,8 @@ export function resolveApiModelModalities(
   registryRows?: Record<string, ModelModalities>,
 ): ResolvedModalities {
   const entry = config?.providers?.[preset];
+  const audioKind=apiAudioKind(preset,modelId,entry?.baseUrl??(config?.preset===preset?config.baseUrl:""));
+  if(audioKind)return {input:["text"],output:["audio"]};
   const override = entry?.modelOverrides?.[modelId];
   const discovered = entry?.modelModalities?.[modelId];
   const fromRegistry = registryRows?.[modelId];

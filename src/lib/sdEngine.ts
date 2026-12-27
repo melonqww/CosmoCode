@@ -1,6 +1,6 @@
 import { t } from "../i18n";
 import {nativeErrorMessage} from "./nativeError";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { beginTransfer, finishTransfer, updateTransfer, useTransferActivity } from "./transferActivity";
@@ -236,36 +236,52 @@ function transferPercentFor(
 export function useSdRuntimeStatus() {
   const [status, setStatus] = useState<SdRuntimeStatus>({ installed: false });
   const [loading, setLoading] = useState(true);
+  const [checkError, setCheckError] = useState("");
+  const generation = useRef(0), lastStarted = useRef(0);
   const download = useSdEngineDownload();
   const transfers = useTransferActivity();
 
   const refresh = useCallback(async () => {
+    const current = ++generation.current;
+    lastStarted.current = Date.now();
     setLoading(true);
     try {
       const next = await invoke<SdRuntimeStatus>("sd_runtime_status");
-      setStatus(next ?? { installed: false });
-    } catch {
-      setStatus({ installed: false });
+      if (current !== generation.current) return;
+      if (!next || typeof next.installed !== "boolean") throw Error("SD_RUNTIME_STATUS_INVALID");
+      setStatus(next);
+      setCheckError("");
+    } catch (reason) {
+      if (current !== generation.current) return;
+      // A failed read is not evidence that a verified runtime disappeared.
+      setCheckError(nativeErrorMessage(reason));
     } finally {
-      setLoading(false);
+      if (current === generation.current) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     void refresh();
     const onChanged = () => void refresh();
+    const onFocus = () => { if (Date.now()-lastStarted.current > 30_000) void refresh(); };
+    const visible = () => {if (!document.hidden) onFocus();};
     window.addEventListener("cosmocode-sd-engine-changed", onChanged);
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", visible);
     return () => {
+      generation.current++;
       window.removeEventListener("cosmocode-sd-engine-changed", onChanged);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", visible);
     };
   }, [refresh]);
-
   const installing = Boolean(download?.busy);
   const percent = installing ? transferPercentFor(transfers, download?.receipt) : null;
-  const error = download?.error ?? "";
+  const error = download?.error ?? checkError;
 
   return {
     status,
+    checkError,
     loading,
     installing,
     percent,

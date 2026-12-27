@@ -1,12 +1,11 @@
 import { useTransferActivity } from "../../lib/transferActivity";
 import { useLibraryModels, activeLibraryModels } from "../../lib/modelLibrary";
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { t } from "../../i18n";
 import { hfRepo, localHfModels, useHfCatalog, useHfFacets, type HfModel } from "../../lib/huggingFace";
 import { HfModelCard } from "./HfModelCard";
 import { LocalModelsFolderCard } from "./LocalModelsFolderCard";
-import { useSdRuntimeStatus } from "../../lib/sdEngine";
 import type { ModelSetupState } from "../../lib/modelSetup";
 import { DeleteConfirmation } from "../DeleteConfirmation";
 import { SnapSlider } from "../ui/SnapSlider";
@@ -21,7 +20,8 @@ import {
   pickDefaultVariant,
 } from "../../lib/catalogSpeed";
 import "./ModelCatalog.css";
-import {GenerativeAudioCatalog} from "./GenerativeAudioCatalog";
+import {AudioCatalogCard} from "./GenerativeAudioCatalog";
+import {audioCatalogRows,audioGroupId,audioPackageFits,isNamedAudioSearch,useAudioDownloads,useGenerativeAudioCatalog} from "../../lib/generativeAudioCatalog";
 
 const parameterLimits = [1, 4, 8, 16, 32, 70, 128, 256, 512, 1024, Infinity];
 const speedLimits = [0, 5, 10, 20, 30, 50, 80, 120];
@@ -98,14 +98,10 @@ function PageArrow({ back = false }: { back?: boolean }) {
 
 export function ModelCatalog({
   setup,
-  onOpenEngineSettings,
 }: {
   setup: ModelSetupState;
-  onOpenEngineSettings?: () => void;
 }) {
   useTranslation();
-  const sd = useSdRuntimeStatus();
-  const hasLocalImageModels = setup.models.some((m) => m.capabilities?.includes("image-generation"));
   const filterId = useId();
   const [query, setQuery] = useState(""),
     [availability, setAvailability] = useState("all");
@@ -131,7 +127,23 @@ export function ModelCatalog({
     [modelLanguage, setModelLanguage] = useState(""),
     [compatibleOnly, setCompatibleOnly] = useState(false),
     [speedIndex, setSpeedIndex] = useState(0);
-  const minSpeed = task === "text-to-image" ? 0 : (speedLimits[speedIndex] ?? 0);
+  const audio = useGenerativeAudioCatalog();
+  const audioDownloads = useAudioDownloads();
+  const audioMode = ["text-to-audio", "text-to-music", "text-to-sound"].includes(task) || (!task && isNamedAudioSearch(query, audio.catalog?.packages ?? []));
+  const remoteEnabled = !audioMode && availability !== "installed" && availability !== "downloading";
+  const clientPaging = !remoteEnabled;
+  const minSpeed = task === "text-to-image" || audioMode ? 0 : (speedLimits[speedIndex] ?? 0);
+  const packages = audio.catalog?.packages ?? [];
+  const audioRows = audioCatalogRows(packages, audio.installed, audio.metadata);
+  const matchingAudioPackages = (model: HfModel) => packages.filter(pkg => {
+    if (model.id !== "audio-package:" + audioGroupId(pkg) && model.id !== "audio-package:" + pkg.id) return false;
+    const installed = audio.installed.some(item => item.displayName === pkg.displayName);
+    if (availability === "installed" && !installed) return false;
+    if (availability === "available" && installed) return false;
+    if (availability === "downloading" && audioDownloads[pkg.id]?.state !== "running") return false;
+    return audioPackageFits(pkg, audio.installed, audio.metadata, quants, diskLimit);
+  });
+  useEffect(() => { if (!audioMode || diskLimit === "all") return; let alive = true; const packages = [...(audio.catalog?.packages ?? [])]; const worker = async () => { while (alive && packages.length) { const pkg = packages.shift()!; try { await audio.inspect(pkg.id); } catch { /* Cards show a retry rather than guessing sizes. */ } } }; void Promise.all([worker(), worker()]); return () => { alive = false; }; }, [audioMode, diskLimit, audio.catalog?.packages, audio.inspect]);
   const [filtersOpen, setFiltersOpen] = useState(false),
     [familySearch, setFamilySearch] = useState(""),
     [quantSearch, setQuantSearch] = useState("");
@@ -209,14 +221,14 @@ export function ModelCatalog({
             })
           : [],
     },
-    !localOnly,
+    remoteEnabled,
     remoteClientFilter,
     remoteFilterKey,
   );
-  const facets = useHfFacets(task, !localOnly);
+  const facets = useHfFacets(task, remoteEnabled);
   const locals = useMemo<HfModel[]>(
     () => [
-      ...localHfModels(setup.models),
+      ...localHfModels(setup.models.filter(model => !model.name.startsWith("audio-gen:"))),
       ...(availability === "downloading" ? activeLibraryModels() : library).map((model) => ({
         id: model.repo,
         name: model.repo.split("/").pop() ?? model.repo,
@@ -249,23 +261,29 @@ export function ModelCatalog({
     task,
   ]);
   const matchesExtraFilters = (model: HfModel) => {
+    if (model.id.startsWith("audio-package:")) return true;
     if (compatibleOnly && !hasCompatibleDownload(model, quants, diskLimit)) return false;
     return matchesSpeedFilter(model);
   };
-  const rows = locals
+  const rows = (audioMode ? audioRows : localOnly ? [...locals, ...audioRows.filter(model => matchingAudioPackages(model).length > 0)] : locals)
     .filter((model) => {
+      const group = matchingAudioPackages(model);
+      const audioPackage = group[0];
+      if (model.id.startsWith("audio-package:") && !audioPackage) return false;
+      if (audioMode && !audioPackage) return false;
+      if (audioPackage && modelLanguage && modelLanguage !== "unknown") return false;
       if (task === "text-to-image" && model.task !== task) return false;
-      if (["text-generation","image-text-to-text"].includes(task) && model.task === "text-to-image") return false;
-      if (query && !model.name.toLowerCase().includes(query.trim().toLowerCase())) return false;
+      if (["text-generation","image-text-to-text"].includes(task) && (model.task === "text-to-image" || !!audioPackage)) return false;
+      if (query && ![model.name, model.family, ...group.flatMap(pkg => [pkg.repo, pkg.id, pkg.displayName])].some(value => value.toLowerCase().replace(/[_-]/g, " ").includes(query.trim().toLowerCase().replace(/[_-]/g, " ")))) return false;
       if (families.length && !families.includes(model.family)) return false;
       if (censorship && censorship !== (model.censorship ?? "unknown")) return false;
       if (
-        sizeIndex !== parameterLimits.length - 1 &&
+        !audioPackage && sizeIndex !== parameterLimits.length - 1 &&
         (!model.billions || model.billions > parameterLimits[sizeIndex])
       )
         return false;
       if (
-        availability === "downloading" &&
+        availability === "downloading" && !audioPackage &&
         !model.libraryId &&
         !setup.downloads.some(
           (job) => job.model === model.localTag && ["running", "pausing", "cancelling"].includes(job.state),
@@ -283,7 +301,7 @@ export function ModelCatalog({
       return matchesExtraFilters(model);
     })
     .sort((a, b) => (sort === "name" ? a.name.localeCompare(b.name) : b.billions - a.billions));
-  if (availability === "downloading")
+  if (availability === "downloading" && !audioMode)
     for (const job of setup.downloads) {
       const id = hfRepo(job.model);
       if (
@@ -314,10 +332,10 @@ export function ModelCatalog({
       });
     }
   const pageCount = Math.max(1, Math.ceil(rows.length / Number(pageSize)));
-  const page = localOnly
+  const page = clientPaging
     ? Math.min(localPaging.key === localKey ? localPaging.page : 1, pageCount)
     : remote.index + 1;
-  const visibleRows = localOnly
+  const visibleRows = clientPaging
     ? rows.slice((page - 1) * Number(pageSize), page * Number(pageSize))
     : (remote.page?.items ?? []);
   const filterCount =
@@ -333,16 +351,16 @@ export function ModelCatalog({
     Number(modelLanguage !== "");
   const familyOptions = [
     ...new Set([
-      ...(localOnly
-        ? locals.map((model) => model.family)
+      ...(clientPaging
+        ? (audioMode ? audioRows : [...locals, ...audioRows.filter(model => model.localTag)]).map((model) => model.family)
         : [...(facets.data?.families ?? []), ...(remote.page?.items ?? []).map((model) => model.family)]),
       ...families,
     ]),
   ].filter((value) => t(value).toLowerCase().includes(familySearch.toLowerCase()));
   const availableQuants = [
     ...new Set([
-      ...(localOnly
-        ? locals.flatMap((model) => model.variants.map((variant) => variant.quant))
+      ...(clientPaging
+        ? (audioMode ? audioRows : [...locals, ...audioRows.filter(model => model.localTag)]).flatMap((model) => model.variants.map((variant) => variant.quant))
         : [
             ...(facets.data?.quants ?? []),
             ...(remote.page?.items ?? []).flatMap((model) => model.variants.map((variant) => variant.quant)),
@@ -354,13 +372,13 @@ export function ModelCatalog({
     (value) => value && value.toLowerCase().includes(quantSearch.toLowerCase()),
   );
   function changePage(next: number) {
-    if (localOnly) setLocalPaging({ key: localKey, page: next });
+    if (clientPaging) setLocalPaging({ key: localKey, page: next });
     else void remote.goTo(next - 1);
     document.querySelector(".catalog-toolbar")?.scrollIntoView({ block: "start" });
   }
   function changeTask(value:string) {
     setTask(value);setSpeedIndex(0);if(value==="text-to-image"&&sort==="newest")setSort("popular");setFamilies([]);setQuants([]);setFamilySearch("");setQuantSearch("");
-    if (!["text-to-video","text-to-audio","automatic-speech-recognition"].includes(value)) setModelLanguage("");
+    if (!["text-to-video","text-to-audio","text-to-music","text-to-sound","automatic-speech-recognition"].includes(value)) setModelLanguage("");
   }
   function resetFilters() {
     setAvailability("all");
@@ -384,7 +402,6 @@ export function ModelCatalog({
   }
   return (
     <div className={`model-catalog catalog-view-${view}`}>
-      {!localOnly&&(!task||task==="text-to-audio")&&<GenerativeAudioCatalog active={task==="text-to-audio"} query={query}/>}
       <div className="catalog-toolbar">
         <label className="catalog-search">
           <SearchSymbol />
@@ -412,7 +429,7 @@ export function ModelCatalog({
       <div className="catalog-layout">
         <div className="catalog-results">
           <div className="catalog-controls">
-            <CatalogSelect label={t("Model category")} value={task} onChange={changeTask} options={[{value:"",label:t("Текст и мультимодальные")},{value:"text-to-image",label:t("Генерация картинок")},...(!["","text-to-image"].includes(task)?[{value:task,label:t("Other models")}]:[])]}/>
+            <CatalogSelect label={t("Model category")} value={audioMode && !task ? "text-to-audio" : task} onChange={changeTask} options={[{value:"",label:t("Текст и мультимодальные")},{value:"text-to-image",label:t("Генерация изображений")},{value:"text-to-audio",label:t("Генерация звуков")},...(!["","text-to-image","text-to-audio","text-to-music","text-to-sound"].includes(task)?[{value:task,label:t("Other models")}]:[])]}/>
             <div className="catalog-control-sort">
               <CatalogSelect
                 label={t("Сортировка моделей")}
@@ -449,35 +466,18 @@ export function ModelCatalog({
               ))}
             </div>
           </div>
-          {localOnly && (
+          {clientPaging && (
             <p className="catalog-local-count" role="status">
               {t("Найдено моделей: {{count}}", { count: rows.length })}
             </p>
           )}
-          {!sd.loading && !sd.status.installed && (hasLocalImageModels || task === "text-to-image") && (
-            <div className="catalog-download-note" role="status" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-              <span>
-                {t(
-                  "Для запуска локальных моделей генерации изображений нужен универсальный диффузионный движок.",
-                )}
-              </span>
-              {onOpenEngineSettings && (
-                <button
-                  type="button"
-                  className="catalog-inline-action"
-                  onClick={onOpenEngineSettings}
-                >
-                  {t("Установить движок")}
-                </button>
-              )}
-            </div>
-          )}
+          {audioMode && audio.error && <p className="catalog-error" role="alert">{audio.error}</p>}
           {setup.error && (
             <p className="catalog-error" role="alert">
               {downloadError(setup.error)}
             </p>
           )}
-          {!localOnly && remote.error && (
+          {remoteEnabled && remote.error && (
             <p className="catalog-error" role="alert">
               {downloadError(remote.error)}{" "}
               <button type="button" className="catalog-inline-action" onClick={() => void remote.retry()}>
@@ -485,24 +485,24 @@ export function ModelCatalog({
               </button>
             </p>
           )}
-          {!localOnly && remote.page?.stale && (
+          {remoteEnabled && remote.page?.stale && (
             <p className="catalog-download-note" role="status">
               {t("Показана сохранённая копия каталога. Нет соединения с Hugging Face.")}
             </p>
           )}
-          {!localOnly && !!remote.page?.partialErrors && (
+          {remoteEnabled && !!remote.page?.partialErrors && (
             <p className="catalog-download-note" role="status">
               {t("Часть моделей не удалось проверить. Показаны доступные результаты.")} {" "}
               <button type="button" className="catalog-inline-action" onClick={() => void remote.goTo(remote.index, true)}>{t("Повторить")}</button>
             </p>
           )}
-          {!localOnly && remote.loading && (
+          {remoteEnabled && remote.loading && (
             <p className="catalog-loading" role="status">
               {t("Загружаем каталог Hugging Face…")}
             </p>
           )}
-          <div className="catalog-card-list" aria-busy={!localOnly && remote.loading}>
-            {visibleRows.map((model) => (
+          <div className="catalog-card-list" aria-busy={remoteEnabled && remote.loading}>
+            {visibleRows.map((model) => model.id.startsWith("audio-package:") ? <AudioCatalogCard key={model.id} packages={matchingAudioPackages(model)} installedModels={audio.installed} onPreview={audio.inspect} onChanged={audio.refresh} runtimeReady={audio.catalog?.runtimeReady}/> : (
               <HfModelCard
                 key={model.libraryId ?? model.localTag ?? model.id}
                 entry={model}
@@ -518,13 +518,13 @@ export function ModelCatalog({
               />
             ))}
           </div>
-          {visibleRows.length === 0 && (localOnly || (!remote.loading && !remote.error && !remote.page?.partialErrors)) && (
+          {visibleRows.length === 0 && (clientPaging || (!remote.loading && !remote.error && !remote.page?.partialErrors)) && (
             <div className="catalog-empty">
               <SearchSymbol />
               <h2>{t("Модели не найдены")}</h2>
               <p>
                 {t(
-                  !localOnly && remote.page?.nextCursor
+                  remoteEnabled && remote.page?.nextCursor
                     ? "В этой части каталога нет совпадений. Продолжите поиск на следующей странице."
                     : "Попробуйте другое название или измените фильтры.",
                 )}
@@ -540,21 +540,21 @@ export function ModelCatalog({
               </button>
             </div>
           )}
-          {(localOnly ? rows.length > 0 : remote.pages.length > 0) && (
+          {(clientPaging ? rows.length > 0 : remote.pages.length > 0) && (
             <nav className="catalog-pagination" aria-label={t("Страницы моделей")}>
               <button
                 type="button"
-                disabled={page === 1 || (!localOnly && remote.loading)}
+                disabled={page === 1 || (remoteEnabled && remote.loading)}
                 onClick={() => changePage(page - 1)}
                 aria-label={t("Предыдущая страница")}
                 className="catalog-page-arrow"
               >
                 <PageArrow back />
               </button>
-              {Array.from({ length: localOnly ? pageCount : remote.pages.length }, (_, index) => index + 1)
+              {Array.from({ length: clientPaging ? pageCount : remote.pages.length }, (_, index) => index + 1)
                 .filter(
                   (number) =>
-                    number === 1 || Math.abs(number - page) <= 2 || (localOnly && number === pageCount),
+                    number === 1 || Math.abs(number - page) <= 2 || (clientPaging && number === pageCount),
                 )
                 .map((number, index, array) => (
                   <span key={number}>
@@ -564,7 +564,7 @@ export function ModelCatalog({
                     <button
                       type="button"
                       aria-current={page === number ? "page" : undefined}
-                      disabled={!localOnly && remote.loading}
+                      disabled={remoteEnabled && remote.loading}
                       aria-label={t("Страница {{page}}", { page: number })}
                       onClick={() => changePage(number)}
                     >
@@ -575,7 +575,7 @@ export function ModelCatalog({
               <button
                 type="button"
                 disabled={
-                  localOnly
+                  clientPaging
                     ? page === pageCount
                     : remote.loading || (!remote.page?.nextCursor && remote.index === remote.pages.length - 1)
                 }
@@ -616,7 +616,6 @@ export function ModelCatalog({
                   onChange={() => {
                     setAvailability(value);
                     if (value === "installed" || value === "downloading") {
-                      setTask("");
                       setModelLanguage("");
                     }
                   }}
@@ -651,22 +650,22 @@ export function ModelCatalog({
               <legend>{t("Тип задачи")}</legend>
               <CatalogSelect
                 label={t("Тип задачи")}
-                value={task}
+                value={audioMode && !task ? "text-to-audio" : task}
                 onChange={changeTask}
                 options={[
                   { value: "", label: t("Текст и мультимодальные") },
                   { value: "text-generation", label: t("Текст") },
                   { value: "image-text-to-text", label: t("Текст и изображения") },
-                  { value: "text-to-image", label: t("Генерация картинок") },
+                  { value: "text-to-image", label: t("Генерация изображений") },
                   { value: "text-to-video", label: t("Генерация видео") },
-                  { value: "text-to-audio", label: t("Генерация аудио") },
+                  { value: "text-to-audio", label: t("Генерация звуков") },
                   { value: "automatic-speech-recognition", label: t("Расшифровка аудио") },
                 ]}
               />
             </fieldset>
           )}
           {!localOnly &&
-            ["text-to-video", "text-to-audio", "automatic-speech-recognition"].includes(task) && (
+            ["text-to-video", "automatic-speech-recognition"].includes(task) && (
               <fieldset>
                 <legend>
                   {t(task === "automatic-speech-recognition" ? "Язык распознавания" : "Язык генерации")}
@@ -697,7 +696,7 @@ export function ModelCatalog({
               ]}
             />
           </fieldset>
-          <fieldset>
+          {!audioMode && <fieldset>
             <legend>{t("Размер модели")}</legend>
             <div className="catalog-size-value">
               {t("Параметры")}{" "}
@@ -719,8 +718,8 @@ export function ModelCatalog({
               <span>1B</span>
               <span>{t("Все")}</span>
             </div>
-          </fieldset>
-          {task !== "text-to-image" && <fieldset>
+          </fieldset>}
+          {task !== "text-to-image" && !audioMode && <fieldset>
             <legend>{t("Скорость генерации")}</legend>
             <div className="catalog-size-value">
               {t("Минимум")}{" "}

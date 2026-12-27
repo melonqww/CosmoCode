@@ -1,0 +1,121 @@
+{
+  "version": "0.7.0",
+  "suggestedTag": "v0.7.0-beta.2",
+  "profile": "release/LTO",
+  "architecture": "Windows x64",
+  "localBuild": true,
+  "published": false,
+  "signed": false,
+  "dirtySource": true,
+  "baseCommit": "e9425e6628e7c920e64123a2c671e3b8a3a7b4f4",
+  "preReceiptSourceTree": "7a3165e92b802569541dad4b2717941ca546caa8",
+  "builtAtUtc": "2026-12-27T12:23:20.029Z",
+  "artifacts": [
+    {
+      "file": "CosmoCode_0.7.0_x64-setup.exe",
+      "sha256": "3985314aa70e78eca1e2e29df231290542fb41751ba8231470206d831e3bd3c3",
+      "bytes": 57569439,
+      "authenticode": "NotSigned"
+    },
+    {
+      "file": "CosmoCode.exe (actual NSIS payload)",
+      "sha256": "dac557a41545014ca7dd96e8dc9c6093a02774e9b6f71508a88d107112da6f6d",
+      "bytes": 32299008,
+      "authenticode": "NotSigned"
+    }
+  ],
+  "nsis": {
+    "installerSha256": "3985314aa70e78eca1e2e29df231290542fb41751ba8231470206d831e3bd3c3",
+    "decompressedBytes": 281337956,
+    "headerBytes": 1243808,
+    "packagedExeOffset": 1362502,
+    "packagedExeSha256": "dac557a41545014ca7dd96e8dc9c6093a02774e9b6f71508a88d107112da6f6d",
+    "packagedExeSize": 32299008,
+    "markerNormalized": "UNK to NSS only",
+    "payloadChunks": 3823,
+    "resourceFiles": 5779,
+    "resourceBytes": 257784953,
+    "matchedAllManifestResources": true,
+    "resourceManifestSha256": "78be71bfc140499e1a3588ebaa48f888974fb0c2b910af1e4277ad741882be09"
+  },
+  "verification": {
+    "offlineRegression": {
+      "suites": 75,
+      "failed": 0,
+      "passLines": 531
+    },
+    "rust": {
+      "passed": 317,
+      "failed": 0,
+      "ignored": 24,
+      "fmt": true,
+      "clippy": true
+    },
+    "licenses": {
+      "npm": 479,
+      "rust": 339,
+      "releaseQuestions": 0
+    },
+    "typeScriptAndProductionBundle": true,
+    "installerFixtures": {
+      "callbacksEnRu": true,
+      "migration": true,
+      "prerequisites": true
+    },
+    "nativePayload": {
+      "isolated": true,
+      "adapterOk": true,
+      "imageCatalog": {
+        "invalidRejected": true,
+        "models": 39,
+        "verifiedDownloadTags": 177,
+        "weightsDownloaded": false
+      }
+    },
+    "nativeLocalAudio": {
+      "actualModel": "Stable Audio 3 Small SFX Q8_0",
+      "runtime": "audio.cpp v0.9.9 CPU 4 threads",
+      "durationSeconds": 1,
+      "generationMs": 7370,
+      "wavBytes": 176444,
+      "checks": 7,
+      "player": true,
+      "storage": true,
+      "progress": true,
+      "timing": true,
+      "paidRequests": 0
+    },
+    "priorQa": {
+      "realLocalMusicAndSfx": true,
+      "exports": [
+        "WAV",
+        "MP3",
+        "OGG",
+        "FLAC"
+      ],
+      "nativeApiMocks": [
+        "ElevenLabs binary MP3",
+        "Google Lyria JSON/base64"
+      ],
+      "mockNotLive": true,
+      "uiChecks": 70,
+      "isolatedReopen": true,
+      "cancellation": true
+    },
+    "liveAdapterSmoke": {
+      "coreMcpAndWebSearchPassed": true,
+      "externalNewsAndImageSearch": "empty results; two checks failed"
+    },
+    "limitations": [
+      "No live paid Google/ElevenLabs API generation (native mock only).",
+      "Project-wide navigation/raw audio sharing not fully exercised end-to-end.",
+      "Full install/uninstall and visual installer layout on a clean machine were not run; packaged executable and installer callbacks/fixtures were checked.",
+      "No Linux/macOS native run; no new downloads or paid calls."
+    ]
+  },
+  "cleanup": {
+    "files": 6231,
+    "bytes": 4602934692,
+    "scope": "generated test-only caches and failed isolated runtime copies; useful proof, previous artifacts and approved model weights preserved"
+  }
+}

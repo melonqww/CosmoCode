@@ -283,6 +283,20 @@ pub(crate) fn normalize(data: &Value) -> Option<Model> {
         task: data["pipeline_tag"].as_str().unwrap_or("").into(),
         downloads: data["downloads"].as_u64().unwrap_or(0),
         gated: data["gated"].as_bool() == Some(true) || data["gated"].is_string(),
+        license: data["cardData"]["license"]
+            .as_str()
+            .or_else(|| {
+                data["tags"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .find_map(|tag| tag.strip_prefix("license:"))
+            })
+            .unwrap_or("")
+            .chars()
+            .take(100)
+            .collect(),
         image_companion_bytes: None,
         image_recipe_verified: false,
         image_companions_required: false,

@@ -1,3 +1,4 @@
+import {apiAudioKind} from "./audio/apiCapabilities";
 import type { ApiPresetKey, ApiProviderConfig, ApiProviderEntry } from "../types/workspace";
 
 export const API_PRESETS: Record<ApiPresetKey, { label: string; baseUrl: string }> = {
@@ -6,6 +7,7 @@ export const API_PRESETS: Record<ApiPresetKey, { label: string; baseUrl: string 
   openai: { label: "OpenAI", baseUrl: "https://api.openai.com/v1" },
   deepseek: { label: "DeepSeek", baseUrl: "https://api.deepseek.com/v1" },
   xai: { label: "xAI Grok", baseUrl: "https://api.x.ai/v1" },
+  elevenlabs: { label: "ElevenLabs", baseUrl: "https://api.elevenlabs.io/v1" },
   custom: { label: "Custom URL", baseUrl: "" },
 };
 
@@ -104,6 +106,7 @@ export function getEnabledApiModels(
     ];
     for (const modelId of candidates) {
       if (!modelId || disabled.has(modelId)) continue;
+      if(preset==="elevenlabs"&&!apiAudioKind(preset,modelId,entry.baseUrl))continue;
       const apiId = `api:${preset}:${modelId}`;
       if (seen.has(apiId)) continue;
       seen.add(apiId);

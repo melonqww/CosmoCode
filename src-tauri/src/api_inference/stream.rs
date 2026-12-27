@@ -170,6 +170,14 @@ pub(super) async fn stream_chat(
         }
     }
 
+    if resp
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.starts_with("audio/"))
+    {
+        return Err("audio_protocol_unsupported".into());
+    }
     let mut content = String::new();
     let mut thinking = String::new();
     let mut tag_splitter = ThoughtTagSplitter::default();
@@ -179,6 +187,7 @@ pub(super) async fn stream_chat(
     let mut output_tokens: u64 = 0;
     let mut done_reason = String::new();
     let mut seen_done = false;
+    let mut unsupported_audio = false;
     let mut has_usage = false;
     let mut input_known = false;
     let mut output_known = false;
@@ -303,6 +312,9 @@ pub(super) async fn stream_chat(
             let Some(delta) = parsed.pointer("/choices/0/delta") else {
                 continue;
             };
+            if contains_unsupported_audio(delta) {
+                unsupported_audio = true;
+            }
             let mut delta_thinking = String::new();
             let mut delta_content = String::new();
             let is_google_thought = delta
@@ -462,6 +474,9 @@ pub(super) async fn stream_chat(
         !content.is_empty() || !thinking.is_empty(),
     )?;
 
+    if unsupported_audio {
+        return Err("audio_protocol_unsupported".into());
+    }
     let formatted_calls = finalize_tool_calls(tool_calls, &done_reason)?;
 
     let total_context = prompt_tokens + output_tokens;
@@ -513,6 +528,20 @@ pub(super) async fn stream_chat(
     }))
 }
 
+fn contains_unsupported_audio(delta: &Value) -> bool {
+    delta.get("audio").is_some_and(|v| !v.is_null())
+        || delta
+            .get("content")
+            .and_then(Value::as_array)
+            .is_some_and(|parts| {
+                parts.iter().any(|p| {
+                    matches!(
+                        p["type"].as_str(),
+                        Some("audio" | "output_audio" | "audio_url")
+                    )
+                })
+            })
+}
 fn ensure_stream_completed(
     seen_done: bool,
     done_reason: &str,
@@ -568,6 +597,22 @@ fn finalize_tool_calls(
 mod tests {
     use super::*;
 
+    #[test]
+    fn audio_delta_is_not_a_successful_empty_text_or_tool_response() {
+        assert!(contains_unsupported_audio(
+            &json!({"audio":{"data":"fixture","transcript":"text"}})
+        ));
+        assert!(contains_unsupported_audio(
+            &json!({"content":[{"type":"output_audio","data":"fixture"}]})
+        ));
+        assert!(!contains_unsupported_audio(
+            &json!({"content":"ordinary text"})
+        ));
+        assert!(!contains_unsupported_audio(
+            &json!({"tool_calls":[{"index":0,"function":{"name":"fixture"}}],"audio":null})
+        ));
+        assert!(!contains_unsupported_audio(&json!({})));
+    }
     #[test]
     fn premature_stream_eof_is_rejected_while_done_or_finish_reason_succeeds() {
         assert!(ensure_stream_completed(true, "", false).is_ok());

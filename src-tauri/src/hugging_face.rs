@@ -61,6 +61,8 @@ pub struct Model {
     pub task: String,
     pub downloads: u64,
     pub gated: bool,
+    #[serde(default)]
+    pub license: String,
     pub censorship: String,
     pub format: String,
     pub languages: Vec<String>,

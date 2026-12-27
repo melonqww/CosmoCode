@@ -7,6 +7,7 @@ import type { ModelSetupState } from "../../lib/modelSetup";
 import { useSdRuntimeStatus } from "../../lib/sdEngine";
 import { t } from "../../i18n";
 import { CatalogSelect } from "../ui/CatalogSelect";
+import { AudioRuntimeSettings } from "./AudioRuntimeSettings";
 
 type InstallProgress = {
   stage: "checking" | "downloading" | "extracting" | "verifying" | "completed";
@@ -105,7 +106,7 @@ export function ModelSetup({ setup }: { setup: ModelSetupState }) {
             ? t("Ошибка запуска")
             : t("Не найден");
   return (
-    <section className="runtime-connection" aria-labelledby="runtime-connection-title">
+    <section className="runtime-connection runtime-engines" aria-label={t("Local engines")}>
       <div className="runtime-connection-top">
         <div className="runtime-identity">
           <span className="runtime-icon" aria-hidden="true">
@@ -211,7 +212,7 @@ export function ModelSetup({ setup }: { setup: ModelSetupState }) {
           {error || (setup.error ? t(setup.error) : setup.runtimeError)}
         </p>
       )}
-      <div className="runtime-connection-divider" style={{ margin: "16px 0", borderTop: "1px solid var(--line)" }} />
+      <div className="runtime-connection-divider" />
       <div className="runtime-connection-top">
         <div className="runtime-identity">
           <span className="runtime-icon" aria-hidden="true">
@@ -226,7 +227,7 @@ export function ModelSetup({ setup }: { setup: ModelSetupState }) {
             <p>{t("Универсальный движок для локальных моделей изображений (stable-diffusion.cpp)")}</p>
           </div>
         </div>
-        <span className={"runtime-status " + (sd.status.installed ? "connected" : "")} role="status">
+        <span className={"runtime-status " + (!sd.checkError && sd.status.installed ? "connected" : "")} role="status">
           <i />
           {sd.installing
             ? sd.percent !== null
@@ -234,7 +235,7 @@ export function ModelSetup({ setup }: { setup: ModelSetupState }) {
               : t("Скачивание…")
             : sd.loading
               ? t("Проверяем…")
-              : sd.status.installed
+              : sd.checkError ? t("Runtime status unavailable") : sd.status.installed
                 ? t("Установлен")
                 : t("Не найден")}
         </span>
@@ -248,7 +249,7 @@ export function ModelSetup({ setup }: { setup: ModelSetupState }) {
             : t("Нужен только для локальной генерации изображений")}
         </span>
         <div>
-          {!sd.loading && (
+          {!sd.loading && !sd.checkError && (
             sd.installing ? (
               <span className="runtime-download-inline" role="status">
                 {sd.percent !== null
@@ -279,11 +280,14 @@ export function ModelSetup({ setup }: { setup: ModelSetupState }) {
           )}
         </div>
       </div>
+      {sd.checkError && !sd.loading && <button className="runtime-launch" type="button" onClick={()=>void sd.refresh()}>{t("Повторить")}</button>}
       {(sd.error || sdManualError) && (
         <p role="alert" className="setup-model-error">
           {sd.error || sdManualError}
         </p>
       )}
+      <div className="runtime-connection-divider" />
+      <AudioRuntimeSettings />
     </section>
   );
 }

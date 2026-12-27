@@ -33,8 +33,10 @@ export function AgentActivity({
   questions = [],
   onOpenSubagent,
   isImageJob = false,
+  isAudioJob = false,
 }: {
   isImageJob?: boolean;
+  isAudioJob?: boolean;
   questions?: UserQuestion[];
   resource?: ResourceTask;
   events: AgentEvent[];
@@ -73,7 +75,7 @@ export function AgentActivity({
           onClick={() => setOpen((value) => !value)}
         >
           {active && run?.status !== "waiting" && <span className="activity-spinner" aria-hidden="true" />}
-          <ActivityHeading run={run} resource={resource} active={active} isImageJob={isImageJob} />
+          <ActivityHeading run={run} resource={resource} active={active} isImageJob={isImageJob} isAudioJob={isAudioJob} />
           {run?.status !== "compacting" && <DisclosureIcon className="activity-chevron" direction="right" />}
           {run?.demo && <span className="activity-demo">{t("Демо")}</span>}
         </button>
@@ -159,7 +161,7 @@ function useActivityClock(active:boolean){
   }, [active]);
   return now;
 }
-function ActivityHeading({run,resource,active,isImageJob}:{run?:AgentRun;resource?:ResourceTask;active:boolean;isImageJob:boolean}){
+function ActivityHeading({run,resource,active,isImageJob,isAudioJob}:{run?:AgentRun;resource?:ResourceTask;active:boolean;isImageJob:boolean;isAudioJob:boolean}){
   useTranslation();
   const now=useActivityClock(active && !!run && run.status!=="waiting" && run.status!=="compacting");
   const elapsed = run ? formatDuration(runElapsed(run, now)) : "";
@@ -175,7 +177,8 @@ function ActivityHeading({run,resource,active,isImageJob}:{run?:AgentRun;resourc
           : run.status === "compacting"
             ? t("Сжатие контекста · {{value0}}", { value0: elapsed })
             : run.status === "running"
-              ? isImageJob
+              ? isAudioJob? t("Audio generation")+" · "+elapsed
+                : isImageJob
                 ? t("Генерация изображения") + " · " + elapsed
                 : run.stage === "answer"
                 ? t("Готовит ответ · {{value0}}", { value0: elapsed })

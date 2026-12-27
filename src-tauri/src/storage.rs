@@ -490,6 +490,7 @@ fn validate(key: &str, value: &Value) -> Result<(), String> {
                                         | "outputFormat"
                                         | "speed"
                                         | "duration"
+                                        | "count"
                                         | "language"
                                         | "lyrics"
                                 )
@@ -514,7 +515,9 @@ fn validate(key: &str, value: &Value) -> Result<(), String> {
                                     })
                             }) && fields.get("duration").is_none_or(|v| {
                                 v.is_null()
-                                    || v.as_f64().is_some_and(|n| (1.0..=120.0).contains(&n))
+                                    || v.as_f64().is_some_and(|n| (0.5..=120.0).contains(&n))
+                            }) && fields.get("count").is_none_or(|v| {
+                                v.is_null() || v.as_u64().is_some_and(|n| (1..=4).contains(&n))
                             }) && fields.get("speed").is_none_or(|v| {
                                 v.is_null()
                                     || v.as_f64().is_some_and(|speed| (0.5..=2.).contains(&speed))
@@ -686,7 +689,14 @@ fn bootstrap_at(
     }
     let legacy_settings = legacy.get(SETTINGS_KEY).cloned();
     let mut db = workspace_db(root)?;
-    let tx = db.transaction().map_err(err)?;
+    // Bootstrap imports/migrates settings after reading them. In WAL mode a
+    // deferred read transaction cannot upgrade a stale snapshot while another
+    // startup writer commits (SQLITE_BUSY_SNAPSHOT). Reserve the writer before
+    // reading so the existing busy timeout can wait safely, without retrying
+    // or clearing durable preferences.
+    let tx = db
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(err)?;
     for (key, value) in legacy {
         validate(&key, &value)?;
         let seen: bool = tx
@@ -1009,6 +1019,99 @@ pub fn verify_native(app: &tauri::AppHandle, report_path: String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn deferred_bootstrap_snapshot_cannot_upgrade_after_another_writer() {
+        use rusqlite::TransactionBehavior;
+        let dir = crate::runtime_install::TempDir::new(
+            &std::env::temp_dir(),
+            ".bootstrap-snapshot-test-",
+        )
+        .unwrap();
+        let root = dir.path();
+        fs::create_dir(root.join("database")).unwrap();
+        Connection::open(root.join("database/workspace.sqlite3")).unwrap();
+        let mut first = workspace_db(root).unwrap();
+        let second = workspace_db(root).unwrap();
+        first
+            .execute(
+                "INSERT INTO preferences(key,value) VALUES(?1,?2)",
+                params![SETTINGS_KEY, "{}"],
+            )
+            .unwrap();
+        let read = first
+            .transaction_with_behavior(TransactionBehavior::Deferred)
+            .unwrap();
+        let _: String = read
+            .query_row(
+                "SELECT value FROM preferences WHERE key=?1",
+                [SETTINGS_KEY],
+                |r| r.get(0),
+            )
+            .unwrap();
+        second
+            .execute(
+                "INSERT INTO preferences(key,value) VALUES('cosmocode-language-v1','\"ru\"')",
+                [],
+            )
+            .unwrap();
+        let err = read
+            .execute(
+                "UPDATE preferences SET value='{}' WHERE key=?1",
+                [SETTINGS_KEY],
+            )
+            .unwrap_err();
+        match err {
+            rusqlite::Error::SqliteFailure(code, _) => {
+                assert_eq!(code.extended_code, rusqlite::ffi::SQLITE_BUSY_SNAPSHOT)
+            }
+            other => panic!("{other}"),
+        };
+    }
+    #[test]
+    fn concurrent_bootstrap_preserves_preferences_and_does_not_fail_busy() {
+        let dir =
+            crate::runtime_install::TempDir::new(&std::env::temp_dir(), ".bootstrap-writer-test-")
+                .unwrap();
+        let root = dir.path();
+        fs::create_dir(root.join("database")).unwrap();
+        Connection::open(root.join("database/workspace.sqlite3")).unwrap();
+        let db = workspace_db(root).unwrap();
+        let settings = serde_json::json!({"theme":"dark","localModel":"qwen3.5:4b"});
+        db.execute(
+            "INSERT INTO preferences(key,value) VALUES(?1,?2)",
+            params![SETTINGS_KEY, settings.to_string()],
+        )
+        .unwrap();
+        drop(db);
+        let path = root.to_path_buf();
+        let (started_tx, started_rx) = std::sync::mpsc::channel();
+        let writer = std::thread::spawn(move || {
+            let mut db = workspace_db(&path).unwrap();
+            started_tx.send(()).unwrap();
+            for i in 0..200 {
+                let tx = db
+                    .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+                    .unwrap();
+                tx.execute("INSERT INTO preferences(key,value) VALUES('cosmocode-language-v1',?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value",[if i%2==0{"\"en\""}else{"\"ru\""}]).unwrap();
+                std::thread::sleep(Duration::from_millis(2));
+                tx.commit().unwrap();
+                std::thread::yield_now();
+            }
+        });
+        started_rx.recv().unwrap();
+        let mut errors = Vec::new();
+        for _ in 0..30 {
+            match bootstrap_at(root, "http://tauri.localhost", HashMap::new()) {
+                Ok(v) => assert_eq!(v[SETTINGS_KEY]["localModel"], "qwen3.5:4b"),
+                Err(e) => errors.push(e),
+            }
+        }
+        writer.join().unwrap();
+        assert!(
+            errors.is_empty(),
+            "Concurrent bootstrap error(s): {errors:?}"
+        );
+    }
     #[test]
     fn recent_project_emojis_are_bounded() {
         let key = "cosmocode.project-emojis.v1";
@@ -1496,6 +1599,19 @@ pub(crate) fn provider_credential(
 ) -> Result<String, String> {
     credentials::credential_from_settings(&preference(app, SETTINGS_KEY)?, provider_id, base_url)
 }
+pub(crate) fn audio_provider_credential(
+    app: &tauri::AppHandle,
+    provider_id: &str,
+    base_url: &str,
+    model_id: &str,
+) -> Result<String, String> {
+    let settings = preference(app, SETTINGS_KEY).map_err(|_| "audio_provider_credential")?;
+    if credentials::model_disabled(&settings, provider_id, model_id) {
+        return Err("audio_model_disabled".into());
+    }
+    credentials::credential_from_settings(&settings, provider_id, base_url)
+        .map_err(|_| "audio_provider_credential".into())
+}
 #[tauri::command]
 pub fn api_set_credential(
     app: tauri::AppHandle,
@@ -1663,5 +1779,7 @@ mod audio_settings_validation_tests {
         )
         .is_err());
         assert!(validate(key, &serde_json::json!({"voice":{"language":42}})).is_err());
+        assert!(validate(key,&serde_json::json!({"audio-gen:fixture":{"duration":1,"count":4},"api:elevenlabs:sfx":{"duration":0.5}})).is_ok());
+        assert!(validate(key, &serde_json::json!({"audio-gen:fixture":{"count":5}})).is_err());
     }
 }

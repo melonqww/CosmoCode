@@ -24,7 +24,7 @@ pub fn start(app: &tauri::AppHandle, fixtures: PathBuf) {
             // Existing recorded fixture is used solely to test input transcription,
             // artifact persistence and codec conversion, not speech generation.
             let wave=fs::read(fixtures.join("en-1-canonical.wav")).map_err(|e|e.to_string())?;
-            let record=library::save(&app,"audio-smoke-chat","audio-gen:fixture","Audio storage verification fixture",&wave,None)?;
+            let record=library::save(&app,"audio-smoke-chat","audio-gen:fixture","Audio storage verification fixture",&wave,None,library::wav_duration(&wave))?;
             let data=library::read_generated_audio(app.clone(),record.path.clone())?;
             require(data.starts_with("data:audio/wav;base64,"),"Invalid WAV read")?;
             require(library::list_stored_audio(app.clone(),Some("audio-smoke-chat".into()))?.iter().any(|v|v.path==record.path),"Artifact not persisted")?;
@@ -38,7 +38,7 @@ pub fn start(app: &tauri::AppHandle, fixtures: PathBuf) {
             require(transcript.to_lowercase().contains("document"),"Actual audio not transcribed")?;
             let stop=Notify::new();stop.notify_one();
             require(hash_cancellable(std::path::Path::new("never-open"),&stop).await.as_ref().err().is_some_and(|e|e=="audio_cancelled"),"Cancelled hash opened file")?;
-            let unsupported=AudioRequest{request_id:"disabled-tts".into(),chat_id:"verify".into(),model:"piper:legacy".into(),prompt:"Test".into(),output_format:Some("wav".into()),duration:None,lyrics:None};
+            let unsupported=AudioRequest{job_token: None, batch_count:None, request_id:"disabled-tts".into(),chat_id:"verify".into(),model:"piper:legacy".into(),prompt:"Test".into(),output_format:Some("wav".into()),duration:None,lyrics:None};
             require(generate_audio(app.clone(),unsupported).await.as_ref().err().is_some_and(|e|e=="audio_protocol_unsupported"),"Removed TTS route accepted")?;
             require(audio_model_capabilities(app.clone(),"api:openai:tts-1".into())["generator"]==false,"Dedicated speech model advertised")?;
             let audio_root=library::root(&app)?;

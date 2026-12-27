@@ -17,6 +17,7 @@ export type SubagentModelOption = {
   fitsNow: boolean;
   fitNote?: string;
   isImageGenerator?: boolean;
+  audioKind?: "music"|"sound";
 };
 
 export type SubagentFitResult = {
@@ -98,6 +99,7 @@ export type SubagentRunResult = {
   messagesToParent: SubagentParentMessage[];
   artifacts: DocumentArtifact[];
   generatedImages?: GeneratedImageRecord[];
+  generatedAudio?: import("../audio").AudioRecord[];
   error?: string;
   note: string;
 };

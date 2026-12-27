@@ -1483,6 +1483,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn native_run_scope_quota_and_manual_deletion() {
+        crate::test_environment_runner::assert_standard_test_host();
         use std::sync::{atomic::AtomicBool, Arc};
         let f = Fixture::new();
         let session = f.session("run-chat", None, false, vec![], json!({}));

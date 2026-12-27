@@ -43,6 +43,45 @@ pub(crate) struct Recipe {
 }
 // Pinned sources are generated from reviewed immutable public blob manifests.
 include!("image_catalog_pins.rs");
+// License labels are from Hugging Face card metadata at the exact pinned revisions.
+fn pinned_license(repo: &str) -> &str {
+    match repo {
+        "QuantStack/Qwen-Image-GGUF" => "apache-2.0",
+        "leejet/Z-Image-Turbo-GGUF" => "apache-2.0",
+        "unsloth/Z-Image-GGUF" => "apache-2.0",
+        "leejet/FLUX.1-schnell-gguf" => "apache-2.0",
+        "city96/FLUX.2-dev-gguf" => "other",
+        "leejet/FLUX.2-klein-4B-GGUF" => "apache-2.0",
+        "leejet/FLUX.2-klein-base-4B-GGUF" => "apache-2.0",
+        "silveroxides/Chroma-GGUF" => "apache-2.0",
+        "CompVis/stable-diffusion-v-1-4-original" => "creativeml-openrail-m",
+        "stable-diffusion-v1-5/stable-diffusion-v1-5" => "creativeml-openrail-m",
+        "Manojb/stable-diffusion-2-1-base" => "openrail++",
+        "stabilityai/stable-diffusion-xl-base-1.0" => "openrail++",
+        "stabilityai/sdxl-turbo" => "other",
+        "Comfy-Org/stable-diffusion-3.5" => "other",
+        "Bedovyy/Anima-GGUF" => "other",
+        "JusteLeo/Anima2-GGUF" => "other",
+        "unsloth/ERNIE-Image-Turbo-GGUF" => "apache-2.0",
+        "unsloth/ERNIE-Image-GGUF" => "apache-2.0",
+        "leejet/Ovis-Image-7B-GGUF" => "apache-2.0",
+        "vantagewithai/LongCat-Image-GGUF" => "apache-2.0",
+        "realrebelai/KREA-2_GGUFs" => "other",
+        "Comfy-Org/Boogu-Image" => "apache-2.0",
+        "MiniT2I/MiniT2I" => "mit",
+        "zhen-nan/L2P" => "apache-2.0",
+        "Solictous/HiDream-O1-Image-GGUF" => "mit",
+        "PixArt-alpha/PixArt-Sigma-XL-2-1024-MS" => "openrail++",
+        "PixArt-alpha/PixArt-XL-2-1024-MS" => "openrail++",
+        "silveroxides/Chroma1-Radiance-GGUF" => "apache-2.0",
+        "speridlabs/iris-3b" => "apache-2.0",
+        "Comfy-Org/Mage-Flow" => "mit",
+        "stduhpf/Nucleus-Image-sdcpp" => "apache-2.0",
+        "segmind/SSD-1B" => "apache-2.0",
+        "segmind/Segmind-Vega" => "apache-2.0",
+        _ => "",
+    }
+}
 pub(crate) fn models() -> Vec<crate::hugging_face::Model> {
     PINS.iter()
         .map(|pin| crate::hugging_face::Model {
@@ -63,6 +102,7 @@ pub(crate) fn models() -> Vec<crate::hugging_face::Model> {
             task: "text-to-image".into(),
             downloads: 0,
             gated: false,
+            license: pinned_license(pin.repo).into(),
             censorship: "unknown".into(),
             format: if pin.variants[0].1.path.ends_with(".gguf") {
                 "GGUF"
