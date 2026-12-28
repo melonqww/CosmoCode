@@ -12,7 +12,7 @@ const pending = new Map<string, AudioJob>();
 const transcripts = new Map<string, string>();
 
 export function isAudioAttachment(name: string, type = "") {
-  return type.startsWith("audio/") || AUDIO_EXTENSIONS.test(name);
+  return !type.startsWith("video/")&&(type.startsWith("audio/") || AUDIO_EXTENSIONS.test(name));
 }
 export function audioPayload(dataUrl: string): {data: string; format: string} {
   const found = /^data:audio\/(wav|x-wav|wave|mpeg|mp3|ogg|opus|flac|x-flac|mp4|m4a|x-m4a|aac|webm)(?:;codecs=[A-Za-z0-9.,_-]+)?;base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);

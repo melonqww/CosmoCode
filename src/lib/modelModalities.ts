@@ -1,3 +1,4 @@
+import {isVideoApi} from "./video";
 import {apiAudioKind} from "./audio/apiCapabilities";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -137,6 +138,7 @@ export function resolveApiModelModalities(
   registryRows?: Record<string, ModelModalities>,
 ): ResolvedModalities {
   const entry = config?.providers?.[preset];
+  if(isVideoApi(preset,modelId,entry?.baseUrl??(config?.preset===preset?config.baseUrl:""),config))return {input:preset==="openrouter"?(entry?.modelModalities?.[modelId]?.input??["text"]):["text","image"],output:["video"]};
   const audioKind=apiAudioKind(preset,modelId,entry?.baseUrl??(config?.preset===preset?config.baseUrl:""));
   if(audioKind)return {input:["text"],output:["audio"]};
   const override = entry?.modelOverrides?.[modelId];
@@ -154,7 +156,7 @@ export function resolveApiModelModalities(
   // (e.g. OpenRouter /models gives ["image","audio"] without MIME formats while models.dev gives exact MIME formats).
   const input = hasOverrideIn
     ? uniqueModalities(override?.inputModalities)
-    : hasRegistryIn && (!hasDiscoveredIn || uniqueModalities(fromRegistry?.input).length >= uniqueModalities(discovered?.input).length)
+    : hasRegistryIn && !hasDiscoveredIn
       ? uniqueModalities(fromRegistry?.input)
       : hasDiscoveredIn
         ? uniqueModalities(discovered?.input)
@@ -162,7 +164,7 @@ export function resolveApiModelModalities(
 
   const output = hasOverrideOut
     ? uniqueModalities(override?.outputModalities)
-    : hasRegistryOut && (!hasDiscoveredOut || uniqueModalities(fromRegistry?.output).length >= uniqueModalities(discovered?.output).length)
+    : hasRegistryOut && !hasDiscoveredOut
       ? uniqueModalities(fromRegistry?.output)
       : hasDiscoveredOut
         ? uniqueModalities(discovered?.output)
@@ -170,10 +172,10 @@ export function resolveApiModelModalities(
 
   const inputFormats = hasOverrideIn
     ? undefined
-    : fromRegistry?.inputFormats ?? discovered?.inputFormats;
+    : discovered?.inputFormats ?? (hasDiscoveredIn?undefined:fromRegistry?.inputFormats);
   const outputFormats = hasOverrideOut
     ? undefined
-    : fromRegistry?.outputFormats ?? discovered?.outputFormats;
+    : discovered?.outputFormats ?? (hasDiscoveredOut?undefined:fromRegistry?.outputFormats);
 
   return { input, output, inputFormats, outputFormats };
 }

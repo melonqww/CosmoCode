@@ -1,9 +1,6 @@
 // Verified image-generation capability extraction from models.dev, OpenRouter /api/v1/images/models,
 // and local GGUF diffusion metadata. Never fabricates unsupported model parameters.
-use super::modalities::{
-    extract_detailed_modalities, lookup_modality_in_map, mime_subtype_label,
-    strip_date_or_variant_suffix,
-};
+use super::modalities::{extract_detailed_modalities, mime_subtype_label};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
@@ -187,7 +184,37 @@ pub(crate) fn parse_openrouter_image_models(raw: &str) -> Result<HashMap<String,
         else {
             continue;
         };
-        let params = item.get("supported_parameters").unwrap_or(&Value::Null);
+        let typed = item["output_modalities"]
+            .as_array()
+            .and_then(|a| a.iter().find(|v| v["type"] == "image"));
+        let params = typed
+            .and_then(|v| v.get("supported_parameters"))
+            .or_else(|| item.get("supported_parameters"))
+            .unwrap_or(&Value::Null);
+        let input = item["input_modalities"].as_array().map(|a| {
+            a.iter()
+                .filter_map(|v| v["type"].as_str())
+                .collect::<Vec<_>>()
+        });
+        if input.as_ref().is_some_and(|v| !v.contains(&"text")) {
+            continue;
+        }
+        if item.get("output_modalities").is_some() && typed.is_none() {
+            continue;
+        }
+        let image_input = input.as_ref().is_some_and(|a| a.contains(&"image"));
+        let references = item["input_modalities"]
+            .as_array()
+            .and_then(|a| a.iter().find(|v| v["type"] == "image"))
+            .and_then(|v| v.pointer("/supported_inputs/references"));
+        let min_refs = references.and_then(|v| v["min"].as_u64()).unwrap_or(0);
+        let max_refs = references
+            .and_then(|v| v["max"].as_u64())
+            .unwrap_or(0)
+            .min(10);
+        if min_refs > 0 {
+            continue;
+        } // First release exposes text-to-image with optional references, not edit-only.
         let aspect_ratios = parse_enum_param(&params["aspect_ratio"]);
         let resolutions = parse_enum_param(&params["resolution"]);
         let sizes = parse_enum_param(&params["size"]);
@@ -210,6 +237,8 @@ pub(crate) fn parse_openrouter_image_models(raw: &str) -> Result<HashMap<String,
         map.insert(
             id.to_owned(),
             json!({
+                "imageInput":image_input,
+                "maxReferences":max_refs,
                 "aspectRatios": aspect_ratios,
                 "resolutions": resolutions,
                 "sizes": sizes,
@@ -229,29 +258,16 @@ pub(crate) fn lookup_openrouter_image_params(
     model_id: &str,
     canonical_id: Option<&str>,
 ) -> Option<Value> {
-    if let Some(v) = lookup_modality_in_map(map, model_id) {
-        return Some(v);
+    let p = provider?;
+    if p != "openrouter" {
+        return None;
+    }
+    if let Some(v) = map.get(model_id) {
+        return Some(v.clone());
     }
     if let Some(cid) = canonical_id {
-        if let Some(v) = lookup_modality_in_map(map, cid) {
-            return Some(v);
-        }
-    }
-    if let Some(p) = provider {
-        let prefix = match p {
-            "xai" => "x-ai",
-            other => other,
-        };
-        let prefixed = format!("{prefix}/{model_id}");
-        if let Some(v) = lookup_modality_in_map(map, &prefixed) {
-            return Some(v);
-        }
-        let stripped = strip_date_or_variant_suffix(model_id);
-        if stripped != model_id {
-            let prefixed_norm = format!("{prefix}/{stripped}");
-            if let Some(v) = lookup_modality_in_map(map, &prefixed_norm) {
-                return Some(v);
-            }
+        if let Some(v) = map.get(cid) {
+            return Some(v.clone());
         }
     }
     None
@@ -398,12 +414,21 @@ pub(crate) fn merge_image_capabilities(
 
     let supports_image_input = img_caps
         .and_then(|c| c["supportsImageInput"].as_bool())
-        .unwrap_or_else(|| in_mods.iter().any(|m| m == "image"));
+        .unwrap_or_else(|| in_mods.iter().any(|m| m == "image"))
+        || or_image_params.is_some_and(|v| v["imageInput"] == true);
 
     let mut apis: Vec<String> = Vec::new();
     merge_string_list(&mut apis, img_caps.and_then(|c| c.get("apis")));
-    let api_protocol = choose_api_protocol(provider, &apis, is_pure_image);
+    let api_protocol = if provider == Some("openrouter")
+        && or_image_params.is_some()
+        && !apis.iter().any(|a| a == "chat-completions")
+    {
+        "images"
+    } else {
+        choose_api_protocol(provider, &apis, is_pure_image)
+    };
 
+    let supports_context = supports_context && api_protocol != "images";
     let mut aspect_ratios: Vec<String> = Vec::new();
     let mut resolutions: Vec<String> = Vec::new();
     let mut sizes: Vec<String> = Vec::new();
@@ -497,12 +522,7 @@ pub(crate) fn is_local_diffusion_arch(arch: &str) -> bool {
             | "lumina"
             | "auraflow"
             | "omnigen"
-    ) || lower.starts_with("flux")
-        || lower.starts_with("sdxl")
-        || lower.starts_with("sd3")
-        || lower.contains("diffusion")
-        || lower.contains("z_image")
-        || lower.contains("z-image")
+    )
 }
 
 pub(crate) fn is_local_image_task(task: &str) -> bool {
@@ -600,5 +620,38 @@ mod tests {
         assert_eq!(merged["outputFormats"], json!(["JPEG", "PNG"]));
         // No aspect ratios fabricated when neither models.dev nor OpenRouter provides them!
         assert_eq!(merged["aspectRatios"], json!([]));
+    }
+}
+
+#[cfg(test)]
+mod future_image_route_tests {
+    use super::*;
+    #[test]
+    fn dedicated_new_image_id_does_not_repurpose_existing_conversational_model() {
+        let raw=json!({"data":[{"id":"new-publisher/new-model","input_modalities":[{"type":"text"},{"type":"image","supported_inputs":{"references":{"min":0,"max":2}}}],"output_modalities":[{"type":"image","supported_parameters":{"resolution":{"type":"enum","values":["1K"]},"n":{"type":"integer","max":2}}}]}]}).to_string();
+        let rows = parse_openrouter_image_models(&raw).unwrap();
+        let row = &rows["new-publisher/new-model"];
+        assert_eq!(row["resolutions"], json!(["1K"]));
+        assert_eq!(row["maxReferences"], 2);
+        let new_caps = merge_image_capabilities(
+            Some("openrouter"),
+            "new-publisher/new-model",
+            None,
+            None,
+            Some(row),
+        );
+        assert_eq!(new_caps["apiProtocol"], "images");
+        assert_eq!(new_caps["supportsContext"], false);
+        let known = json!({"contextWindow":32000,"imageCaps":{"isImageGenerator":true,"isPureImageModel":false,"apis":["chat-completions"],"supportsImageInput":true}});
+        let mods = json!({"input":["text","image"],"output":["text","image"]});
+        let old = merge_image_capabilities(
+            Some("openrouter"),
+            "existing/conversation",
+            Some(&known),
+            Some(&mods),
+            Some(row),
+        );
+        assert_eq!(old["apiProtocol"], "chat-completions");
+        assert_eq!(old["supportsContext"], true);
     }
 }

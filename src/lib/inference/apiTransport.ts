@@ -23,6 +23,7 @@ export function apiTransport(target: ApiTarget | null): InferenceTransport {
         providerId: target.providerId,
         model: target.modelId,
         messages: toOpenAiMessages(request.messages, preserveReasoning),
+        approvedVideo:request.messages.some(m=>m.videos?.length),
         tools: override?.supportsTools !== false && request.tools.length > 0 ? request.tools : undefined,
         // Normal chat uses the provider's output limit unless explicitly overridden.
         maxTokens,

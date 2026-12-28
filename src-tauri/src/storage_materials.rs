@@ -193,7 +193,7 @@ fn matches_query(row: &Value, state: &Value, query: &str, kind: &str) -> bool {
             .split_whitespace()
             .all(|token| haystack.contains(token))
 }
-fn belongs_to_chat(app: &tauri::AppHandle, chat: &str, raw: &str) -> bool {
+pub(crate) fn belongs_to_chat(app: &tauri::AppHandle, chat: &str, raw: &str) -> bool {
     if raw.starts_with("library-upload:") {
         return false;
     }

@@ -8,6 +8,7 @@ export type ToolCall = {
 };
 export type ThinkingPreference = { enabled: boolean; level?: string };
 export type InferenceMessage = {
+  videos?: import("../videoInput").VideoInput[];
   audios?: import("../audio/attachments").AudioInput[];
   role: "system" | "user" | "assistant" | "tool";
   content: string;
@@ -63,6 +64,7 @@ export type LocalModel = {
   optionalMtpComponent?: MissingModelComponent;
 };
 export type SavedMessage = {
+  generatedVideo?: import("../video").VideoRecord[];
   generatedAudio?: import("../audio").AudioRecord[];
   generatedImages?: import("../imageGeneration/types").GeneratedImageRecord[];
   skillInstructions?: SkillInstruction[];
@@ -70,7 +72,7 @@ export type SavedMessage = {
   supersededBy?: string;
   webPages?: LinkedPage[];
   rollbackFiles?: string[];
-  activity?: { kind: string; title: string; detail?: string; command?: string; output?: string; subagent?: {generatedAudio?:import("../audio").AudioRecord[]} }[];
+  activity?: { kind: string; title: string; detail?: string; command?: string; output?: string; subagent?: {generatedVideo?:import("../video").VideoRecord[];generatedAudio?:import("../audio").AudioRecord[]} }[];
   toolTrace?: InferenceMessage[];
   role: "user" | "assistant";
   text: string;
@@ -79,6 +81,7 @@ export type SavedMessage = {
     name: string;
     type: string;
     dataUrl: string;
+    videoDuration?:number;
     extractedText?: string;
     documentInfo?: { warnings: string[]; truncated: boolean; totalUnits: number; readUnits: number };
   }[];

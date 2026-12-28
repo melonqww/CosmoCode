@@ -1,3 +1,5 @@
+import {useCallback} from "react";
+import {setVideoClosing,applyRecoveredVideo,canRecoverVideoJob,listCloudVideoJobs,recoverCloudVideoJob,RECOVER_VIDEO_EVENT,type CloudVideoJob} from "./lib/video";
 import {removeChatTestEnvironment} from "./lib/testEnvironment";
 import { AgentAccessDialog } from "./components/modals/AgentAccessSettings";
 import { effectiveAgentAccess, pathWithinScope } from "./lib/agentAccess";
@@ -196,12 +198,57 @@ function App() {
     flushHistory,
   ] = useChatHistory<Message, Chat>(hydrateChats, async () => {
     await invoke("mcp_stop", { id: null }).catch(() => {});
+    setVideoClosing(true);
     await stopAllGenerations();
     await flushDrafts();
     await personalNotes.flush();
     await flushPreferences();
     await backupInProgress.current;
   });
+
+  // One recovery queue per mounted workspace. No new paid request is invented:
+  // native code permits receipt GET or documented same-key replay only.
+  const recoveryStarted=useRef(false);
+  const recoveryChats=useRef(chats);recoveryChats.current=chats;
+  const recoveringVideo=useRef(new Set<string>());
+  const recoverVideo=useCallback(async(job:CloudVideoJob,automatic:boolean)=>{
+    if(recoveringVideo.current.has(job.id))return;
+    recoveringVideo.current.add(job.id);
+    window.dispatchEvent(new CustomEvent("cloud-video-recovery",{detail:{id:job.id,status:"recovering"}}));
+    try{
+      // History loads message stubs lazily, including inactive chats and older
+      // subagent turns. Hydrate only the originating record and parent link.
+      const child=recoveryChats.current.find(c=>c.id===job.chatId);
+      const index=child?.messages.findIndex(m=>m.id===job.messageId)??-1;
+      if(!child||index<0)throw Error("video_scope");
+      const target=child.messages[index].unloaded?(await loadHistoryRange(child,index,index+1))[index]:child.messages[index];
+      const existing=target.generatedVideo?.find(r=>r.id==="video-job-"+job.id);
+      const parent=recoveryChats.current.find(c=>c.id===child.parentChatId);
+      const parentIndex=parent?.messages.findIndex(m=>m.id===child.subagent?.parentMessageId)??-1;
+      const parentMessage=parent&&parentIndex>=0?(parent.messages[parentIndex].unloaded?(await loadHistoryRange(parent,parentIndex,parentIndex+1))[parentIndex]:parent.messages[parentIndex]):undefined;
+      if(existing&&(!parentMessage||parentMessage.activity?.some(a=>a.subagent?.id===child.id&&a.subagent.generatedVideo?.some(r=>r.id===existing.id))))return;
+      const record=existing??await recoverCloudVideoJob(job,automatic);
+      setChats(current=>applyRecoveredVideo(current,job,record));
+      window.dispatchEvent(new Event("stored-video-changed"));
+      window.dispatchEvent(new CustomEvent("cloud-video-recovery",{detail:{id:job.id,status:"completed"}}));
+    }catch(error){
+      window.dispatchEvent(new CustomEvent("cloud-video-recovery",{detail:{id:job.id,status:"failed",error:String(error)}}));
+    }finally{recoveringVideo.current.delete(job.id)}
+  },[setChats,loadHistoryRange]);
+  useEffect(()=>{
+    if(!historyReady)return;
+    const listener=(event:Event)=>{const job=(event as CustomEvent<CloudVideoJob>).detail;if(job&&canRecoverVideoJob(job))void recoverVideo(job,false)};
+    window.addEventListener(RECOVER_VIDEO_EVENT,listener);
+    if(!recoveryStarted.current){
+      recoveryStarted.current=true;
+      void listCloudVideoJobs().then(async jobs=>{
+        for(const job of jobs){
+          if((job.hasReceipt||job.status==="completed")&&job.status!=="paused"&&canRecoverVideoJob(job))await recoverVideo(job,true);
+        }
+      }).catch(()=>{});
+    }
+    return()=>window.removeEventListener(RECOVER_VIDEO_EVENT,listener);
+  },[historyReady,recoverVideo]);
   const [settings, setSettings] = useLocalStorage<Settings>("photon-workspace-settings-v1", defaults);
   useEffect(() => {
     setActiveApiProvider(settings.apiProvider ?? null);
@@ -1440,7 +1487,7 @@ function App() {
       return;
     }
     // Audio models do not use the LLM context/VRAM estimate; their native scheduler enforces resource admission.
-    if (patch.localModel && (patch.localModel.startsWith("api:") || patch.localModel.startsWith("audio-gen:"))) {
+    if (patch.localModel && (patch.localModel.startsWith("api:") || patch.localModel.startsWith("audio-gen:") || patch.localModel.startsWith("video-gen:"))) {
       apply();
       return;
     }
@@ -1845,6 +1892,18 @@ function App() {
     });
     if (filePicker.current) filePicker.current.value = "";
   }
+  useEffect(()=>{
+    let live=true;
+    const attach=(event:Event)=>{const record=(event as CustomEvent<import("./lib/video").VideoRecord>).detail;const chat=selectedChat;
+      if(!record?.path||!chat||selectedChatRef.current!==chat.id||settingsOpen||storageOpen||automationsOpen)return;
+      const visible=record.path.split("/")[0]===chat.id||chat.messages.some(m=>(m.generatedVideo??[]).some(v=>v.path===record.path)||(m.activity??[]).some(a=>a.subagent?.generatedVideo?.some(v=>v.path===record.path)));
+      if(!visible)return;
+      if(record.bytes>12*1024*1024||(record.duration??61)>60){setNotice(t("Video attachments are limited to 12 MiB and 60 seconds"));return}
+      void (async()=>{try{const data=await invoke<string>("read_generated_video",{path:record.path});const blob=await (await fetch(data)).blob();if(live&&selectedChatRef.current===chat.id)attachFiles([new File([blob],record.path.split("/").pop()??"video."+record.format,{type:record.mimeType})]);}catch{if(live)setNotice(t("Invalid or oversized video attachment"));}})();
+    };
+    window.addEventListener("cosmocode-attach-generated-video",attach);
+    return()=>{live=false;window.removeEventListener("cosmocode-attach-generated-video",attach)};
+  },[selectedChatId,selectedChat,draftsReady,fileLimit,settings.model,settingsOpen,storageOpen,automationsOpen]);
   async function createProfileBackup(action?: () => Promise<string>) {
     if (backupInProgress.current) return backupInProgress.current;
     if (activeInference.current.size)

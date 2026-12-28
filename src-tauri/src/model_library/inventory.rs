@@ -487,23 +487,6 @@ fn is_companion_weight_name(name: &str) -> bool {
         || lower.starts_with("qwen_2.5_vl")
 }
 
-fn is_diffusion_filename(name: &str) -> bool {
-    let lower = name.to_ascii_lowercase();
-    lower.contains("flux")
-        || lower.contains("z-image")
-        || lower.contains("z_image")
-        || lower.contains("zimage")
-        || lower.contains("sdxl")
-        || lower.contains("sd_xl")
-        || lower.contains("sd3")
-        || lower.contains("sd-turbo")
-        || lower.contains("sd15")
-        || lower.contains("stable-diffusion")
-        || lower.contains("chroma")
-        || lower.contains("qwen-image")
-        || lower.contains("qwen_image")
-}
-
 fn register_dropin_file(
     root: &Path,
     dir: &Path,
@@ -572,8 +555,7 @@ fn register_dropin_file(
             m
         };
         let is_diffusion =
-            crate::models_registry::image_params::is_local_diffusion_arch(meta.arch())
-                || is_diffusion_filename(&fname);
+            crate::models_registry::image_params::is_local_diffusion_arch(meta.arch());
         if is_diffusion {
             let id = format!("local-image:{label}");
             if wanted.is_some_and(|w| w != id) || out.iter().any(|e| e.name == id) {

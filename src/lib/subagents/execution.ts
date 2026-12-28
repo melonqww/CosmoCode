@@ -1,4 +1,6 @@
-import {generateAudioBatch,createAudioGeneration,loadAudioCapabilities,type AudioRecord,type AudioGenerationState} from "../audio";
+import {knownVideoModel,loadVideoCapabilities,readVideoSettings,normalizedVideoSettings,videoApiEstimate,mergeVideoUsage,markVideoAttempt,createVideoState,generateVideoBatch,finishVideoState,type VideoRecord,type VideoState} from "../video";
+import {generateAudioBatch,createAudioGeneration,loadAudioCapabilities,inheritedAudioSettings,type AudioRecord,type AudioGenerationState} from "../audio";
+import {mergeTokenUsage} from "../tokenUsage";
 import {knownAudioModelRef} from "../audio/apiCapabilities";
 import {imageBudgetState} from "../imageGeneration/budget";
 import { resolveSubagentReasoning } from "./reasoning";
@@ -118,16 +120,6 @@ export async function runSubagentTask(params: {
     }
   }
 
-  queue.nextSequence();
-  const subagentChatId = existingChat?.id ?? crypto.randomUUID();
-  // Use a clean UUID (ASCII alphanumeric + hyphens only, NO colons) so Windows filesystem checkpoints work
-  // and stopping the parent chat does NOT cancel running subagents via prefix cancellation.
-  const subagentRequestId = crypto.randomUUID();
-  const ctrl = queue.register(subagentChatId, subagentRequestId);
-  // Detached from parentCanceled so stopping the parent chat keeps subagents running independently.
-  const isCanceled = () => ctrl.canceled;
-  void parentCanceled;
-
   const requestedFiles = Array.isArray(args.files)
     ? args.files.filter((item): item is string => typeof item === "string" && item.trim().length > 0).map((s) => s.trim())
     : [];
@@ -135,6 +127,7 @@ export async function runSubagentTask(params: {
   const parentAttachments: Attachment[] = parentChat
     ? parentChat.messages.flatMap((m) => m.attachments ?? [])
     : [];
+  const parentVideos=parentChat?.messages.flatMap(m=>[...(m.generatedVideo??[]),...(m.activity??[]).flatMap(a=>a.subagent?.generatedVideo??[])])??[];
   const forwardedAttachments: Attachment[] = [];
   const forwardedProjectPaths: string[] = [];
   for (const ref of requestedFiles) {
@@ -146,10 +139,25 @@ export async function runSubagentTask(params: {
       if (!forwardedAttachments.some((a) => a.name === matched.name && a.size === matched.size)) {
         forwardedAttachments.push(matched);
       }
+    } else if(parentVideos.some(v=>v.path===ref)){
+      const video=parentVideos.find(v=>v.path===ref)!;
+      if(video.bytes>12*1024*1024||(video.duration??61)>60)throw Error(t("Video attachments are limited to 12 MiB and 60 seconds"));
+      const dataUrl=await invoke<string>("read_generated_video",{path:video.path});
+      if(!forwardedAttachments.some(a=>a.dataUrl===dataUrl))forwardedAttachments.push({name:video.path.split("/").pop()??"video."+video.format,type:video.mimeType,size:video.bytes,dataUrl,videoDuration:video.duration});
     } else if (!forwardedProjectPaths.includes(ref)) {
       forwardedProjectPaths.push(ref);
     }
   }
+
+  queue.nextSequence();
+  const subagentChatId = existingChat?.id ?? crypto.randomUUID();
+  // Use a clean UUID (ASCII alphanumeric + hyphens only, NO colons) so Windows filesystem checkpoints work
+  // and stopping the parent chat does NOT cancel running subagents via prefix cancellation.
+  const subagentRequestId = crypto.randomUUID();
+  const ctrl = queue.register(subagentChatId, subagentRequestId);
+  // Detached from parentCanceled so stopping the parent chat keeps subagents running independently.
+  const isCanceled = () => ctrl.canceled;
+  void parentCanceled;
 
   const now = Date.now();
   const userMessageId = crypto.randomUUID();
@@ -170,6 +178,8 @@ export async function runSubagentTask(params: {
   const messagesToParent: SubagentParentMessage[] = [...(existingChat?.subagent?.messagesToParent ?? [])];
   const collectedArtifacts: DocumentArtifact[] = [...(existingChat?.subagent?.artifacts ?? [])];
   const collectedImages: GeneratedImageRecord[] = [...(existingChat?.subagent?.generatedImages ?? [])];
+  const collectedVideo:VideoRecord[]=[...(existingChat?.subagent?.generatedVideo??[])];
+  let liveVideoGeneration:VideoState|undefined;
   const collectedAudio:AudioRecord[]=[...(existingChat?.subagent?.generatedAudio??[])];
   let liveImageGeneration: ImageGenerationState | undefined;
   let liveAudioGeneration:AudioGenerationState|undefined;
@@ -198,6 +208,7 @@ export async function runSubagentTask(params: {
     ...(liveImageGeneration ? { imageGeneration: liveImageGeneration } : {}),
     ...(liveAudioGeneration?{audioGeneration:liveAudioGeneration}:{}),
     ...(collectedImages.length > 0 ? { generatedImages: [...collectedImages] } : {}),
+    ...(collectedVideo.length?{generatedVideo:[...collectedVideo]}:{}),
     ...(collectedAudio.length?{generatedAudio:[...collectedAudio]}:{}),
     ...(projectFolders(host.project).length > 0 ? { checkpointId: subagentRequestId } : {}),
     ...(collectedSources.length > 0 ? { sources: [...collectedSources] } : {}),
@@ -246,6 +257,7 @@ export async function runSubagentTask(params: {
             messagesToParent: [...messagesToParent],
             artifacts: [...collectedArtifacts],
             ...(collectedImages.length > 0 ? { generatedImages: [...collectedImages] } : {}),
+    ...(collectedVideo.length?{generatedVideo:[...collectedVideo]}:{}),
     ...(collectedAudio.length?{generatedAudio:[...collectedAudio]}:{}),
             createdAt: now,
             finishedAt,
@@ -266,6 +278,7 @@ export async function runSubagentTask(params: {
           contextLimit,
           contextUsed: Math.min(contextLimit, liveContext),
           ...(contextBreakdown ? { contextBreakdown } : {}),
+          tokenUsage:mergeVideoUsage(c.tokenUsage??[],collectedVideo,subagentRequestId),
           messages: baseMessages,
           subagent: {
             ...(c.subagent ?? {
@@ -293,6 +306,7 @@ export async function runSubagentTask(params: {
             messagesToParent: [...messagesToParent],
             artifacts: [...collectedArtifacts],
             ...(collectedImages.length > 0 ? { generatedImages: [...collectedImages] } : {}),
+    ...(collectedVideo.length?{generatedVideo:[...collectedVideo]}:{}),
     ...(collectedAudio.length?{generatedAudio:[...collectedAudio]}:{}),
             finishedAt,
           },
@@ -314,7 +328,9 @@ export async function runSubagentTask(params: {
         messagesToParent: [...messagesToParent],
         artifacts: [...collectedArtifacts],
         ...(collectedImages.length > 0 ? { generatedImages: [...collectedImages] } : {}),
+    ...(collectedVideo.length?{generatedVideo:[...collectedVideo]}:{}),
     ...(collectedAudio.length?{generatedAudio:[...collectedAudio]}:{}),
+        videoGeneration:liveVideoGeneration,
         audioGeneration:liveAudioGeneration,
         stepCount,
       },
@@ -350,20 +366,38 @@ export async function runSubagentTask(params: {
 
     const roots = projectFolders(host.project);
     const audioCaps=await loadAudioCapabilities(targetModel);
-    if(!audioCaps.generator){await invoke("begin_model_task", { requestId: subagentRequestId, model: targetModel }).catch(() => {});modelRegistered=true;}
+    const videoCaps=await loadVideoCapabilities(targetModel,host.settings.apiProvider);
+    if(knownVideoModel(targetModel,host.settings.apiProvider)&&!videoCaps.generator)throw Error(t("Video model or runtime unavailable"));
+    if(!audioCaps.generator&&!videoCaps.generator){await invoke("begin_model_task", { requestId: subagentRequestId, model: targetModel }).catch(() => {});modelRegistered=true;}
     if((targetModel.startsWith("audio-gen:")||knownAudioModelRef(targetModel))&&!audioCaps.generator)throw new Error(t("Selected audio model is unavailable. Choose a music or sound model."));
+    if(videoCaps.generator){
+      const references=forwardedAttachments.filter(a=>a.type==="image/png"||a.type==="image/jpeg");
+      if(forwardedProjectPaths.length||references.length!==forwardedAttachments.length||references.length>1||(!videoCaps.image&&references.length)||(!videoCaps.text&&!references.length))throw Error(t("Video generation accepts only a compatible image reference"));
+      const videoSettings=normalizedVideoSettings({...readVideoSettings(targetModel,videoCaps),...(typeof args.aspectRatio==="string"?{aspect:args.aspectRatio}:{}),...(typeof args.resolution==="string"?{resolution:args.resolution}:{}),...(typeof args.videoDuration==="number"?{duration:args.videoDuration}:{}),...(typeof args.videoFrames==="number"?{frames:args.videoFrames}:{}),...(typeof args.videoFps==="number"?{fps:args.videoFps}:{}),...(typeof args.videoCount==="number"?{count:args.videoCount}:{})},videoCaps);
+      let approved=false;if(!videoCaps.local){approved=await host.requestToolApproval({name:"api_budget",args:{model:targetModel,duration:videoSettings.duration,resolution:videoSettings.resolution,estimatedOutputUSD:videoApiEstimate(videoSettings,videoCaps),providerMayContinue:videoCaps.remoteCancel===false},reason:t("Cloud video generation may incur charges")+(videoCaps.remoteCancel===false?" "+t("Stopping this cloud video may not cancel the provider job or charges"):"")},subagentRequestId,rawName);if(!approved)throw Error(t("Video generation canceled"))}
+      if(!videoCaps.local)host.setChats(current=>current.map(c=>c.id!==subagentChatId?c:{...c,tokenUsage:markVideoAttempt(c.tokenUsage??[],targetModel,subagentRequestId)}));
+      liveVideoGeneration=createVideoState(targetModel,rawTask,videoSettings);syncChildChat("running");
+      try{await generateVideoBatch(subagentRequestId,subagentChatId,liveVideoGeneration,videoCaps,references[0]?.dataUrl??null,approved,next=>{liveVideoGeneration=next;for(const slot of next.slots)if(slot.record&&!collectedVideo.some(v=>v.id===slot.record!.id))collectedVideo.push(slot.record);syncChildChat("running")},isCanceled,host.flushHistory);}catch(error){if(liveVideoGeneration)liveVideoGeneration=finishVideoState(liveVideoGeneration);throw error;}
+      if(isCanceled())throw Error(t("Video generation canceled"));liveVideoGeneration=undefined;answer=t("Video generation completed");if(flushTimer){clearTimeout(flushTimer);flushTimer=undefined;}syncChildChat("completed",undefined,Date.now());
+      return {subagentId:subagentChatId,chatId:subagentChatId,name:rawName,model:targetModel,modelDisplayName:targetDisplayName,effort,contextLimit,status:"completed",completed:true,filesCreated:[],filesModified:[],toolErrors:[],answer,messagesToParent:[],artifacts:[],generatedVideo:[...collectedVideo],note:"Video generated and stored in scoped child chat; the parent receives metadata and playback, not video understanding."};
+    }
     if(audioCaps.generator){
       if(forwardedAttachments.length||forwardedProjectPaths.length)throw new Error(t("Audio generation subagents accept text prompts only."));
-      if(targetModel.startsWith("api:")){const allowed=await host.requestToolApproval({name:"api_budget",args:{model:targetModel,duration:args.audioDuration??audioCaps.defaultDuration??null},reason:t("Cloud audio generation may incur provider charges. Continue?")},subagentRequestId,rawName);if(!allowed)throw new Error(t("Cloud audio generation was not approved."));}
+       const audioSettings=inheritedAudioSettings(targetModel,audioCaps,{duration:typeof args.audioDuration==="number"?args.audioDuration:undefined,count:typeof args.audioCount==="number"?args.audioCount:undefined,outputFormat:typeof args.outputFormat==="string"?args.outputFormat.toLowerCase():undefined});
+      if(targetModel.startsWith("api:")){const allowed=await host.requestToolApproval({name:"api_budget",args:{model:targetModel,duration:audioSettings.duration??audioCaps.defaultDuration??null},reason:t("Cloud audio generation may incur provider charges. Continue?")},subagentRequestId,rawName);if(!allowed)throw new Error(t("Cloud audio generation was not approved."));}
       if(isCanceled())throw new Error(t("Генерация остановлена"));
-      liveAudioGeneration={...createAudioGeneration(targetModel,rawTask,{duration:typeof args.audioDuration==="number"?args.audioDuration:undefined,count:typeof args.audioCount==="number"?args.audioCount:undefined,outputFormat:typeof args.outputFormat==="string"?args.outputFormat.toLowerCase():undefined},audioCaps),subagent:{id:subagentChatId,chatId:subagentChatId,name:rawName}};
+      liveAudioGeneration={...createAudioGeneration(targetModel,rawTask,audioSettings,audioCaps),subagent:{id:subagentChatId,chatId:subagentChatId,name:rawName}};
       syncChildChat("running");
-      try{await generateAudioBatch(subagentRequestId,subagentChatId,liveAudioGeneration,audioCaps,next=>{liveAudioGeneration=next;for(const slot of next.slots)if(slot.audio&&!collectedAudio.some(a=>a.id===slot.audio!.id))collectedAudio.push(slot.audio);syncChildChat("running");},isCanceled);}catch(error){if(liveAudioGeneration)liveAudioGeneration={...liveAudioGeneration,active:false};throw error;}
+      try{await generateAudioBatch(subagentRequestId,subagentChatId,liveAudioGeneration,audioCaps,next=>{liveAudioGeneration=next;for(const slot of next.slots)if(slot.audio&&!collectedAudio.some(a=>a.id===slot.audio!.id))collectedAudio.push(slot.audio);syncChildChat("running");},isCanceled,async (usage,discard)=>{
+          host.setChats(current=>current.map(c=>c.id!==subagentChatId?c:{...c,tokenUsage:discard?(c.tokenUsage??[]).filter(row=>row.id!==usage.id):mergeTokenUsage(c.tokenUsage??[],usage)}));
+          if(usage.status==="incomplete")await host.flushHistory?.();
+       });}catch(error){if(liveAudioGeneration)liveAudioGeneration={...liveAudioGeneration,active:false};throw error;}
       if(isCanceled())throw new Error(t("Генерация остановлена"));liveAudioGeneration=undefined;answer=t("Аудио готово");if(flushTimer){clearTimeout(flushTimer);flushTimer=undefined;}syncChildChat("completed",undefined,Date.now());
       return {subagentId:subagentChatId,chatId:subagentChatId,name:rawName,model:targetModel,modelDisplayName:targetDisplayName,effort,contextLimit,status:"completed",completed:true,filesCreated:[],filesModified:[],toolErrors:[],answer,messagesToParent:[],artifacts:[],generatedAudio:[...collectedAudio],note:"Audio generation completed; the native audio artifact is linked to the parent reply."};
     }
     const imageCaps = await loadImageModelCapabilities(targetModel, host.settings.apiProvider);
     if (imageCaps.isImageGenerator) {
+      if(forwardedAttachments.some(a=>a.type.startsWith("video/")))throw Error(t("The selected model has no verified native video input support"));
       const requestedSettings = normalizeImageSettings(
         {
           aspectRatio: typeof args.aspectRatio === "string" ? args.aspectRatio : undefined,

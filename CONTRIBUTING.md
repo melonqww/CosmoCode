@@ -63,3 +63,5 @@ For dependency changes, run `npm run audit:licenses` and review the notices and 
 Contributions use the project's [MIT license](LICENSE). Third-party material needs compatible, documented terms. Review and response times are not guaranteed. Follow [SECURITY.md](SECURITY.md) for vulnerabilities; keep exploit details out of public issues.
 
 For 0.7.1 audio changes, run `npm run test:audio`, `npm run test:subagents`, and the targeted Rust audio, model timing and SQLite bootstrap tests. Report synthetic provider fixtures separately from live paid API tests. Keep local model weights and optional codecs out of committed or bundled resources. See [Audio](docs/audio.md).
+
+For 0.8.0 video changes, run `npm run test:video`, `npm run test:video-input`, the native `video_inference` and `video_input` tests, and the normal offline regression suite. Use isolated profiles for artifact recovery, native video input, job cancellation and Windows file reveal verification; keep model downloads, personal profiles and paid provider calls separate. See [Video](docs/video.md).

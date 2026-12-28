@@ -1,4 +1,4 @@
-# Images in CosmoCode 0.7.1
+# Images in CosmoCode 0.8.0
 
 ## Generate and view
 
@@ -53,6 +53,6 @@ Successful local generations record per-image wall time through successful saved
 
 ## Catalog coverage
 
-0.7.1 includes 39 curated image recipes and 177 primary model variants. Companion files are matched using exact publisher and runtime evidence. A listed recipe is not proof that every configuration runs on every device; unresolved dependencies remain visible.
+0.8.0 includes 39 curated image recipes and 177 primary model variants. Companion files are matched using exact publisher and runtime evidence. A listed recipe is not proof that every configuration runs on every device; unresolved dependencies remain visible.
 
-Text, image and sound families use the same catalog, common cards and actual quantization sizes; image runtime installation is managed under Computer & context rather than the catalog. Image and audio timing samples are separated; neither predicts an unobserved setting. For audio generation and playback, see [Audio](audio.md).
+Text, image, sound and video families use the same catalog, common cards and actual quantization sizes; image runtime installation is managed under Computer & context rather than the catalog. Image and audio timing samples are separated; neither predicts an unobserved setting. For audio generation and playback, see [Audio](audio.md).

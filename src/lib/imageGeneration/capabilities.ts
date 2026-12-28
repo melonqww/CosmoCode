@@ -1,3 +1,4 @@
+import {knownVideoModel} from "../video";
 import {knownAudioModelRef} from "../audio/apiCapabilities";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -40,7 +41,7 @@ export async function loadImageModelCapabilities(
   model: string,
   apiConfig?: ApiProviderConfig,
 ): Promise<ImageModelCapabilities> {
-  if (!model || !model.trim() || knownAudioModelRef(model) || model.startsWith("audio-gen:")) return EMPTY_IMAGE_CAPABILITIES;
+  if (!model || !model.trim() || knownAudioModelRef(model) || knownVideoModel(model,apiConfig) || model.startsWith("audio-gen:")) return EMPTY_IMAGE_CAPABILITIES;
   if (model.startsWith("api:")) {
     const target = resolveApiTarget(model);
     const baseUrl = target?.baseUrl?.trim().replace(/\/+$/, "") ?? "";

@@ -1,3 +1,5 @@
+import {VideoCatalogCard} from "./VideoCatalogCard";
+import {useVideoCatalog} from "../../lib/video";
 import { useTransferActivity } from "../../lib/transferActivity";
 import { useLibraryModels, activeLibraryModels } from "../../lib/modelLibrary";
 import { useEffect, useId, useMemo, useState } from "react";
@@ -127,12 +129,15 @@ export function ModelCatalog({
     [modelLanguage, setModelLanguage] = useState(""),
     [compatibleOnly, setCompatibleOnly] = useState(false),
     [speedIndex, setSpeedIndex] = useState(0);
+  const video=useVideoCatalog();
+  const videoMode=task==="text-to-video"||(!task&&!!query.trim()&&video.families.some(f=>[f.name,f.repo].some(n=>n.toLowerCase().includes(query.trim().toLowerCase()))));
+  const videoRows:HfModel[]=video.families.map(f=>({id:"video-package:"+f.id,name:f.name,family:f.family,billions:f.billions,variants:f.variants.filter(v=>availability==="installed"?v.installed:availability==="available"?!v.installed:availability==="downloading"?false:true).map(v=>({quant:v.quant,files:v.files.map(b=>b.path),bytes:v.bytes,complete:true})),task:"text-to-video",downloads:0,gated:false,format:"GGUF",license:f.license}));
   const audio = useGenerativeAudioCatalog();
   const audioDownloads = useAudioDownloads();
   const audioMode = ["text-to-audio", "text-to-music", "text-to-sound"].includes(task) || (!task && isNamedAudioSearch(query, audio.catalog?.packages ?? []));
-  const remoteEnabled = !audioMode && availability !== "installed" && availability !== "downloading";
+  const remoteEnabled = !videoMode && !audioMode && availability !== "installed" && availability !== "downloading";
   const clientPaging = !remoteEnabled;
-  const minSpeed = task === "text-to-image" || audioMode ? 0 : (speedLimits[speedIndex] ?? 0);
+  const minSpeed = videoMode || task === "text-to-image" || audioMode ? 0 : (speedLimits[speedIndex] ?? 0);
   const packages = audio.catalog?.packages ?? [];
   const audioRows = audioCatalogRows(packages, audio.installed, audio.metadata);
   const matchingAudioPackages = (model: HfModel) => packages.filter(pkg => {
@@ -228,7 +233,7 @@ export function ModelCatalog({
   const facets = useHfFacets(task, remoteEnabled);
   const locals = useMemo<HfModel[]>(
     () => [
-      ...localHfModels(setup.models.filter(model => !model.name.startsWith("audio-gen:"))),
+      ...localHfModels(setup.models.filter(model => !model.name.startsWith("audio-gen:")&&!model.name.startsWith("video-gen:"))),
       ...(availability === "downloading" ? activeLibraryModels() : library).map((model) => ({
         id: model.repo,
         name: model.repo.split("/").pop() ?? model.repo,
@@ -261,20 +266,20 @@ export function ModelCatalog({
     task,
   ]);
   const matchesExtraFilters = (model: HfModel) => {
-    if (model.id.startsWith("audio-package:")) return true;
+    if (model.id.startsWith("audio-package:")||model.id.startsWith("video-package:")) return true;
     if (compatibleOnly && !hasCompatibleDownload(model, quants, diskLimit)) return false;
     return matchesSpeedFilter(model);
   };
-  const rows = (audioMode ? audioRows : localOnly ? [...locals, ...audioRows.filter(model => matchingAudioPackages(model).length > 0)] : locals)
+  const rows = (videoMode ? videoRows : audioMode ? audioRows : localOnly ? [...locals, ...audioRows.filter(model => matchingAudioPackages(model).length > 0)] : locals)
     .filter((model) => {
       const group = matchingAudioPackages(model);
       const audioPackage = group[0];
       if (model.id.startsWith("audio-package:") && !audioPackage) return false;
-      if (audioMode && !audioPackage) return false;
+      if (audioMode && !videoMode && !audioPackage) return false;
       if (audioPackage && modelLanguage && modelLanguage !== "unknown") return false;
       if (task === "text-to-image" && model.task !== task) return false;
       if (["text-generation","image-text-to-text"].includes(task) && (model.task === "text-to-image" || !!audioPackage)) return false;
-      if (query && ![model.name, model.family, ...group.flatMap(pkg => [pkg.repo, pkg.id, pkg.displayName])].some(value => value.toLowerCase().replace(/[_-]/g, " ").includes(query.trim().toLowerCase().replace(/[_-]/g, " ")))) return false;
+      if (query && ![model.name, model.family, ...(videoMode?[video.families.find(f=>"video-package:"+f.id===model.id)?.repo??""]:[]), ...group.flatMap(pkg => [pkg.repo, pkg.id, pkg.displayName])].some(value => value.toLowerCase().replace(/[_-]/g, " ").includes(query.trim().toLowerCase().replace(/[_-]/g, " ")))) return false;
       if (families.length && !families.includes(model.family)) return false;
       if (censorship && censorship !== (model.censorship ?? "unknown")) return false;
       if (
@@ -283,7 +288,7 @@ export function ModelCatalog({
       )
         return false;
       if (
-        availability === "downloading" && !audioPackage &&
+        availability === "downloading" && !audioPackage && !videoMode &&
         !model.libraryId &&
         !setup.downloads.some(
           (job) => job.model === model.localTag && ["running", "pausing", "cancelling"].includes(job.state),
@@ -300,8 +305,8 @@ export function ModelCatalog({
         return false;
       return matchesExtraFilters(model);
     })
-    .sort((a, b) => (sort === "name" ? a.name.localeCompare(b.name) : b.billions - a.billions));
-  if (availability === "downloading" && !audioMode)
+    .sort((a, b) => (sort === "name" ? a.name.localeCompare(b.name) : videoMode ? a.billions-b.billions : b.billions - a.billions));
+  if (availability === "downloading" && !audioMode && !videoMode)
     for (const job of setup.downloads) {
       const id = hfRepo(job.model);
       if (
@@ -352,7 +357,7 @@ export function ModelCatalog({
   const familyOptions = [
     ...new Set([
       ...(clientPaging
-        ? (audioMode ? audioRows : [...locals, ...audioRows.filter(model => model.localTag)]).map((model) => model.family)
+        ? (videoMode ? videoRows : audioMode ? audioRows : [...locals, ...audioRows.filter(model => model.localTag)]).map((model) => model.family)
         : [...(facets.data?.families ?? []), ...(remote.page?.items ?? []).map((model) => model.family)]),
       ...families,
     ]),
@@ -429,14 +434,14 @@ export function ModelCatalog({
       <div className="catalog-layout">
         <div className="catalog-results">
           <div className="catalog-controls">
-            <CatalogSelect label={t("Model category")} value={audioMode && !task ? "text-to-audio" : task} onChange={changeTask} options={[{value:"",label:t("Текст и мультимодальные")},{value:"text-to-image",label:t("Генерация изображений")},{value:"text-to-audio",label:t("Генерация звуков")},...(!["","text-to-image","text-to-audio","text-to-music","text-to-sound"].includes(task)?[{value:task,label:t("Other models")}]:[])]}/>
+            <CatalogSelect label={t("Model category")} value={audioMode && !task ? "text-to-audio" : task} onChange={changeTask} options={[{value:"",label:t("Текст и мультимодальные")},{value:"text-to-image",label:t("Генерация изображений")},{value:"text-to-audio",label:t("Генерация звуков")},{value:"text-to-video",label:t("Video generation")},...(!["","text-to-image","text-to-audio","text-to-music","text-to-sound","text-to-video"].includes(task)?[{value:task,label:t("Other models")}]:[])]}/>
             <div className="catalog-control-sort">
               <CatalogSelect
                 label={t("Сортировка моделей")}
                 value={sort}
                 onChange={setSort}
                 options={[
-                  { value: "popular", label: task==="text-to-image"?t("Curated order"):t("По популярности") },
+                  { value: "popular", label: (task==="text-to-image"||videoMode)?t("Curated order"):t("По популярности") },
                   ...(task==="text-to-image"?[]:[{ value: "newest", label: t("Сначала новые") }]),
                   { value: "name", label: t("По названию") },
                 ]}
@@ -502,7 +507,7 @@ export function ModelCatalog({
             </p>
           )}
           <div className="catalog-card-list" aria-busy={remoteEnabled && remote.loading}>
-            {visibleRows.map((model) => model.id.startsWith("audio-package:") ? <AudioCatalogCard key={model.id} packages={matchingAudioPackages(model)} installedModels={audio.installed} onPreview={audio.inspect} onChanged={audio.refresh} runtimeReady={audio.catalog?.runtimeReady}/> : (
+            {visibleRows.map((model) => model.id.startsWith("video-package:") ? (()=>{const family=video.families.find(f=>"video-package:"+f.id===model.id)!;return <VideoCatalogCard key={model.id} family={family} variants={family.variants.filter(v=>model.variants.some(m=>m.quant===v.quant)&&(!quants.length||quants.includes(v.quant))&&(diskLimit==="all"||v.bytes<=Number(diskLimit)*1024**3))} runtimeReady={video.runtimeReady} onChanged={async()=>{await video.refresh();await setup.refresh(true)}}/>})() : model.id.startsWith("audio-package:") ? <AudioCatalogCard key={model.id} packages={matchingAudioPackages(model)} installedModels={audio.installed} onPreview={audio.inspect} onChanged={audio.refresh} runtimeReady={audio.catalog?.runtimeReady}/> : (
               <HfModelCard
                 key={model.libraryId ?? model.localTag ?? model.id}
                 entry={model}

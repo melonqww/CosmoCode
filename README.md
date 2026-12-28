@@ -111,19 +111,29 @@ Connect your local Obsidian vault directly inside CosmoCode:
 
 ## Quick start (Windows x64 Beta)
 
-CosmoCode is currently in **beta (`0.7.1`)** and targets **Windows x64**.
+CosmoCode is currently in **beta (`0.8.0`)** and targets **Windows x64**.
 
 1. **Download the installer** — get the `-setup.exe` from [GitHub Releases](https://github.com/melonqww/CosmoCode/releases) and verify its SHA-256 checksum against `SHA256SUMS.txt` from the same release. *(GitHub source archives contain source code only.)*
 2. **Install** — setup includes bundled adapters and runtime resources. If WebView2 or the x64 Microsoft Visual C++ Runtime are missing or outdated, setup downloads hash-verified packages from Microsoft (requires Internet access and may require Windows administrator approval). You can choose whether CosmoCode starts at Windows sign-in.
 3. **Connect a model**:
    - *Local:* install a compatible llama.cpp runtime from the application when prompted, then download a GGUF model from the built-in catalog. Existing compatible weights in a local Ollama store can also be reused without starting Ollama.
-   - *Local image/audio:* install the respective optional engines in **Computer & context** and choose compatible model variants in the catalog.
+   - *Local image/audio/video:* install the respective optional engines in **Computer & context** and choose compatible model variants in the catalog.
    - *Cloud API:* open **Settings → Model settings**, enter your provider URL, save the API key using the write-only field, and enable the models you want to use.
 4. **Add a project folder** (optional) — attach one or more folders when you want the assistant to search or edit files. Review your access mode first and start with a test folder or a Git-tracked repository.
 
 > **Beta notes:** Current beta installers may be unsigned; check the release notes for signing status and do not bypass Windows security warnings for unverified files. Export important chats and back up project files before testing new builds.
 
 ---
+
+## What's new in 0.8.0
+
+- **Video generation:** optional local stable-diffusion.cpp video recipes (10 curated model recipes, 115 pinned variants) and supported Google Gemini Omni and OpenRouter video APIs; no bundled weights or automatic paid requests. Text-to-video and reference-image generation are offered only where supported.
+- **Video workspace:** model-specific output and sampling controls, real progress or indeterminate waiting, measured timing, a themed WebM/MP4 player, download, scoped attachment, and Open in File Explorer. Saved video appears in chat, Created and Storage.
+- **Native video understanding:** attach supported MP4/WebM clips only to verified video-capable local or cloud models. The app does not silently substitute frames, transcripts or another model. Cloud disclosure requires approval.
+- **Projects and recovery:** delegate video generation to a compatible subagent; saved clips link back to the parent. Durable provider job receipts support recovery without blind duplicate paid submissions.
+- **Reliability and compatibility:** metadata-driven provider discovery and supported local-engine checks, safer media/job handling, consistent model settings, and stronger cancellation, scope and resource scheduling checks.
+
+See the [0.8.0 beta release notes](docs/release-notes/0.8.0.md) and [video guide](docs/video.md).
 
 ## What's new in 0.7.1
 

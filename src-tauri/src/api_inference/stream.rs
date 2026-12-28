@@ -50,7 +50,41 @@ pub(super) async fn stream_chat(
     }
     let _guard = CancelGuard(request_id.clone());
 
+    let has_video = crate::video_input::has_video(&messages);
+    if has_video {
+        tokio::select! {biased;_=cancel.notified()=>return Err("video_input_cancelled".into()),r=crate::video_input::api_capability(&base,&model,&api_key)=>r?};
+    }
     let client = build_stream_client()?;
+    if base == "https://generativelanguage.googleapis.com/v1beta/openai"
+        && crate::video_input::has_video(&messages)
+    {
+        let mut meter = crate::token_usage::Meter::start(
+            &app,
+            &request_id,
+            model.trim(),
+            purpose.as_deref().unwrap_or("chat"),
+            false,
+            context_limit.unwrap_or(0),
+            json!({}),
+        );
+        meter.mark_api(&base_url, &model);
+        let start = Instant::now();
+        let (text, input, output, done_reason) = crate::video_input::google_exchange(
+            &client,
+            &model,
+            &api_key,
+            &messages,
+            max_tokens,
+            cancel.as_ref(),
+        )
+        .await?;
+        let elapsed = start.elapsed().as_nanos().min(u64::MAX as u128) as u64;
+        meter.complete(&json!({"done":true,"prompt_eval_count":if input>0{Some(input)}else{None},"eval_count":if output>0{Some(output)}else{None},"total_duration":elapsed}));
+        let result = json!({"content":text,"thinking":"","done":true,"stage":"answer","resetContent":false,"doneReason":done_reason,"promptTokens":input,"outputTokens":output,"contextTokens":input+output,"toolCalls":[]});
+        let _=on_event.send(json!({"content":text,"thinking":"","done":false,"stage":"answer","resetContent":false,"doneReason":"","promptTokens":input,"outputTokens":output,"contextTokens":input+output}));
+        let _=on_event.send(json!({"content":"","thinking":"","done":true,"stage":"answer","resetContent":false,"doneReason":done_reason,"promptTokens":input,"outputTokens":output,"contextTokens":input+output,"toolCalls":[]}));
+        return Ok(result);
+    }
     let url = format!("{base}/chat/completions");
 
     let mut payload = json!({
@@ -147,6 +181,9 @@ pub(super) async fn stream_chat(
 
     let mut status = resp.status();
     if !status.is_success() {
+        if has_video {
+            return Err(format!("video_input_http_{}", status.as_u16()));
+        }
         let text = resp.text().await.unwrap_or_default();
         if matches!(status.as_u16(), 400 | 422)
             && payload.get("stream_options").is_some()
@@ -194,7 +231,7 @@ pub(super) async fn stream_chat(
     let mut cached_input_tokens: Option<u64> = None;
     let mut confirmed_cost_usd: Option<f64> = None;
 
-    loop {
+    'response: loop {
         let chunk_opt = tokio::select! {
             _ = cancel.notified() => return Err("Генерация остановлена".into()),
             timed = tokio::time::timeout(Duration::from_secs(90), resp.chunk()) => match timed {
@@ -308,6 +345,13 @@ pub(super) async fn stream_chat(
                 if !reason.is_empty() {
                     done_reason = reason.to_owned();
                 }
+            }
+            // HTTP 200 only means the SSE connection opened. Providers can fail after
+            // having delivered partial text. Stop before executing any partial tool calls;
+            // the ordinary error path preserves text already delivered to the UI.
+            if provider_stream_failed(&parsed) {
+                done_reason = "error".into();
+                break 'response;
             }
             let Some(delta) = parsed.pointer("/choices/0/delta") else {
                 continue;
@@ -542,11 +586,36 @@ fn contains_unsupported_audio(delta: &Value) -> bool {
                 })
             })
 }
+fn provider_stream_failed(parsed: &Value) -> bool {
+    parsed.get("error").is_some_and(|v| !v.is_null())
+        || parsed
+            .pointer("/choices/0/error")
+            .is_some_and(|v| !v.is_null())
+        || matches!(
+            parsed
+                .pointer("/choices/0/finish_reason")
+                .and_then(Value::as_str),
+            Some("error" | "content_filter")
+        )
+}
+
 fn ensure_stream_completed(
     seen_done: bool,
     done_reason: &str,
     has_partial: bool,
 ) -> Result<(), String> {
+    if !done_reason.is_empty()
+        && !matches!(
+            done_reason,
+            "stop" | "length" | "tool_calls" | "function_call"
+        )
+    {
+        return Err(if has_partial {
+            "Провайдер API прервал ответ. Уже полученный текст сохранён. Повторный запрос может быть тарифицирован провайдером заново."
+        } else {
+            "Провайдер API завершил запрос с ошибкой. Повторный запрос может быть тарифицирован провайдером заново."
+        }.into());
+    }
     if seen_done || !done_reason.is_empty() {
         return Ok(());
     }
@@ -621,6 +690,29 @@ mod tests {
         assert!(partial_err.contains("сохранён"));
         let empty_err = ensure_stream_completed(false, "", false).unwrap_err();
         assert!(empty_err.contains("без ответа"));
+    }
+
+    #[test]
+    fn provider_errors_are_never_success_even_with_done_or_partial_text() {
+        assert!(provider_stream_failed(
+            &json!({"error":{"code":429},"choices":[{"finish_reason":"error","delta":{"content":""}}]})
+        ));
+        assert!(provider_stream_failed(&json!({"error":{"code":502}})));
+        assert!(provider_stream_failed(
+            &json!({"choices":[{"error":{"code":502}}]})
+        ));
+        assert!(provider_stream_failed(
+            &json!({"choices":[{"finish_reason":"content_filter"}]})
+        ));
+        assert!(!provider_stream_failed(
+            &json!({"choices":[{"finish_reason":"length"}],"error":null})
+        ));
+        for reason in ["error", "content_filter", "unknown"] {
+            assert!(ensure_stream_completed(true, reason, true)
+                .unwrap_err()
+                .contains("сохранён"));
+            assert!(ensure_stream_completed(false, reason, false).is_err());
+        }
     }
 
     #[test]

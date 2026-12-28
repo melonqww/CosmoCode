@@ -1,3 +1,4 @@
+import {VideoGallery} from "../chat/VideoGallery";
 import { useEffect, useRef, useState, type Dispatch, type MouseEvent, type SetStateAction } from "react";
 import { createPortal } from "react-dom";
 import { locale, t } from "../../i18n";
@@ -294,6 +295,7 @@ export function ProjectSubagentsPanel({
                   {message.role === "assistant" && message.run ? (
                     <AgentActivity
                       isAudioJob={!!message.audioGeneration}
+                      isVideoJob={!!message.videoGeneration}
                       events={message.activity ?? []}
                       run={message.run}
                       sources={message.sources ?? []}
@@ -304,6 +306,7 @@ export function ProjectSubagentsPanel({
                       )}
                     />
                   ) : null}
+                  {message.role==="assistant"&&(message.generatedVideo?.length||message.videoGeneration)&&<VideoGallery records={message.generatedVideo??[]} generation={message.videoGeneration?{...message.videoGeneration,active:message.videoGeneration.active&&message.run?.status==="running"}:undefined} chatId={activeChat?.id} messageId={message.id} canRecover={message.run?.status!=="running"}/>}
                   {message.role==="assistant"&&(message.generatedAudio?.length||message.audioGeneration)&&<AudioGallery records={message.generatedAudio??[]} generation={message.audioGeneration?{...message.audioGeneration,active:message.audioGeneration.active&&message.run?.status==="running"}:undefined}/>}
                   {!message.run && message.sources?.length ? (
                     <SourceList sources={message.sources} />

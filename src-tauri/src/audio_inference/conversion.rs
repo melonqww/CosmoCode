@@ -7,7 +7,7 @@ use std::{
     time::Duration,
 };
 use tokio::sync::Notify;
-fn ffmpeg() -> Option<PathBuf> {
+pub(crate) fn ffmpeg() -> Option<PathBuf> {
     let executable = if cfg!(windows) {
         "ffmpeg.exe"
     } else {

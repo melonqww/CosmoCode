@@ -2,6 +2,16 @@
 
 Changes are recorded here before publication. A section under Unreleased does not mean that its installer has been published or independently tested on every supported machine.
 
+## 0.8.0 (beta)
+
+- **Video generation:** optional local stable-diffusion.cpp video recipes (10 curated model recipes, 115 pinned variants) and supported Google Gemini Omni and OpenRouter video APIs; no bundled weights or automatic paid requests. Text-to-video and reference-image generation are offered only where supported.
+- **Video workspace:** model-specific output and sampling controls, real progress or indeterminate waiting, measured timing, a themed WebM/MP4 player, download, scoped attachment, and Open in File Explorer. Saved video appears in chat, Created and Storage.
+- **Native video understanding:** attach supported MP4/WebM clips only to verified video-capable local or cloud models. The app does not silently substitute frames, transcripts or another model. Cloud disclosure requires approval.
+- **Projects and recovery:** delegate video generation to a compatible subagent; saved clips link back to the parent. Durable provider job receipts support recovery without blind duplicate paid submissions.
+- **Reliability and compatibility:** metadata-driven provider discovery and supported local-engine checks, safer media/job handling, consistent model settings, and stronger cancellation, scope and resource scheduling checks.
+
+- See the [0.8.0 beta release notes](docs/release-notes/0.8.0.md).
+
 ## 0.7.1 (beta)
 
 The application version advances to 0.7.1. This release supersedes the locally built, unpublished 0.7.0 beta.2 candidate; the original 0.7.0 beta release and checksum are retained.

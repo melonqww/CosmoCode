@@ -258,7 +258,14 @@ pub(crate) fn read_dropped_file(path: String) -> Result<serde_json::Value, Strin
     if bytes.len() as u64 > MAX {
         return Err("File exceeds 25 MB".into());
     }
-    Ok(serde_json::json!({"name":name,"data":STANDARD.encode(bytes)}))
+    let mime = if name.to_ascii_lowercase().ends_with(".webm")
+        && crate::video_inference::media::webm_audio_only(&bytes)
+    {
+        Some("audio/webm")
+    } else {
+        None
+    };
+    Ok(serde_json::json!({"name":name,"data":STANDARD.encode(bytes),"mimeType":mime}))
 }
 
 #[cfg(test)]

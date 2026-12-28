@@ -244,10 +244,11 @@ pub async fn generate_images(
     state: State<'_, ImageInferenceState>,
 ) -> Result<ImageGenerationResult, crate::native_error::CommandError> {
     let secret = if request.model.starts_with("api:") {
-        crate::storage::provider_credential(
+        crate::storage::provider_model_credential(
             &app,
             request.provider_id.as_deref().unwrap_or(""),
             request.base_url.as_deref().unwrap_or(""),
+            request.provider_model_id.as_deref().unwrap_or(""),
         )
         .map_err(|e| crate::native_error::CommandError::from_detail(e, ""))?
     } else {
@@ -263,6 +264,31 @@ pub async fn generate_images(
         );
     } else {
         request.image_base_url = None;
+    }
+    if request.model.starts_with("api:")
+        && request
+            .base_url
+            .as_deref()
+            .is_some_and(|b| b.trim_end_matches('/') == "https://openrouter.ai/api/v1")
+    {
+        let id = request.provider_model_id.as_deref().ok_or_else(|| {
+            crate::native_error::CommandError::from_detail("Image model ID missing".into(), "")
+        })?;
+        let caps = crate::models_registry::models_image_capabilities(
+            "https://openrouter.ai/api/v1".into(),
+            id.into(),
+        )
+        .await;
+        let protocol = caps["apiProtocol"]
+            .as_str()
+            .filter(|p| matches!(*p, "images" | "chat-completions"));
+        if caps["isImageGenerator"] != true || protocol.is_none() {
+            return Err(crate::native_error::CommandError::from_detail(
+                "Image model is not confirmed by OpenRouter".into(),
+                "",
+            ));
+        }
+        request.api_protocol = protocol.unwrap().into();
     }
     request.api_key = Some(secret.clone());
     generate_images_inner(app, request, on_event, state)

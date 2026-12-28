@@ -179,6 +179,11 @@ pub fn models_dev_modalities(
             }
         }
     }
+    if provider == Some("openrouter") {
+        for (id, val) in or_map {
+            out.insert(id.clone(), val.clone());
+        }
+    }
     if let Some(requested) = models {
         for model_id in requested {
             if out.contains_key(&model_id) {
@@ -193,7 +198,10 @@ pub fn models_dev_modalities(
 }
 
 #[tauri::command]
-pub fn models_image_capabilities(base_url: String, model: String) -> Value {
+pub async fn models_image_capabilities(base_url: String, model: String) -> Value {
+    if canonical_base(&base_url) == "https://openrouter.ai/api/v1" {
+        let _ = discover_openrouter_images().await;
+    }
     let clean = canonical_base(&base_url);
     let provider = PROVIDERS
         .iter()
@@ -207,12 +215,7 @@ pub fn models_image_capabilities(base_url: String, model: String) -> Value {
             }
         });
 
-    let entry = lookup(&base_url, &model).or_else(|| {
-        let models = MODELS.read().ok()?;
-        let p = provider?;
-        let map = models.get(p)?;
-        modalities::lookup_modality_in_map(map, &model)
-    });
+    let entry = lookup(&base_url, &model);
 
     let modalities_entry = {
         let index = MODALITIES_INDEX.read().ok();
@@ -401,9 +404,9 @@ mod tests {
             json!(["text", "image", "audio"])
         );
         assert_eq!(openai["gpt-6.3-astra"]["output"], json!(["text"]));
-        assert_eq!(
-            openai["gpt-6.3-astra-2026-12-01"]["input"],
-            json!(["text", "image", "audio"])
+        assert!(
+            !openai.contains_key("gpt-6.3-astra-2026-12-01"),
+            "A fabricated dated variant has no verified capability"
         );
         assert_eq!(openai["gpt-5.4"]["input"], json!(["text", "image"]));
         // Image generation model (non-chat type!)
@@ -435,9 +438,9 @@ mod tests {
             "https://my-proxy.example/v1".into(),
             Some(vec!["google/gemini-4-neon".into()]),
         );
-        assert_eq!(
-            custom["google/gemini-4-neon"]["input"],
-            json!(["text", "image", "video", "audio"])
+        assert!(
+            custom.is_empty(),
+            "An unrelated custom endpoint cannot inherit provider capability based on an ID"
         );
 
         // 4. Legacy v1 cache without schemaVersion is automatically invalidated
@@ -538,4 +541,48 @@ mod tests {
             live.values().map(HashMap::len).sum::<usize>()
         );
     }
+}
+
+pub(crate) async fn discover_openrouter_images() -> Result<HashMap<String, Value>, String> {
+    static FRESH: LazyLock<tokio::sync::Mutex<Option<std::time::Instant>>> =
+        LazyLock::new(|| tokio::sync::Mutex::new(None));
+    let mut last = FRESH.lock().await;
+    if last.is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(600)) {
+        if let Ok(cache) = OPENROUTER_IMAGE_MODELS.read() {
+            if !cache.is_empty() {
+                return Ok(cache.clone());
+            }
+        }
+    }
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(15))
+        .build()
+        .map_err(|_| "image catalog")?;
+    let mut res = client
+        .get(image_params::OPENROUTER_IMAGE_MODELS_URL)
+        .send()
+        .await
+        .map_err(|_| "image catalog")?;
+    if !res.status().is_success() {
+        return Err("image catalog".into());
+    }
+    let mut bytes = vec![];
+    while let Some(chunk) = res.chunk().await.map_err(|_| "image catalog")? {
+        if chunk.len() > 8 * 1024 * 1024 - bytes.len() {
+            return Err("image catalog limit".into());
+        }
+        bytes.extend_from_slice(&chunk)
+    }
+    let parsed = image_params::parse_openrouter_image_models(
+        std::str::from_utf8(&bytes).map_err(|_| "image catalog")?,
+    )?;
+    if parsed.is_empty() {
+        return Err("image catalog empty".into());
+    }
+    if let Ok(mut cache) = OPENROUTER_IMAGE_MODELS.write() {
+        *cache = parsed.clone();
+    }
+    *last = Some(std::time::Instant::now());
+    Ok(parsed)
 }

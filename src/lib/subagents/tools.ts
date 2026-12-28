@@ -74,6 +74,10 @@ export const spawnSubagentTool = {
           description:
             "Optional file format for image or audio generation supported by the chosen model (e.g. PNG, MP3, WAV).",
         },
+        videoDuration:{type:"integer",minimum:3,maximum:15,description:"Duration in seconds for compatible cloud video models."},
+        videoFrames:{type:"integer",enum:[9,17,33],description:"Number of frames for local video generation."},
+        videoFps:{type:"integer",enum:[8,16,24],description:"Local video FPS."},
+        videoCount:{type:"integer",minimum:1,maximum:4,description:"Independent clips for local generation only."},
         audioCount:{type:"integer",minimum:1,maximum:4,description:"Number of independent clips only when the local audio model allows multiple outputs. Cloud audio remains one request."},
         audioDuration: {type:"number",minimum:0.5,maximum:120,description:"Requested duration in seconds ONLY for supported audio-generation models; some models determine duration themselves."},
         imageCount: {

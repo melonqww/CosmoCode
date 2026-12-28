@@ -125,8 +125,9 @@ function formatModelToken(part: string): string {
 }
 
 const audioNames=new Map<string,string>();
-export function registerAudioModelNames(models:{name:string;displayName?:string}[]){for(const model of models)if(model.name.startsWith("audio-gen:")&&model.displayName)audioNames.set(model.name,model.displayName);}
+export function registerAudioModelNames(models:{name:string;displayName?:string}[]){for(const model of models)if((model.name.startsWith("audio-gen:")||model.name.startsWith("video-gen:"))&&model.displayName)audioNames.set(model.name,model.displayName);}
 export function modelDisplayName(tag: string): string {
+  if(tag.startsWith("video-gen:"))return audioNames.get(tag)??tag.slice(10);
   if(tag.startsWith("audio-gen:"))return audioNames.get(tag)??"Audio · "+tag.slice(10,18);
   if(tag.startsWith("piper:"))return audioNames.get(tag)??"Audio · "+tag.slice(6,14);
   if (tag.startsWith("local-image:") || tag.startsWith("local:")) {

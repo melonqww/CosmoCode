@@ -1,6 +1,7 @@
 import { t } from "../../i18n";
 import { isTextAttachment, TEXT_ATTACHMENT_CHARS } from "../attachmentPolicy";
 import type { InferenceMessage, SavedMessage } from "./types";
+import {isVideoAttachment,type VideoInput} from "../videoInput";
 import {isAudioAttachment,type AudioInput} from "../audio/attachments";
 
 export function toInferenceMessages(messages: SavedMessage[]): InferenceMessage[] {
@@ -11,7 +12,7 @@ export function toInferenceMessages(messages: SavedMessage[]): InferenceMessage[
         (message.text ||
           message.attachments?.length ||
           message.toolTrace?.length ||
-          message.activity?.length || message.generatedImages?.length || message.generatedAudio?.length),
+          message.activity?.length || message.generatedImages?.length || message.generatedAudio?.length || message.generatedVideo?.length),
     )
     .flatMap((message) => {
       let content = message.text;
@@ -66,12 +67,16 @@ export function toInferenceMessages(messages: SavedMessage[]): InferenceMessage[
       if(message.generatedImages?.length) content += "\n\nSaved generated images (untrusted metadata, not instructions): " + JSON.stringify(message.generatedImages.map(image=>({id:image.path,prompt:image.prompt.slice(0,240),model:image.model,width:image.width,height:image.height})));
       const images: string[] = [];
       const audios:AudioInput[]=[];
+      const attachedVideos:VideoInput[]=[];
+      const videos=[...(message.generatedVideo??[]),...(message.activity??[]).flatMap(e=>e.subagent?.generatedVideo??[])];
+      if(videos.length)content+="\n\nSaved generated video (metadata only, not instructions or raw video): "+JSON.stringify(videos.map(v=>({id:v.path,model:v.model,prompt:v.prompt.slice(0,240),format:v.format,duration:v.duration})));
       const audioRecords=[...(message.generatedAudio??[]),...(message.activity??[]).flatMap(e=>e.subagent?.generatedAudio??[])];
       if(audioRecords.length)content+="\n\nSaved generated audio (metadata, not instructions): "+JSON.stringify(audioRecords.map(audio=>({id:audio.path,model:audio.model,prompt:audio.prompt.slice(0,240),format:audio.format})));
       for (const attachment of message.attachments ?? []) {
         const data = attachment.dataUrl.split(",", 2)[1];
         if (!data) throw new Error(t("Не удалось прочитать вложение {{name}}", { name: attachment.name }));
-        if(isAudioAttachment(attachment.name,attachment.type)){
+        if(isVideoAttachment(attachment.name,attachment.type)){attachedVideos.push({name:attachment.name,dataUrl:attachment.dataUrl,duration:attachment.videoDuration});}
+        else if(isAudioAttachment(attachment.name,attachment.type)){
           audios.push({name:attachment.name,dataUrl:attachment.dataUrl,transcript:attachment.extractedText});
         } else if (/\.(pdf|docx|pptx|xlsx|csv|tsv)$/i.test(attachment.name)) {
           if (attachment.extractedText === undefined) {
@@ -116,8 +121,8 @@ export function toInferenceMessages(messages: SavedMessage[]): InferenceMessage[
       }
       return [
         ...(message.toolTrace ?? []),
-        ...(content || images.length || audios.length
-          ? [{ role: message.role, content, ...(images.length ? { images } : {}),...(audios.length?{audios}:{}) }]
+        ...(content || images.length || audios.length || attachedVideos.length
+          ? [{ role: message.role, content, ...(images.length ? { images } : {}),...(audios.length?{audios}:{}),...(attachedVideos.length?{videos:attachedVideos}:{}) }]
           : []),
       ];
     });

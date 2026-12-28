@@ -435,6 +435,7 @@ fn valid_key(key: &str) -> bool {
             | "cosmocode.compaction-settings.v1"
             | "cosmocode.image-settings.v1"
             | "cosmocode.audio-settings.v1"
+            | "cosmocode.video-settings.v1"
             | "cosmocode.thinking-controls.v1"
             | "cosmocode.api-thinking-caps.v1"
             | "cosmocode.api-thinking-caps.v2"
@@ -477,6 +478,58 @@ fn validate(key: &str, value: &Value) -> Result<(), String> {
         | "cosmocode.download-notifications.v1" => value.is_boolean(),
         "cosmocode.model-runtime.v1" => crate::model_runtime::validate_profiles(value),
         "cosmocode.speech-settings.v1" => crate::speech::valid_settings(value),
+        "cosmocode.video-settings.v1" => value.as_object().is_some_and(|models| {
+            models.len() <= 500
+                && models.iter().all(|(model, settings)| {
+                    !model.is_empty()
+                        && model.len() <= 512
+                        && settings.as_object().is_some_and(|fields| {
+                            fields.iter().all(|(key, v)| match key.as_str() {
+                                "resolution" => v.as_str().is_some_and(|s| {
+                                    matches!(
+                                        s,
+                                        "256"
+                                            | "480"
+                                            | "720"
+                                            | "360p"
+                                            | "480p"
+                                            | "540p"
+                                            | "576p"
+                                            | "720p"
+                                            | "768p"
+                                            | "1080p"
+                                    )
+                                }),
+                                "aspect" => v.as_str().is_some_and(|s| {
+                                    s.len() <= 8
+                                        && s.split_once(':').is_some_and(|(a, b)| {
+                                            a.parse::<u32>().is_ok_and(|n| n > 0)
+                                                && b.parse::<u32>().is_ok_and(|n| n > 0)
+                                        })
+                                }),
+                                "frames" => v.as_u64().is_some_and(|n| (1..=33).contains(&n)),
+                                "fps" => v.as_u64().is_some_and(|n| (1..=24).contains(&n)),
+                                "duration" => v.as_u64().is_some_and(|n| (1..=30).contains(&n)),
+                                "count" => v.as_u64().is_some_and(|n| (1..=4).contains(&n)),
+                                "steps" => v.as_u64().is_some_and(|n| (8..=60).contains(&n)),
+                                "guidance" => v
+                                    .as_f64()
+                                    .is_some_and(|n| n.is_finite() && (1.0..=15.0).contains(&n)),
+                                "threads" => v.as_u64().is_some_and(|n| (1..=32).contains(&n)),
+                                "seed" => v
+                                    .as_i64()
+                                    .is_some_and(|n| (-1..=i32::MAX as i64).contains(&n)),
+                                "quality" => v.as_str().is_some_and(|s| {
+                                    matches!(
+                                        s,
+                                        "low" | "medium" | "high" | "standard" | "draft" | "hd"
+                                    )
+                                }),
+                                _ => false,
+                            })
+                        })
+                })
+        }),
         "cosmocode.audio-settings.v1" => value.as_object().is_some_and(|models| {
             models.len() <= 500
                 && models.iter().all(|(model, settings)| {
@@ -1599,7 +1652,7 @@ pub(crate) fn provider_credential(
 ) -> Result<String, String> {
     credentials::credential_from_settings(&preference(app, SETTINGS_KEY)?, provider_id, base_url)
 }
-pub(crate) fn audio_provider_credential(
+pub(crate) fn provider_model_credential(
     app: &tauri::AppHandle,
     provider_id: &str,
     base_url: &str,
@@ -1611,6 +1664,14 @@ pub(crate) fn audio_provider_credential(
     }
     credentials::credential_from_settings(&settings, provider_id, base_url)
         .map_err(|_| "audio_provider_credential".into())
+}
+pub(crate) fn audio_provider_credential(
+    app: &tauri::AppHandle,
+    provider_id: &str,
+    base_url: &str,
+    model_id: &str,
+) -> Result<String, String> {
+    provider_model_credential(app, provider_id, base_url, model_id)
 }
 #[tauri::command]
 pub fn api_set_credential(
@@ -1768,6 +1829,48 @@ mod credential_write_tests {
 #[cfg(test)]
 mod audio_settings_validation_tests {
     use super::*;
+    #[test]
+    fn video_preferences_allow_valid_model_specific_settings_and_reject_unknown_fields() {
+        let key = "cosmocode.video-settings.v1";
+        let valid = json!({"video-gen:wan21-13-q4_k_m":{"resolution":"256","aspect":"1:1","frames":9,"fps":16,"count":1,"steps":12,"guidance":4.5,"threads":2,"seed":123},"api:openrouter:example/video":{"resolution":"720p","aspect":"16:9","duration":3,"count":1,"quality":"high","seed":43}});
+        assert!(validate(key, &valid).is_ok());
+        for bad in [
+            json!({"m":{"steps":61}}),
+            json!({"m":{"threads":0}}),
+            json!({"m":{"guidance":99}}),
+            json!({"m":{"temperature":0.8}}),
+            json!({"m":{"seed":-2}}),
+            json!({"m":{"seed":"42"}}),
+            json!({"m":{"quality":"unknown"}}),
+            json!({"m":{"resolution":"4096p"}}),
+        ] {
+            assert!(validate(key, &bad).is_err());
+        }
+        assert!(validate(key, &json!({})).is_ok());
+        let root = std::env::temp_dir().join(format!(
+            "cosmocode-video-pref-test-{}-{}",
+            std::process::id(),
+            stamp()
+        ));
+        fs::create_dir_all(root.join("database")).unwrap();
+        Connection::open(root.join("database/workspace.sqlite3")).unwrap();
+        let db = workspace_db(&root).unwrap();
+        db.execute(
+            "INSERT INTO preferences(key,value) VALUES(?1,?2)",
+            params![key, valid.to_string()],
+        )
+        .unwrap();
+        drop(db);
+        let db = workspace_db(&root).unwrap();
+        let saved: String = db
+            .query_row("SELECT value FROM preferences WHERE key=?1", [key], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(serde_json::from_str::<Value>(&saved).unwrap(), valid);
+        drop(db);
+        fs::remove_dir_all(root).unwrap();
+    }
     #[test]
     fn audio_preferences_preserve_legacy_fields_and_lyrics_and_reject_invalid_duration() {
         let key = "cosmocode.audio-settings.v1";

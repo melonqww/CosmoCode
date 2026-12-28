@@ -17,6 +17,7 @@ export type SubagentModelOption = {
   fitsNow: boolean;
   fitNote?: string;
   isImageGenerator?: boolean;
+  isVideoGenerator?: boolean;
   audioKind?: "music"|"sound";
 };
 
@@ -29,6 +30,7 @@ export type SubagentFitResult = {
 };
 
 export type SubagentHostContext = {
+  flushHistory?:()=>Promise<void>;
   parentChatId: string;
   parentChatTitle: string;
   parentMessageId: string;
@@ -99,6 +101,7 @@ export type SubagentRunResult = {
   messagesToParent: SubagentParentMessage[];
   artifacts: DocumentArtifact[];
   generatedImages?: GeneratedImageRecord[];
+  generatedVideo?: import("../video").VideoRecord[];
   generatedAudio?: import("../audio").AudioRecord[];
   error?: string;
   note: string;

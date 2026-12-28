@@ -1,3 +1,5 @@
+import {VideoModelTuning,ApiVideoModelTuning} from "./VideoGenerationControls";
+import {useVideoCapabilities} from "../../lib/video";
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { balancedModelSettings } from "../../lib/modelAutoSettings";
@@ -75,6 +77,8 @@ export function ModelTuning({
   const model = setup.models.some((model) => model.name === selected)
     ? selected
     : (setup.models[0]?.name ?? "");
+  const videoModel=model.startsWith("video-gen:");
+  const videoCaps=useVideoCapabilities(model,apiProvider);
   const profile = profiles[model] ?? {};
   const advisor = useHardwareAdvisor(model, true);
   const [limits, setLimits] = useState<{ threads: number } | null>(null);
@@ -241,6 +245,7 @@ export function ModelTuning({
                 value={apiConfig}
                 onChange={(next) => onApiProviderChange?.(next)}
               />
+              <ApiVideoModelTuning config={apiConfig}/>
               <div className="tuning-main-groups">
                 <AnimatedDisclosure
                   title={t("Промпт и ответы")}
@@ -351,7 +356,7 @@ export function ModelTuning({
                   />
                 </div>
               </div>
-              <div className="tuning-card-actions">
+              {!videoModel&&<div className="tuning-card-actions">
                 <button
                   className="tuning-auto-button"
                   type="button"
@@ -404,7 +409,7 @@ export function ModelTuning({
                 >
                   {t("Сбросить параметры")}
                 </button>
-              </div>
+              </div>}
               {automaticNotice && (
                 <p className="tuning-auto-notice" role="status">
                   {automaticNotice}
@@ -424,7 +429,8 @@ export function ModelTuning({
               ) : null;
             })()}
             {(() => {const selectedObj=setup.models.find(item=>item.name===model);return selectedObj?.mtpStatus ? <OptionalMtpBanner model={selectedObj} runtimeReady={setup.runtimeExternalMtp && (selectedObj.mtpExternalFormat!=="nextn" || setup.runtimeExternalNextnMtp)} onInstalled={()=>setup.refresh(true)}/> : null;})()}
-            <div className="tuning-main-groups" key={model}>
+            {videoModel&&<VideoModelTuning key={model} model={model} capabilities={videoCaps}/>}
+            {!videoModel&&<div className="tuning-main-groups" key={model}>
               <ModelCompatibilityHistory model={model} />
               <AnimatedDisclosure
                 title={t("Промпт и ответы")}
@@ -677,7 +683,7 @@ export function ModelTuning({
                   </>
                 </AnimatedDisclosure>
               </AnimatedDisclosure>
-            </div>
+            </div>}
           </>
         )}
       </div>

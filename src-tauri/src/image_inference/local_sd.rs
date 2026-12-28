@@ -88,7 +88,10 @@ pub(crate) fn parse_sd_step_progress(line: &str) -> Option<f64> {
 
 // Drain both output pipes concurrently. Bound a single log record and split CR
 // updates immediately; AsyncBufReadExt::lines waits until the entire run on CR-only bars.
-async fn read_sd_output<R: AsyncRead + Unpin>(mut stream: R, sender: mpsc::Sender<String>) {
+pub(crate) async fn read_sd_output<R: AsyncRead + Unpin>(
+    mut stream: R,
+    sender: mpsc::Sender<String>,
+) {
     let mut chunk = [0u8; 4096];
     let mut pending = Vec::new();
     let mut overflow = false;

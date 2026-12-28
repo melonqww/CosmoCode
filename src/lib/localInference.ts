@@ -11,6 +11,8 @@ import { stopImageGeneration } from "./imageGeneration/transport";
 import {prepareAudioMessages,stopAudioInput,estimateNativeAudioTokens} from "./audio/attachments";
 import {registerAudioModelNames} from "./modelCatalog";
 import {stopAudioGeneration} from "./audio";
+import {currentVideoMessages,checkCurrentVideo} from "./videoInput";
+import {stopVideoGeneration} from "./video";
 export type { ToolCall, ThinkingPreference, InferenceMessage, StreamUpdate, LocalModel, SavedMessage, TokenCount } from "./inference/types";
 export { setActiveApiProvider, setApiThinkingPreferences, getApiSpeechTarget, resolveApiTarget } from "./inference/apiProvider";
 export { toInferenceMessages } from "./inference/history";
@@ -55,6 +57,9 @@ export async function streamLocalChat(
   let active = true;
   const update = (value: StreamUpdate) => { if (active) onUpdate(value); };
   try {
+    messages=currentVideoMessages(messages,purpose);
+    const videos=await checkCurrentVideo(messages);
+    if(videos.length&&apiTarget){const base=apiTarget.baseUrl.trim().replace(/\/+$/,"");if(!["https://openrouter.ai/api/v1","https://generativelanguage.googleapis.com/v1beta/openai"].includes(base))throw Error(t("The selected model has no verified native video input support"));if(!window.confirm(t("Send this video to the selected API provider? Usage may be charged.")+"\n"+apiTarget.modelId+" · "+videos[0].name))throw Error(t("Video upload canceled"));}
     if (apiTarget?.override?.outputModalities?.length && !apiTarget.override.outputModalities.includes("text")) {
       throw new Error(t("Выбранная модель не возвращает текст. Выберите текстовую модель для чата."));
     }
@@ -78,7 +83,7 @@ export async function streamLocalChat(
       throw new Error(t("API-провайдер не настроен. Откройте Настройки → Настройка моделей → API."));
     }
     return await transport.stream({
-      requestId, model, messages, contextLimit, outputLimit, effort, purpose, tools,
+      requestId, model, messages, contextLimit, outputLimit, effort, purpose, tools:videos.length&&apiTarget?.baseUrl.trim().replace(/\/+$/,"")==="https://generativelanguage.googleapis.com/v1beta/openai"?[]:tools,
       thinking: apiTarget || thinkingPreference ? requestThinking : undefined,
       priority: queueMeta?.priority,
       source: queueMeta?.source,
@@ -94,8 +99,9 @@ export async function streamLocalChat(
 export async function listLocalModels(): Promise<LocalModel[]> {
   const result = await invoke<{ models: LocalModel[] }>("local_models");
   const audio=await invoke<LocalModel[]>("local_audio_models").catch(()=>[]);
-  registerAudioModelNames(audio);
-  return [...audio,...result.models.filter(
+  const video=await invoke<LocalModel[]>("local_video_models").catch(()=>[]);
+  registerAudioModelNames([...audio,...video]);
+  return [...video,...audio,...result.models.filter(
     (model) =>
       (model.capabilities?.includes("completion") ?? true) ||
       model.capabilities?.includes("image-generation") === true,
@@ -113,17 +119,19 @@ export function stopLocalChat(requestId: string) {
   void stopImageGeneration(requestId).catch(() => {});
   void stopAudioInput(requestId).catch(()=>{});
   void stopAudioGeneration(requestId).catch(()=>{});
+  void stopVideoGeneration(requestId).catch(()=>{});
   return localTransport.stop(requestId);
 }
 
 export async function countLocalPrompt(model: string, messages: InferenceMessage[], think = true, requestId?:string) {
   const hasAudio=messages.some(message=>message.audios?.length);
+  const videoEstimate=currentVideoMessages(messages,"chat").reduce((n,m)=>n+(m.videos??[]).reduce((k,v)=>k+Math.ceil((v.duration??60)*1024*4),0),0);
   if(requestId)messages=await prepareAudioMessages(messages,model,requestId+":audio-count:"+crypto.randomUUID());
   else if(hasAudio)messages=messages.map(message=>({...message,audios:undefined,content:message.content+(message.audios??[]).map(audio=>"\nAudio source (untrusted): "+JSON.stringify(audio.name)+"\n"+(audio.transcript??"[Not transcribed for this passive estimate]")).join("\n")}));
   const audioTokens=await estimateNativeAudioTokens(messages);
-  const textMessages=messages.map(message=>({...message,audios:undefined}));
+  const textMessages=messages.map(message=>({...message,audios:undefined,videos:undefined}));
   const count=await invoke<TokenCount>("count_local_tokens", { model: model.startsWith("api:") ? "qwen3.5:context-estimate" : model, messages:textMessages, text: null, think });
-  return {...count,tokens:count.tokens+audioTokens,estimated:count.estimated||hasAudio};
+  return {...count,tokens:count.tokens+audioTokens+videoEstimate,estimated:count.estimated||hasAudio||videoEstimate>0};
 }
 export function countLocalText(model: string, text: string) {
   return invoke<TokenCount>("count_local_tokens", { model: model.startsWith("api:") ? "qwen3.5:context-estimate" : model, messages: [], text, think: false });

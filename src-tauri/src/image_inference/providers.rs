@@ -185,6 +185,51 @@ pub(crate) async fn run_images_endpoint(
         body["response_format"] = json!("b64_json");
     }
 
+    if base == "https://openrouter.ai/api/v1" {
+        let caps = crate::models_registry::discover_openrouter_images()
+            .await?
+            .remove(model_id)
+            .ok_or("Image model is not confirmed by OpenRouter")?;
+        body["response_format"] = json!("b64_json");
+        for (param, field) in [
+            ("aspect_ratio", "aspectRatios"),
+            ("resolution", "resolutions"),
+            ("size", "sizes"),
+            ("quality", "qualities"),
+            ("output_format", "outputFormats"),
+        ] {
+            if let Some(value) = body[param].as_str() {
+                let allowed = caps[field].as_array().is_some_and(|a| {
+                    a.iter()
+                        .any(|v| v.as_str().is_some_and(|x| x.eq_ignore_ascii_case(value)))
+                });
+                if !allowed {
+                    body.as_object_mut().unwrap().remove(param);
+                }
+            }
+        }
+        if count as u64 > caps["maxCount"].as_u64().unwrap_or(1) {
+            return Err("Image count exceeds provider capability".into());
+        }
+        if let Some(references) = request.reference_images.as_ref().filter(|a| !a.is_empty()) {
+            if references.len() as u64 > caps["maxReferences"].as_u64().unwrap_or(0) {
+                return Err("Model does not support these image references".into());
+            }
+            let mut inputs = vec![];
+            for data in references {
+                let (header, encoded) = data.split_once(',').ok_or("Invalid image reference")?;
+                if !matches!(
+                    header,
+                    "data:image/png;base64" | "data:image/jpeg;base64" | "data:image/webp;base64"
+                ) || encoded.len() > 26 * 1024 * 1024
+                {
+                    return Err("Invalid image reference".into());
+                }
+                inputs.push(json!({"type":"image_url","image_url":{"url":data}}));
+            }
+            body["input_references"] = json!(inputs);
+        }
+    }
     let endpoint = if base.ends_with("/images") {
         format!("{base}/generations")
     } else {

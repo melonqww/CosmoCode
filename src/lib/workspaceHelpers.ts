@@ -5,6 +5,7 @@ import { docxOverview } from '../../tools/docx-contract.mjs';
 import { t } from "../i18n";
 import { isRunActive, maintainArchive, recoverRun } from "./chatLifecycle";
 import { pauseExecutionPlans } from "./executionPlans";
+import {isVideoAttachment,validateVideoAttachment} from "./videoInput";
 import { attachmentError, isTextAttachment, TEXT_ATTACHMENT_CHARS } from "./attachmentPolicy";
 import type { Attachment, Chat, Project, ProjectChatFolder } from "../types/workspace";
 
@@ -62,7 +63,8 @@ export async function fileToAttachment(file: File, parseDocument = false): Promi
               ogg: "audio/ogg",
               opus: "audio/opus",
               flac: "audio/flac",
-              webm: "audio/webm",
+              webm: "video/webm",
+              mp4: "video/mp4",
               aac: "audio/aac",
             } as Record<string, string>
           )[file.name.split(".").pop()?.toLowerCase() ?? ""] ||
@@ -73,6 +75,10 @@ export async function fileToAttachment(file: File, parseDocument = false): Promi
     reader.onerror = () => reject(new Error(t("Не удалось прочитать вложение {{name}}", { name: file.name }) + ": " + (reader.error?.message ?? "FileReader failed")));
     reader.readAsDataURL(file);
   });
+  if(isVideoAttachment(attachment.name,attachment.type)){
+    if(/^data:application\/octet-stream;base64,/.test(attachment.dataUrl))attachment.dataUrl=attachment.dataUrl.replace(/^data:application\/octet-stream;/,"data:"+attachment.type+";");
+    const meta=await validateVideoAttachment(attachment.dataUrl);attachment.type=meta.mimeType;attachment.videoDuration=meta.duration;
+  }
   if(attachment.type.startsWith("audio/")&&/^data:application\/octet-stream;base64,/.test(attachment.dataUrl))attachment.dataUrl=attachment.dataUrl.replace(/^data:application\/octet-stream;/,"data:"+attachment.type+";");
   if (parseDocument && office) {
     const result = await invoke<{

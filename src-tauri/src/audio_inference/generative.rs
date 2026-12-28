@@ -221,7 +221,7 @@ fn model_dir(app: &tauri::AppHandle, id: &str) -> Result<PathBuf, String> {
     }
     Ok(d)
 }
-fn check_disk(path: &Path, needed: u64) -> Result<(), String> {
+pub(crate) fn check_disk(path: &Path, needed: u64) -> Result<(), String> {
     #[cfg(windows)]
     {
         use std::os::windows::ffi::OsStrExt;

@@ -18,6 +18,7 @@ import type { UserQuestion } from "../lib/userQuestions";
 import type { GeneratedImageRecord, ImageGenerationState } from "../lib/imageGeneration/types";
 
 export type Attachment = {
+  videoDuration?:number;
   docxSource?: import('../../tools/docx-contract.mjs').DocxSource;
   xlsxSource?: import('../../tools/xlsx-contract.mjs').XlsxSource;
   pdfSource?: import('../../tools/pdf-contract.mjs').PdfSource;
@@ -37,6 +38,8 @@ export type Attachment = {
 
 export type Message = {
   followUps?: import("../lib/liveFollowUps").LiveFollowUp[];
+  videoGeneration?: import("../lib/video").VideoState;
+  generatedVideo?: import("../lib/video").VideoRecord[];
   audioGeneration?: import("../lib/audio/types").AudioGenerationState;
   generatedAudio?: import("../lib/audio").AudioRecord[];
   visual?: boolean;
@@ -98,6 +101,7 @@ export type SubagentMeta = {
   messagesToParent?: SubagentParentMessage[];
   artifacts?: import("../lib/chatLifecycle").DocumentArtifact[];
   generatedImages?: GeneratedImageRecord[];
+  generatedVideo?: import("../lib/video").VideoRecord[];
   generatedAudio?: import("../lib/audio").AudioRecord[];
   createdAt: number;
   finishedAt?: number;

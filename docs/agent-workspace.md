@@ -1,4 +1,4 @@
-# Agent workspace in CosmoCode 0.7.1
+# Agent workspace in CosmoCode 0.8.0
 
 The **Test environment** is a disposable, app-managed workspace for a chat or agent. It is not a VM and does not replace the normal project shell.
 
@@ -37,3 +37,7 @@ Choose a ready local audio model or a supported configured API audio model with 
 ## Live text follow-ups
 
 During text inference, send further text in the same chat. Instructions are queued, saved and included at a safe boundary; the running model call is not interrupted. Stop remains a separate action. Queued instructions remain visible after interruption and can be delivered on resume. Model/tool timing excludes explicit user approval waits. Files, special modes and image/audio generation require a separate request.
+
+## Video generation in project chats
+
+Select a ready local video model or an explicitly enabled API video model for delegation. The same model-specific settings and approval rules apply as in direct chat; local generation is resource-scheduled. Files stay in the child chat and the parent receives linked result metadata and playback. Raw video is supplied only through an explicit attachment to a verified video-capable model. Recovery of a stored provider job preserves the child/parent scope. See [video capabilities and limits](video.md).

@@ -17,6 +17,8 @@ mod test_environment;
 mod test_environment_network;
 #[cfg(windows)]
 mod test_environment_runner;
+mod video_inference;
+mod video_input;
 pub(crate) use desktop::open_attachment_in_default_app;
 mod document_library;
 mod documents;
@@ -262,6 +264,20 @@ pub fn run() {
             planning::save_plan_artifact,
             planning::export_plan_artifact,
             speech::speech_status,
+            video_inference::video_catalog,
+            video_inference::local_video_models,
+            video_inference::video_model_capabilities,
+            video_input::validate_video_input,
+            video_inference::install_video_model,
+            video_inference::delete_video_model,
+            video_inference::generate_video,
+            video_inference::list_cloud_video_jobs,
+            video_inference::resume_cloud_video_job,
+            video_inference::stop_video_generation,
+            video_inference::list_stored_video,
+            video_inference::read_generated_video,
+            video_inference::export_stored_video_download,
+            video_inference::reveal_stored_video,
             audio_inference::audio_model_capabilities,
             audio_inference::generate_audio,
             audio_inference::stop_audio_generation,

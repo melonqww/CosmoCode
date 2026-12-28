@@ -14,7 +14,15 @@ export class LocalInferenceError extends Error {
 }
 export function readableInferenceError(reason: unknown, model: string, tools: unknown[]): unknown {
   const raw = String(reason);
+  if(raw.includes("video_input_unsupported")||raw.includes("video_input_runtime")||raw.includes("video_input_metadata"))return new LocalInferenceError(t("The selected model has no verified native video input support"),raw);
+  if(raw.includes("video_input_dimensions"))return new LocalInferenceError(t("Video resolution must be no larger than 1080p"),raw);
+  if(raw.includes("video_input_size")||raw.includes("video_input_duration"))return new LocalInferenceError(t("Video attachments are limited to 12 MiB and 60 seconds"),raw);
+  if(raw.includes("video_input_format"))return new LocalInferenceError(t("Invalid or oversized video attachment"),raw);
+  if(raw.includes("video_input_count"))return new LocalInferenceError(t("Attach one video at a time"),raw);
+  if(raw.includes("video_input_response")||raw.includes("video_input_empty"))return new LocalInferenceError(t("The video model returned no valid answer or stopped before completing it."),raw);
+  if(raw.includes("video_input_google_tool_history")||raw.includes("video_input_google_mixed_media"))return new LocalInferenceError(t("Google video analysis currently needs a text-and-video conversation without other media or tool history. Use a new chat."),raw);
   if(/^(?:Error: )?(?:audio|speech)_[a-z_]+/.test(raw))return readableAudioError(reason);
+  if(/unknown model architecture|unsupported model architecture|unsupported architecture|local_model_not_chat|api_model_not_chat/i.test(raw))return new LocalInferenceError(t("The installed runtime does not support this model architecture or output type. Update the runtime or choose a compatible model."),raw);
   if (raw.includes("moe_cache_memory")) {
     return new LocalInferenceError(t("Недостаточно физической RAM/VRAM для безопасного кеша MoE. Уменьшите контекст, освободите память или выберите меньшую модель."), raw);
   }

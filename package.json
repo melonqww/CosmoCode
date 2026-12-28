@@ -1,7 +1,7 @@
 {
   "name": "cosmocode",
   "private": true,
-  "version": "0.7.1",
+  "version": "0.8.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -25,6 +25,8 @@
     "test:subagents": "node tools/checks/check-subagents.mjs",
     "test:chemistry": "node tools/checks/check-chemistry.mjs",
     "test:audio": "node tools/checks/check-audio.mjs",
+    "test:video": "node tools/checks/check-video.mjs",
+    "test:video-input": "node tools/checks/check-video-input.mjs",
     "test:storage": "node tools/checks/check-workspace-storage.mjs",
     "test:mcp:install": "node tools/checks/check-mcp-packages.mjs",
     "test:catalog:updates": "node tools/checks/check-catalog-updates.mjs",

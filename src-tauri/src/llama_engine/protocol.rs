@@ -51,9 +51,11 @@ pub fn payload(local: &Value) -> Result<Value, String> {
                 message["tool_call_id"] = json!(format!("result_{idx}"))
             }
         }
-        if let Some(images) = m["images"].as_array().filter(|a| !a.is_empty()) {
+        if m["images"].as_array().is_some_and(|a| !a.is_empty())
+            || m["videos"].as_array().is_some_and(|a| !a.is_empty())
+        {
             let mut parts = vec![json!({"type":"text","text":m["content"]})];
-            for image in images {
+            for image in m["images"].as_array().into_iter().flatten() {
                 let data = image.as_str().ok_or("Invalid image payload")?;
                 let mime = if data.starts_with("iVBOR") {
                     "png"
@@ -65,6 +67,12 @@ pub fn payload(local: &Value) -> Result<Value, String> {
                     return Err("Unsupported inline image".into());
                 };
                 parts.push(json!({"type":"image_url","image_url":{"url":format!("data:image/{mime};base64,{data}")}}));
+            }
+            for video in m["videos"].as_array().into_iter().flatten() {
+                let (_, data, _) = crate::video_input::validate(
+                    video["dataUrl"].as_str().ok_or("video_input_format")?,
+                )?;
+                parts.push(json!({"type":"input_video","input_video":{"data":data}}));
             }
             message["content"] = json!(parts);
         }

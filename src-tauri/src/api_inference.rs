@@ -222,8 +222,7 @@ pub(crate) async fn test_connection_inner(
             .await
             .map_err(|e| format!("Не удалось подключиться к API: {e}"))?;
         let status = resp.status();
-        let text = resp
-            .text()
+        let text = bounded_catalog_text(resp)
             .await
             .map_err(|e| format!("Некорректный ответ API ({status}): {e}"))?;
         if !status.is_success() {
@@ -236,10 +235,15 @@ pub(crate) async fn test_connection_inner(
         let mut model_modalities: HashMap<String, ModelModalities> = HashMap::new();
         let mut thinking_models: Vec<String> = Vec::new();
         if let Some(arr) = body.get("data").and_then(|v| v.as_array()) {
-            for item in arr {
-                if let Some(raw_id) = item.get("id").and_then(|id| id.as_str()) {
+            for item in arr.iter().take(10000) {
+                if let Some(raw_id) = item
+                    .get("id")
+                    .and_then(|id| id.as_str())
+                    .filter(|id| valid_model_id(id))
+                {
                     let id = raw_id.strip_prefix("models/").unwrap_or(raw_id).to_owned();
                     crate::model_vision::record_provider(&base, key, &id, item);
+                    remember_output(&base, key, &id, item);
                     if let Some(ctx) = extract_context_length(item) {
                         model_contexts.insert(id.clone(), ctx);
                     }
@@ -267,6 +271,11 @@ pub(crate) async fn test_connection_inner(
                 }
             }
         }
+        if base != "https://api.elevenlabs.io/v1"
+            && body.get("data").and_then(|v| v.as_array()).is_none()
+        {
+            return Err("Invalid provider model catalog".into());
+        }
         if is_google_host(&base) {
             let (google_contexts, google_thinking) =
                 fetch_google_model_metadata(&client, &api_key).await;
@@ -292,6 +301,69 @@ pub(crate) async fn test_connection_inner(
                     ..Default::default()
                 },
             );
+        }
+        if base == "https://generativelanguage.googleapis.com/v1beta/openai" {
+            let id = "gemini-omni-1.2-flash";
+            models.push(id.into());
+            model_modalities.insert(
+                id.into(),
+                ModelModalities {
+                    input: vec!["text".into(), "image".into()],
+                    output: vec!["video".into()],
+                    ..Default::default()
+                },
+            );
+        }
+        if base == crate::video_inference::openrouter::BASE {
+            if let Ok(images) = crate::models_registry::discover_openrouter_images().await {
+                for (id, params) in images {
+                    models.push(id.clone());
+                    let mut input = vec!["text".into()];
+                    if params["imageInput"] == true {
+                        input.push("image".into())
+                    };
+                    model_modalities
+                        .entry(id)
+                        .and_modify(|m| {
+                            if !m.output.iter().any(|v| v == "image") {
+                                m.output.push("image".into())
+                            }
+                            for v in &input {
+                                if !m.input.contains(v) {
+                                    m.input.push(v.clone())
+                                }
+                            }
+                        })
+                        .or_insert(ModelModalities {
+                            input,
+                            output: vec!["image".into()],
+                            ..Default::default()
+                        });
+                }
+            }
+            // Dedicated capability metadata is authoritative for video-only generators.
+            models.retain(|id| {
+                !model_modalities.get(id).is_some_and(|m| {
+                    m.output.contains(&"video".into()) && !m.output.contains(&"text".into())
+                })
+            });
+            if let Ok(video_models) = crate::video_inference::openrouter::models().await {
+                for m in video_models {
+                    models.push(m.id.clone());
+                    let mut input = vec!["text".into()];
+                    if m.image {
+                        input.push("image".into());
+                    }
+                    model_modalities.insert(
+                        m.id,
+                        ModelModalities {
+                            input,
+                            output: vec!["video".into()],
+                            ..Default::default()
+                        },
+                    );
+                }
+            }
         }
         models.sort();
         models.dedup();
@@ -410,9 +482,19 @@ pub async fn api_stream_chat(
     thinking_enabled: Option<bool>,
     thinking_level: Option<String>,
     disable_stream_options: Option<bool>,
+    approved_video: Option<bool>,
     on_event: Channel<Value>,
 ) -> Result<Value, String> {
-    let api_key = crate::storage::provider_credential(&app, &provider_id, &base_url)?;
+    if crate::video_input::has_video(&messages) && approved_video != Some(true) {
+        return Err("video_input_approval".into());
+    }
+    let api_key = crate::storage::provider_model_credential(&app, &provider_id, &base_url, &model)?;
+    if !chat_output_allowed(&normalize_base_url(&base_url), &api_key, &model) {
+        return Err("api_model_not_chat".into());
+    }
+    if crate::video_input::has_video(&messages) {
+        crate::video_input::check_parts(&messages)?;
+    }
     stream::stream_chat(
         app,
         request_id,
@@ -928,5 +1010,130 @@ mod tests {
         );
         let oversized = "A".repeat(5_200_004);
         assert_eq!(decode_speech_audio(&oversized).unwrap_err(), "speech_audio");
+    }
+}
+
+fn valid_model_id(id: &str) -> bool {
+    !id.trim().is_empty()
+        && id.len() <= 256
+        && id == id.trim()
+        && !id.chars().any(|c| c.is_control())
+}
+async fn bounded_catalog_text(mut response: reqwest::Response) -> Result<String, String> {
+    let max = 16 * 1024 * 1024;
+    if response.content_length().is_some_and(|v| v > max as u64) {
+        return Err("Model catalog too large".into());
+    }
+    let mut data = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|_| "Model catalog network error")?
+    {
+        if chunk.len() > max - data.len() {
+            return Err("Model catalog too large".into());
+        }
+        data.extend_from_slice(&chunk)
+    }
+    String::from_utf8(data).map_err(|_| "Invalid model catalog encoding".into())
+}
+
+// Provider observations are exact endpoint + credential fingerprint + model, not name guesses.
+// Unspecified capabilities preserve the generic OpenAI-compatible chat protocol; explicit non-text is rejected.
+type ApiOutputObservations = HashMap<(String, String, String), (std::time::Instant, bool)>;
+static API_OUTPUTS: std::sync::LazyLock<std::sync::Mutex<ApiOutputObservations>> =
+    std::sync::LazyLock::new(|| std::sync::Mutex::new(HashMap::new()));
+fn output_key(base: &str, key: &str, id: &str) -> (String, String, String) {
+    use sha2::{Digest, Sha256};
+    (
+        base.into(),
+        format!("{:x}", Sha256::digest(key.as_bytes())),
+        id.into(),
+    )
+}
+fn remember_output(base: &str, key: &str, id: &str, item: &Value) {
+    let output = item
+        .pointer("/modalities/output")
+        .or_else(|| item.pointer("/architecture/output_modalities"))
+        .or_else(|| item.pointer("/output_modalities"));
+    if let Some(values) = output.and_then(Value::as_array).filter(|a| !a.is_empty()) {
+        if let Ok(mut cache) = API_OUTPUTS.lock() {
+            cache.retain(|_, (at, _)| at.elapsed() < Duration::from_secs(600));
+            if cache.len() > 10000 {
+                cache.clear()
+            }
+            let text = values.iter().any(|v| {
+                v.as_str()
+                    .or_else(|| v["type"].as_str())
+                    .is_some_and(|s| s == "text" || s.starts_with("text/"))
+            });
+            cache.insert(output_key(base, key, id), (std::time::Instant::now(), text));
+        }
+    }
+}
+fn chat_output_allowed(base: &str, key: &str, id: &str) -> bool {
+    if base == "https://api.elevenlabs.io/v1" {
+        return false;
+    }
+    let provider = match base {
+        "https://generativelanguage.googleapis.com/v1beta/openai" => "google",
+        "https://api.elevenlabs.io/v1" => "elevenlabs",
+        _ => "",
+    };
+    if crate::audio_inference::provider::supported(&format!("api:{provider}:{id}"))
+        || base == "https://generativelanguage.googleapis.com/v1beta/openai"
+            && id == "gemini-omni-1.2-flash"
+    {
+        return false;
+    }
+    if let Some((at, allowed)) = API_OUTPUTS
+        .lock()
+        .ok()
+        .and_then(|m| m.get(&output_key(base, key, id)).cloned())
+    {
+        if at.elapsed() < Duration::from_secs(600) {
+            return allowed;
+        }
+    }
+    let row = crate::models_registry::lookup(base, id);
+    !row.as_ref()
+        .and_then(|v| v.pointer("/modalities/output"))
+        .and_then(Value::as_array)
+        .is_some_and(|a| !a.is_empty() && !a.iter().any(|v| v.as_str() == Some("text")))
+}
+#[cfg(test)]
+mod future_compat_tests {
+    use super::*;
+    #[test]
+    fn future_model_ids_use_exact_metadata_and_never_cross_provider() {
+        let base = "https://new-provider.example/v1";
+        for (id, output, ok) in [
+            ("random/new-text", json!(["text"]), true),
+            ("random/new-image", json!(["image"]), false),
+            ("random/new-audio", json!(["audio"]), false),
+            ("random/new-video", json!(["video"]), false),
+            ("random/new-embedding", json!(["embedding"]), false),
+        ] {
+            remember_output(
+                base,
+                "fixture-key",
+                id,
+                &json!({"architecture":{"output_modalities":output}}),
+            );
+            assert_eq!(chat_output_allowed(base, "fixture-key", id), ok);
+            assert!(chat_output_allowed(
+                "https://other-provider.example/v1",
+                "fixture-key",
+                id
+            ));
+            assert!(chat_output_allowed(base, "other-key", id));
+        }
+        assert!(chat_output_allowed(
+            base,
+            "fixture-key",
+            "random/new-video-preview"
+        ));
+        assert!(valid_model_id("foo/model-v999"));
+        assert!(!valid_model_id("foo\nbar"));
     }
 }

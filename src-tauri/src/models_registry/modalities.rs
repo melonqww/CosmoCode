@@ -57,7 +57,7 @@ pub(crate) fn parse_modality_tokens(
         return (categories, formats);
     };
     for item in items {
-        let Some(raw) = item.as_str() else {
+        let Some(raw) = item.as_str().or_else(|| item["type"].as_str()) else {
             continue;
         };
         let lower = raw.trim().to_ascii_lowercase();
@@ -124,7 +124,12 @@ pub(crate) fn extract_detailed_modalities(item: &Value) -> Option<Value> {
     if input.is_empty() && output.is_empty() {
         return None;
     }
-    if output.is_empty() && input.iter().any(|m| m == "text") {
+    let explicit_output = item
+        .pointer("/modalities/output")
+        .or_else(|| item.pointer("/architecture/output_modalities"))
+        .or_else(|| item.pointer("/output_modalities"))
+        .is_some();
+    if !explicit_output && output.is_empty() && input.iter().any(|m| m == "text") {
         output.push("text".into());
     }
     let mut obj = json!({
@@ -169,6 +174,7 @@ pub(super) fn parse_modalities_catalog(
     Ok(index)
 }
 
+#[cfg(test)]
 pub(super) fn strip_date_or_variant_suffix(id: &str) -> String {
     let mut s = id.trim();
     if let Some((head, _tag)) = s.rsplit_once(':') {
@@ -241,70 +247,30 @@ mod unicode_tests {
     }
 }
 
-pub(super) fn lookup_modality_in_map(map: &HashMap<String, Value>, id: &str) -> Option<Value> {
-    if let Some(v) = map.get(id) {
-        return Some(v.clone());
-    }
-    let norm = strip_date_or_variant_suffix(id);
-    if norm != id {
-        if let Some(v) = map.get(&norm) {
-            return Some(v.clone());
-        }
-    }
-    if let Some((_, bare)) = id.split_once('/') {
-        if let Some(v) = map.get(bare) {
-            return Some(v.clone());
-        }
-        let bare_norm = strip_date_or_variant_suffix(bare);
-        if bare_norm != bare {
-            if let Some(v) = map.get(&bare_norm) {
-                return Some(v.clone());
-            }
-        }
-    }
-    None
-}
-
 pub(super) fn resolve_modality_for_id(
     provider: Option<&str>,
     model_id: &str,
     index: &HashMap<String, HashMap<String, Value>>,
     or_fallback: &HashMap<String, Value>,
 ) -> Option<Value> {
-    // 1. Exact/normalized in target provider (models.dev)
-    if let Some(p) = provider {
-        if let Some(map) = index.get(p) {
-            if let Some(v) = lookup_modality_in_map(map, model_id) {
-                return Some(v);
-            }
+    // Capability evidence cannot be inherited across providers or alleged date/preview variants.
+    // Live OpenRouter identity takes priority. Only an exact provider-model row or an explicit
+    // canonical ID within the same provider can describe the executable capability.
+    let p = provider?;
+    if p == "openrouter" {
+        if let Some(v) = or_fallback.get(model_id) {
+            return Some(v.clone());
         }
     }
-    // 2. Cross-provider lookup in models.dev (e.g. openrouter "google/gemini-4-neon" -> google "gemini-4-neon", or Custom URL)
-    for (p, map) in index {
-        if Some(p.as_str()) == provider {
-            continue;
+    if let Some(map) = index.get(p) {
+        if let Some(v) = map.get(model_id) {
+            return Some(v.clone());
         }
-        if let Some(v) = lookup_modality_in_map(map, model_id) {
-            return Some(v);
-        }
-        for val in map.values() {
-            if val["canonicalId"].as_str() == Some(model_id) {
-                return Some(val.clone());
-            }
-        }
-    }
-    // 3. Second source: OpenRouter public catalog
-    if let Some(v) = lookup_modality_in_map(or_fallback, model_id) {
-        return Some(v);
-    }
-    if let Some(p) = provider {
-        let prefix = match p {
-            "xai" => "x-ai",
-            other => other,
-        };
-        let prefixed = format!("{prefix}/{model_id}");
-        if let Some(v) = lookup_modality_in_map(or_fallback, &prefixed) {
-            return Some(v);
+        if let Some(v) = map
+            .values()
+            .find(|v| v["canonicalId"].as_str() == Some(model_id))
+        {
+            return Some(v.clone());
         }
     }
     None

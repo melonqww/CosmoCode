@@ -9,6 +9,7 @@ const keys = [
   "cosmocode.skill-commands.v1",
   "cosmocode.automations.v1",
   "cosmocode-language-v1",
+  "cosmocode.video-settings.v1",
 ];
 let cache: Record<string, unknown> = {},
   ready = false,

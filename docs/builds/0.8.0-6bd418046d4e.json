@@ -1,0 +1,116 @@
+{
+  "version": "0.8.0",
+  "suggestedTag": "v0.8.0-beta",
+  "profile": "release/LTO",
+  "architecture": "Windows x64",
+  "localBuild": true,
+  "signed": false,
+  "baseCommit": "27ea4d5470ced402859f04566fc2cdeec390f645",
+  "preReceiptSourceTree": "f52d52b6dd5cb58a7c091c233ad962695b03f0de",
+  "builtAtUtc": "2026-12-28T05:43:00.407991+00:00",
+  "artifacts": [
+    {
+      "file": "CosmoCode_0.8.0_x64-setup.exe",
+      "sha256": "6bd418046d4ea6c6826b3eadb1f527c20d2638652bd533de8938633415c13354",
+      "bytes": 57749883,
+      "productVersion": "0.8.0",
+      "fileVersion": "0.8.0",
+      "authenticode": "NotSigned"
+    },
+    {
+      "file": "CosmoCode.exe (actual NSIS payload)",
+      "sha256": "eca13f26ad24c4ddc88d99fead1c897a8ec1771ee1976d01f5b7e76fce686010",
+      "bytes": 32974848,
+      "productVersion": "0.8.0"
+    }
+  ],
+  "nsis": {
+    "installerSha256": "6bd418046d4ea6c6826b3eadb1f527c20d2638652bd533de8938633415c13354",
+    "decompressedBytes": 282015409,
+    "headerBytes": 1243808,
+    "packagedExeOffset": 1362502,
+    "packagedExeSha256": "eca13f26ad24c4ddc88d99fead1c897a8ec1771ee1976d01f5b7e76fce686010",
+    "packagedExeSize": 32974848,
+    "markerNormalized": "UNK to NSS only",
+    "payloadChunks": 3823,
+    "resourceFiles": 5779,
+    "resourceBytes": 257786566,
+    "matchedAllManifestResources": true,
+    "resourceManifestSha256": "37a2b149d268cd9023000bb1f6478966d5482dc072de793e98bfa05996c9730d"
+  },
+  "verification": {
+    "versionManifestsSynchronized": true,
+    "lockedCargoMetadata": "0.8.0",
+    "typeScriptAndProductionBundle": true,
+    "offlineRegression": {
+      "suites": 77,
+      "passLines": 548,
+      "failed": 0
+    },
+    "rust": {
+      "passed": 337,
+      "failed": 0,
+      "ignoredOptional": 24
+    },
+    "fmt": true,
+    "clippy": true,
+    "licenses": {
+      "npm": 479,
+      "rust": 339,
+      "releaseQuestions": 0
+    },
+    "installerFixtures": {
+      "callbacksEnRu": true,
+      "migration": true,
+      "prerequisites": true
+    },
+    "nativePayload": {
+      "isolated": true,
+      "adapter": {
+        "ok": true,
+        "tools": 26,
+        "sourceErrors": 0
+      },
+      "imageCatalog": {
+        "invalidRejected": true,
+        "models": 39,
+        "verifiedDownloadTags": 177,
+        "weightsDownloaded": false
+      },
+      "videoCatalog": {
+        "recipes": 10,
+        "variants": 115,
+        "newWeightsDownloaded": false
+      },
+      "seedChecks": 4,
+      "restartAfterCleanupChecks": 8,
+      "realStoredClipDecoded": true
+    },
+    "priorIntegratedDevelopmentQA": {
+      "exeSha256": "b094bb6aaafbffacc92a2f9b7018dbd25f990cb2ed9773f6a82747325047ac12",
+      "explorerChecks": 11,
+      "apiLoopbackChecks": 4,
+      "realWanClip": {
+        "model": "Wan 2.1 1.3B Q4_K_M",
+        "durationSeconds": 0.5625,
+        "generationMs": 56100,
+        "webmBytes": 27663,
+        "sha256": "3679cdc45f6f7ac692789a345588e2e7f70bbb5184b0e97d4cd77f08f50ac1c1"
+      }
+    },
+    "limitations": [
+      "No live paid cloud generation or video understanding calls; loopback/fixture contracts only.",
+      "Not all 115 local catalog variants executed; prior real Wan clip only.",
+      "Actual NSIS payload and isolated fixture installers verified; no full install/uninstall against existing Windows registration or separate clean Windows machine.",
+      "No Linux/macOS native run. No new model downloads during release packaging."
+    ]
+  },
+  "cleanup": {
+    "duplicateQAResourceDirectoriesRemoved": 5,
+    "logicalBytes": 1792882835,
+    "files": 30795,
+    "activeCandidatesSkipped": 2,
+    "diskFreeDelta": 1854996480,
+    "publishedVersionsAndProfilesPreserved": true
+  }
+}

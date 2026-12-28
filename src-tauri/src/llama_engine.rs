@@ -24,7 +24,7 @@ pub use runtime::{
     restart, runtime, status, EngineCapabilities, LlamaDevice, Modality, MIN_LLAMA_BUILD,
     MIN_LLAMA_VERSION,
 };
-pub(crate) use runtime::{validate_installation, Runtime};
+pub(crate) use runtime::{validate_installation, video_ffmpeg_dir, Runtime};
 #[cfg(test)]
 use std::path::PathBuf;
 
@@ -516,6 +516,37 @@ impl Endpoint {
             .await
             .map_err(|e| e.to_string())
     }
+    pub async fn verify_chat_capability(&self, video: bool) -> Result<(), String> {
+        let value = self
+            .req("/v1/models", false)?
+            .timeout(Duration::from_secs(10))
+            .send()
+            .await
+            .map_err(|_| "video_input_runtime")?
+            .error_for_status()
+            .map_err(|_| "video_input_runtime")?
+            .json::<Value>()
+            .await
+            .map_err(|_| "video_input_runtime")?;
+        let ready = value["data"].as_array().is_some_and(|a| {
+            a.len() == 1
+                && a[0]["architecture"]["input_modalities"]
+                    .as_array()
+                    .is_some_and(|m| m.iter().any(|v| v == "video"))
+        });
+        if video && !ready {
+            return Err("video_input_unsupported".into());
+        }
+        if value["data"]
+            .as_array()
+            .and_then(|a| a.first())
+            .and_then(|v| v["architecture"]["output_modalities"].as_array())
+            .is_some_and(|a| !a.is_empty() && !a.iter().any(|v| v == "text"))
+        {
+            return Err("local_model_not_chat".into());
+        }
+        Ok(())
+    }
     pub async fn post(&self, body: &Value) -> Result<reqwest::Response, String> {
         validate_template_tools(&self.template_caps, body)?;
         let response = self
@@ -625,6 +656,11 @@ async fn launch(m: &LocalGguf, r: &Runtime, p: Plan) -> Result<Server, String> {
         tool_counts: Arc::new(Mutex::new(Default::default())),
     };
     let mut cmd = command(&r.exe);
+    if r.video {
+        if let Some(dir) = runtime::video_ffmpeg_dir() {
+            cmd.arg("--video-ffmpeg-dir").arg(dir);
+        }
+    }
     let total_ctx = p.ctx.saturating_mul(p.slots.max(1));
     cmd.arg("-m")
         .arg(crate::fs_util::strip_windows_prefix(&m.files[0]))
@@ -1341,6 +1377,7 @@ mod tests {
             exe: PathBuf::from("llama-server.exe"),
             id: "test".into(),
             version: "b5000".into(),
+            video: false,
             lazy: true,
             split: true,
             kv: true,
@@ -1424,6 +1461,7 @@ mod tests {
             exe: PathBuf::from("llama-server.exe"),
             id: "test".into(),
             version: "b13368".into(),
+            video: true,
             lazy: false,
             split: true,
             kv: true,

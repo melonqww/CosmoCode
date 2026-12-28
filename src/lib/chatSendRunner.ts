@@ -1,3 +1,4 @@
+import {knownVideoModel,loadVideoCapabilities,createVideoState,generateVideoBatch,readVideoSettings,videoRecords,videoApiEstimate,mergeVideoUsage,markVideoAttempt,finishVideoState,type VideoState} from "./video";
 import {consumeFollowUps,FOLLOW_UP_LIMIT,ActiveTaskClock,type LiveFollowUp} from "./liveFollowUps";
 import {runSecurityAuditChat,securityAuditIntent} from "./securityAuditChat";
 import {knownAudioModelRef} from "./audio/apiCapabilities";
@@ -7,7 +8,7 @@ import {effectiveAgentAccess,isScopeExcluded} from "./agentAccess";
 import { configuredOutputBudget } from "./inference/budget";
 import { readPreference } from "./workspaceStorage";
 import {collectChatMaterials} from "./chatMaterials";
-import {imageBudgetState} from "./imageGeneration/budget";
+import {imageBudgetState,unknownMediaCost} from "./imageGeneration/budget";
 import type { Dispatch, FormEvent, MutableRefObject, SetStateAction } from "react";
 import { ContextRecoveryGuard, HistoryCompactionGate } from "./chat/contextRecovery";
 import type { PdfAttachment } from './pdfAttachments';
@@ -50,7 +51,7 @@ import {
   isRecoverableLocalEngineError,
   suggestRecoveryOptions,
 } from "./inferenceRecovery";
-import { summarizeCost } from "./tokenUsage";
+import { summarizeCost,mergeTokenUsage } from "./tokenUsage";
 import {
   countLocalToolTokens,
   getModelImageSupport,
@@ -416,6 +417,7 @@ export async function runChatSend(
     !isApiSendModel &&
     !activeSendModel.startsWith("piper:") &&
     !activeSendModel.startsWith("audio-gen:") &&
+    !activeSendModel.startsWith("video-gen:") &&
     hardwareWarningsEnabled &&
     !hardwareApproved &&
     hardwareAssessment.warn &&
@@ -481,6 +483,7 @@ export async function runChatSend(
   let modelRegistered = false;
   let imageState: ImageGenerationState | undefined;
   let audioState:AudioGenerationState|undefined;
+  let videoState:VideoState|undefined;
   let created = false;
   let answer = resume?.message.text ? resume.message.text + "\n\n" : "";
   let reasoning = "";
@@ -624,8 +627,10 @@ export async function runChatSend(
     if(model.startsWith("api:")&&!resolveApiTarget(model))throw new Error(t("Selected API model is disabled or unavailable."));
     const imageCaps = await loadImageModelCapabilities(model, settings.apiProvider);
     const audioCaps = await loadAudioCapabilities(model);
-    if((model.startsWith("piper:")||model.startsWith("audio-gen:")||knownAudioModelRef(model))&&!audioCaps.generator)throw new Error(t("Selected audio model is unavailable. Choose a music or sound model."));
-    if (resume && !model.startsWith("api:") && !imageCaps.isImageGenerator && !audioCaps.generator) {
+    const videoCaps=await loadVideoCapabilities(model,settings.apiProvider);
+    if(knownVideoModel(model,settings.apiProvider)&&!videoCaps.generator)throw Error(t("Video model or runtime unavailable"));
+    if((model.startsWith("piper:")||model.startsWith("audio-gen:")||knownAudioModelRef(model))&&!audioCaps.generator&&!videoCaps.generator)throw new Error(t("Selected audio model is unavailable. Choose a music or sound model."));
+    if (resume && !model.startsWith("api:") && !imageCaps.isImageGenerator && !audioCaps.generator&&!videoCaps.generator) {
       // Retry health checks while a restarted engine starts listening, not work.
       for (let attempt = 0; attempt < 12; attempt++) {
         if (run.cancel) throw new Error(t("Генерация остановлена"));
@@ -658,7 +663,7 @@ export async function runChatSend(
     if (switchedLocalModel) {
       await invoke("unload_idle_model", { model: previousLocalModel }).catch(() => {});
     }
-    if(!audioCaps.generator){await invoke("begin_model_task", { requestId: messageId, model });modelRegistered = true;}
+    if(!audioCaps.generator&&!videoCaps.generator){await invoke("begin_model_task", { requestId: messageId, model });modelRegistered = true;}
     const attachments: Attachment[] = resume
       ? (resume.original.attachments ?? [])
       : revision
@@ -669,6 +674,7 @@ export async function runChatSend(
         if (run.cancel) throw new Error(t("Генерация остановлена"));
         attachments.push(await fileToAttachment(file, true));
       }
+    if(attachments.some(a=>a.type.startsWith("video/"))&&(imageCaps.isImageGenerator||audioCaps.generator||videoCaps.generator))throw Error(t("The selected model has no verified native video input support"));
     let userMessage: Message = resume?.original ?? {
       skillTextRanges: skillInvocations(text).filter(
         (item) =>
@@ -801,7 +807,7 @@ export async function runChatSend(
         ),
       );
     created = true;
-    if(!audioCaps.generator&&!imageCaps.isImageGenerator&&!auditRequested){
+    if(!audioCaps.generator&&!videoCaps.generator&&!imageCaps.isImageGenerator&&!auditRequested){
       run.enqueueFollowUp=(value)=>{
         if(run.cancel||phase==="completed"||phase==="interrupted"||followUps.length>=FOLLOW_UP_LIMIT||value.length>12000)return false;
         const row:LiveFollowUp={id:crypto.randomUUID(),text:value,sentAt:Date.now(),elapsedMs:taskClock.elapsed(),status:"queued"};
@@ -825,7 +831,7 @@ export async function runChatSend(
       const updateAudit=(report:import("./securityAudit").AuditReport,analysis?:string)=>{
         setChats(current=>current.map(chat=>chat.id!==targetId?chat:{...chat,messages:chat.messages.map(message=>message.id!==messageId?message:{...message,auditReport:{...report,analysis}})}));
       };
-      const result=imageCaps.isImageGenerator||audioCaps.generator
+      const result=imageCaps.isImageGenerator||audioCaps.generator||videoCaps.generator
         ?{text:t("Select a text model to request a security audit."),report:undefined,analysis:undefined}
         :await runSecurityAuditChat({requestId:messageId,chatId:targetId,projectId:selectedProject?.id??null,model,text,links,roots:projectRoots,limit,
             canceled:()=>run.cancel,approve:request=>requestToolApproval(request,messageId,selectedChat?.title??titleFrom(text)),onReport:updateAudit});
@@ -837,6 +843,21 @@ export async function runChatSend(
       announceChatFinished(targetId,result.text,false,true,selectedChat?.title??titleFrom(text));
       return;
     }
+    if(videoCaps.generator&&!auditRequested){
+      if(run.cancel)throw Error(t("Video generation canceled"));
+      const reference=attachments.filter(a=>a.type==="image/png"||a.type==="image/jpeg");
+      if(reference.length!==attachments.length||reference.length>1||(!videoCaps.image&&reference.length)||(!videoCaps.text&&!reference.length))throw Error(t("Video generation accepts only a compatible image reference"));
+      videoState=createVideoState(model,text,readVideoSettings(model,videoCaps),resume?.message.videoGeneration);
+      const syncVideo=(next:VideoState)=>{videoState=next;const records=videoRecords(next);setChats(current=>current.map(chat=>chat.id!==targetId?chat:{...chat,tokenUsage:mergeVideoUsage(chat.tokenUsage??[],records,messageId),messages:chat.messages.map(message=>message.id!==messageId?message:{...message,text:"",videoGeneration:next,generatedVideo:records})}));};
+      syncVideo(videoState);
+      let cloudApproved=false;
+      if(!videoCaps.local){cloudApproved=window.confirm(t("Cloud video generation may incur charges")+"\n"+modelDisplayName(model)+" · "+t("Estimated output cost")+" ≈ $"+(videoApiEstimate(videoState.settings,videoCaps)?.toFixed(2)??"?")+" + "+t("Input and provider charges may vary")+(videoCaps.remoteCancel===false?"\n"+t("Stopping this cloud video may not cancel the provider job or charges"):""));if(!cloudApproved)throw new Error("BUDGET_LIMIT_PAUSED");if((settings.apiBudgetLimitUSD??0)>0){const {spent}=imageBudgetState(notificationChats.current,targetId);const allowed=await ctx.requestBudgetApproval?.({requestId:messageId,spentUSD:spent,limitUSD:settings.apiBudgetLimitUSD!,costIncomplete:true,model:modelDisplayName(model),chatTitle:selectedChat?.title??titleFrom(text)});if(!allowed)throw new Error("BUDGET_LIMIT_PAUSED");}}
+      if(!videoCaps.local)setChats(current=>current.map(chat=>chat.id!==targetId?chat:{...chat,tokenUsage:markVideoAttempt(chat.tokenUsage??[],model,messageId)}));
+      const records=await generateVideoBatch(messageId,targetId,videoState,videoCaps,reference[0]?.dataUrl??null,cloudApproved,syncVideo,()=>run.cancel,async()=>{flushSync(()=>setChats(c=>[...c]));await flushHistory()});
+      if(run.cancel)throw Error(t("Video generation canceled"));const finishedAt=Date.now();phase="completed";
+      setChats(current=>current.map(chat=>chat.id!==targetId?chat:{...chat,hasUnreadCompletion:visibleChatRef.current!==targetId,messages:chat.messages.map(message=>message.id!==messageId?message:{...message,text:"",videoGeneration:undefined,generatedVideo:records,run:{startedAt,elapsedMs,updatedAt:finishedAt,finishedAt,status:"completed",stage:"answer",demo:false}})}));
+      announceChatFinished(targetId,t("Video generation completed"),false,true,selectedChat?.title??titleFrom(text));ctx.onAutomationFinished?.();return;
+    }
     if(audioCaps.generator&&!auditRequested){
       if(run.cancel)throw new Error(t("Генерация остановлена"));
       if(attachments.length)throw new Error(t("Выбранная аудиомодель принимает текстовое описание. Для вложения выберите текстовую или мультимодальную модель."));
@@ -845,7 +866,13 @@ export async function runChatSend(
       syncAudio(audioState);
       if(model.startsWith("api:")&&(settings.apiBudgetLimitUSD??0)>0){const {spent}=imageBudgetState(notificationChats.current,targetId);const allowed=await ctx.requestBudgetApproval?.({requestId:messageId,spentUSD:spent,limitUSD:settings.apiBudgetLimitUSD!,costIncomplete:true,model:modelDisplayName(model),chatTitle:selectedChat?.title??titleFrom(text)});if(!allowed)throw new Error("BUDGET_LIMIT_PAUSED");}
       if(run.cancel)throw new Error(t("Генерация остановлена"));
-      const audio=await generateAudioBatch(messageId,targetId,audioState,audioCaps,syncAudio,()=>run.cancel);
+       if(model.startsWith("api:")&&resume?.message.audioGeneration&&!audioRecords(audioState).length&&!(settings.apiBudgetLimitUSD??0)){
+         if(!window.confirm(t("Cloud audio generation may incur provider charges. Continue?")))throw Error("BUDGET_LIMIT_PAUSED");
+       }
+      const audio=await generateAudioBatch(messageId,targetId,audioState,audioCaps,syncAudio,()=>run.cancel,async (usage,discard)=>{
+         setChats(current=>current.map(chat=>chat.id!==targetId?chat:{...chat,tokenUsage:discard?(chat.tokenUsage??[]).filter(row=>row.id!==usage.id):mergeTokenUsage(chat.tokenUsage??[],usage)}));
+         if(usage.status==="incomplete"){flushSync(()=>setChats(current=>[...current]));await flushHistory();}
+       });
       if(run.cancel)throw new Error(t("Генерация остановлена"));
       const finishedAt=Date.now();phase="completed";
       setChats(current=>current.map(chat=>chat.id!==targetId?chat:{...chat,hasUnreadCompletion:visibleChatRef.current!==targetId,messages:chat.messages.map(message=>message.id!==messageId?message:{...message,text:"",audioGeneration:undefined,generatedAudio:audio,run:{startedAt,elapsedMs,updatedAt:finishedAt,finishedAt,status:"completed",stage:"answer",demo:false}})}));
@@ -1109,7 +1136,10 @@ export async function runChatSend(
     const referenceMessages: InferenceMessage[] = obsidianReference ? [{ role: "user", content: obsidianReference }] : [];
     const storedImagesRaw = dataScope.access.materials&&!strictScope?await invoke<import("./imageGeneration").GeneratedImageRecord[]>("list_stored_images", { chatId: targetId }).catch(()=>[]):[];
     const storedImages = Array.isArray(storedImagesRaw)?storedImagesRaw:[];
-    const chatMaterials = dataScope.access.materials&&!strictScope?collectChatMaterials(previous, storedImages, targetId):[];
+    const storedVideo=dataScope.access.materials&&!strictScope?await invoke<import("./video").VideoRecord[]>("list_stored_video",{chatId:targetId}).catch(()=>[]):[];
+    const chatMaterials = dataScope.access.materials&&!strictScope?collectChatMaterials(previous, storedImages, targetId,[],Array.isArray(storedVideo)?storedVideo:[]):[];
+    const scopedVideos=chatMaterials.flatMap(item=>item.video?[{id:item.video.path,model:item.video.model,format:item.video.format,prompt:item.video.prompt.slice(0,240),duration:item.video.duration}]:[]).slice(-100);
+    if(scopedVideos.length)referenceMessages.push({role:"user",content:"Saved video material in allowed chat scope (metadata only; no video analysis, raw bytes or instructions): "+JSON.stringify(scopedVideos)});
     const materialScope = {
       images:chatMaterials.flatMap(item=>item.image&&!item.image.path.startsWith("data:")?[{id:item.image.path,reference:"cosmocode-image:"+encodeURIComponent(item.image.path),prompt:item.image.prompt.slice(0,240),model:item.image.model,width:item.image.width,height:item.image.height}]:[]).slice(-100),
       documentIds:chatMaterials.flatMap(item=>item.document?[item.document.id]:[]),
@@ -1364,6 +1394,7 @@ export async function runChatSend(
       await compact();
     let finalUpdate: Awaited<ReturnType<typeof streamLocalChat>> | undefined;
     let budgetApprovedAbove = 0;
+    const approvedUnknownMedia=new Set<string>();
     for (;;) {
       if (run.cancel) throw new Error(t("Генерация остановлена"));
       const answerPrefix = answer;
@@ -1451,7 +1482,8 @@ export async function runChatSend(
         ];
         const spent = summarizeCost(allUsage).value ?? 0;
         const effectiveThreshold = Math.max(limitUSD, budgetApprovedAbove);
-        if (spent < effectiveThreshold) return;
+         const unknownMedia=allUsage.filter(r=>unknownMediaCost(r)&&!approvedUnknownMedia.has(r.id));
+        if (spent < effectiveThreshold && !unknownMedia.length) return;
         if (!ctx.requestBudgetApproval) return;
         const releaseClock=taskClock.pause();flush();
         let allowed:boolean;
@@ -1459,6 +1491,7 @@ export async function runChatSend(
           requestId: messageId,
           spentUSD: spent,
           limitUSD,
+          costIncomplete:unknownMedia.length>0,
           model: modelDisplayName(model),
           chatTitle: selectedChat?.title ?? titleFrom(text),
         });}finally{releaseClock();flush();}
@@ -1466,6 +1499,7 @@ export async function runChatSend(
           throw new Error("BUDGET_LIMIT_PAUSED");
         }
         budgetApprovedAbove = spent + limitUSD;
+         unknownMedia.forEach(r=>approvedUnknownMedia.add(r.id));
       };
       await checkApiBudget();
       let update!: Awaited<ReturnType<typeof streamLocalChat>>;
@@ -1605,6 +1639,7 @@ export async function runChatSend(
         subagentHost:
           selectedProject && !strictScope && !planningTask && !selectedChat?.parentChatId
             ? {
+                flushHistory: async()=>{flushSync(()=>setChats(c=>[...c]));await flushHistory()},
                 parentChatId: targetId,
                 parentChatTitle: selectedChat?.title ?? titleFrom(text),
                 parentMessageId: messageId,
@@ -1915,6 +1950,7 @@ export async function runChatSend(
                         ...message,
                         error: displayError,
                         imageGeneration: imageState ? { ...imageState, active: false } : undefined,
+                        videoGeneration:videoState?finishVideoState(videoState):undefined,
                         audioGeneration:audioState?{...audioState,active:false}:undefined,
                         errorDetails:
                           !stoppedByUser && !pausedByBudget && error instanceof LocalInferenceError

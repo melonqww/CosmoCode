@@ -1,3 +1,4 @@
+import {useVideoCapabilities} from "../../lib/video";
 import { ImageSpeedValue } from "../models/ImageSpeedValue";
 import { measuredImageSpeed,measuredAudioSpeed } from "../../lib/modelSpeed";
 import {useAudioCapabilities,useAudioSettings} from "../../lib/audio";
@@ -175,9 +176,10 @@ export function ChatComposer({
   const activeModelId = chatModel(selectedChat, modelPickerProps.settings.localModel);
   const imageCaps = useImageModelCapabilities(activeModelId, modelPickerProps.settings.apiProvider);
   const audioCaps=useAudioCapabilities(activeModelId,modelPickerProps.settings.apiProvider);
+  const videoCaps=useVideoCapabilities(activeModelId,modelPickerProps.settings.apiProvider);
   const [audioSettings]=useAudioSettings(activeModelId,audioCaps);
-  const hideContextMeter = audioCaps.generator || (imageCaps.isImageGenerator && !imageCaps.supportsContext);
-  const hideGenerationSpeed = imageCaps.isPureImageModel||audioCaps.generator;
+  const hideContextMeter = videoCaps.generator || audioCaps.generator || (imageCaps.isImageGenerator && !imageCaps.supportsContext);
+  const hideGenerationSpeed = videoCaps.generator||imageCaps.isPureImageModel||audioCaps.generator;
   const hasDraftUrls = useMemo(() => findUrlRanges(draft).length > 0, [draft]);
   const [ctrlHeld, setCtrlHeld] = useState(false);
   useEffect(() => {

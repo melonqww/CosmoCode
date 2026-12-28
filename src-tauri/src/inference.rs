@@ -50,6 +50,8 @@ pub struct ChatMessage {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     images: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    videos: Vec<Value>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     tool_calls: Vec<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     tool_name: Option<String>,
@@ -543,6 +545,7 @@ async fn generate_answer(
                 first.content.clone()
             },
             images: Vec::new(),
+            videos: Vec::new(),
             ..Default::default()
         });
     }
@@ -711,7 +714,33 @@ async fn stream_chat(
         )?
         .tokens;
     }
-    let image_count: usize = request.messages.iter().map(|m| m.images.len()).sum();
+    let mut video_count = 0;
+    let mut video_tokens = 0;
+    for m in &request.messages {
+        for v in &m.videos {
+            if m.role != "user" {
+                return Err("video_input_format".into());
+            }
+            let (_, _, duration) =
+                crate::video_input::validate(v["dataUrl"].as_str().ok_or("video_input_format")?)?;
+            video_count += 1;
+            video_tokens += (duration * 4.0 * 1024.0).ceil() as usize;
+        }
+    }
+    if video_count > 1 {
+        return Err("video_input_count".into());
+    }
+    input_count.tokens += video_tokens as u64;
+    let image_count: usize = request
+        .messages
+        .iter()
+        .map(|m| m.images.len())
+        .sum::<usize>()
+        + if video_count > 0 {
+            video_tokens.div_ceil(1024)
+        } else {
+            0
+        };
     let has_images = image_count > 0;
     let backend = LocalBackend::for_model(&request.model);
     let lease = crate::resource_scheduler::acquire(
@@ -813,8 +842,10 @@ async fn stream_chat(
         let (ep, mut payload, version, model_output_cap) = tokio::select! {_ = cancel.notified()=>return Err("Генерация остановлена".into()),result=async{
             let model=crate::model_library::gguf(app,&request.model).await?;
             let runtime=llama_engine::runtime(app).await?;
+            if video_count>0&&(!runtime.video||llama_engine::video_ffmpeg_dir().is_none()){return Err("video_input_runtime".into())}
             let ep=app.state::<Engine>().open(app,&model,&runtime,&body).await?;
             let mut payload=llama_engine::payload(&body)?;
+            if video_count>0{ep.verify_chat_capability(true).await?;}else if ep.verify_chat_capability(false).await.is_err_and(|e|e=="local_model_not_chat"){return Err("local_model_not_chat".into())}
             if model.meta.effort&&thinking_value!=false&&!thinking_value.is_string()&&!model.meta.effort_levels.is_empty(){
                let preferred=match request._effort {ReasoningEffort::Min=>"low",ReasoningEffort::Medium=>"medium",ReasoningEffort::Max=>"high"};
                let chosen=model.meta.effort_levels.iter().find(|level|level.as_str()==preferred).or_else(||model.meta.effort_default.as_ref().filter(|level|model.meta.effort_levels.contains(level))).unwrap_or(&model.meta.effort_levels[0]);

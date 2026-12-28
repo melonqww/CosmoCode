@@ -13,7 +13,7 @@ function mime(name: string) {
         webp: "image/webp",
         gif: "image/gif",
         wav:"audio/wav", mp3:"audio/mpeg", m4a:"audio/mp4", ogg:"audio/ogg",
-        opus:"audio/opus", flac:"audio/flac", webm:"audio/webm", aac:"audio/aac",
+        opus:"audio/opus", flac:"audio/flac", webm:"video/webm", mp4:"video/mp4", aac:"audio/aac",
         pdf: "application/pdf",
         docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -72,9 +72,9 @@ export function useFileDrop(
             const files: File[] = [];
             for (const path of payload.paths.slice(0, available)) {
               try {
-                const result = await invoke<{ name: string; data: string }>("read_dropped_file", { path });
+                const result = await invoke<{ name: string; data: string; mimeType?:string }> ("read_dropped_file", { path });
                 const bytes = Uint8Array.from(atob(result.data), (character) => character.charCodeAt(0));
-                files.push(new File([bytes], result.name, { type: mime(result.name) }));
+                files.push(new File([bytes], result.name, { type: result.mimeType??mime(result.name) }));
               } catch (reason) {
                 report(
                   t("Не удалось добавить файл {{name}}: {{error}}", {

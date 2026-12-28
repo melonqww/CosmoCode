@@ -120,7 +120,7 @@ export async function compactMemory(options: {
     recentTokens = (await countLocalPrompt(model, retained,true,requestId)).tokens;
   }
   const hasAttachments = current.some(
-    (m) => (m.images?.length ?? 0) > 0 || !!m.audios?.length || (m.content?.includes("[Attached") ?? false),
+    (m) => (m.images?.length ?? 0) > 0 || !!m.audios?.length || !!m.videos?.length || (m.content?.includes("[Attached") ?? false),
   );
   const currentChars = current.reduce((sum, m) => sum + (m.content?.length ?? 0), 0);
   if (
@@ -184,7 +184,7 @@ export async function compactMemory(options: {
     if(options.canceled())throw new Error(t("Генерация остановлена"));
     // Summary JSON must contain the actual transcript, never raw base64 or just
     // an audio filename. Use local ASR even when the summarizer accepts audio.
-    const trace=await prepareAudioMessages(toInferenceMessages([message]),summaryModel,requestId+":audio-summary:"+index,null);
+    const trace=await prepareAudioMessages(toInferenceMessages([message]).map(m=>({...m,videos:undefined,content:m.content+(m.videos?.length?"\nPreviously attached video, not analyzed in compaction.":"")})),summaryModel,requestId+":audio-summary:"+index,null);
     const prepared = trace[0];
     records.push({
       id: message.id ?? "message-" + (options.historyStart + index),

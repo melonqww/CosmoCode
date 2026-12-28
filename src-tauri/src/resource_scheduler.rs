@@ -455,8 +455,19 @@ pub async fn acquire_speech(
     model: &str,
     ram_gb: f64,
 ) -> Result<Lease, String> {
+    acquire_media(app, id, model, ram_gb, 0.0, "speech").await
+}
+
+pub(crate) async fn acquire_media(
+    app: &AppHandle,
+    id: &str,
+    model: &str,
+    ram_gb: f64,
+    vram_gb: f64,
+    source: &str,
+) -> Result<Lease, String> {
     let state = app.state::<ResourceScheduler>();
-    let lease_id = format!("speech:{id}");
+    let lease_id = format!("{source}:{id}");
     let lease = Lease {
         app: app.clone(),
         id: lease_id.clone(),
@@ -505,6 +516,17 @@ pub async fn acquire_speech(
             "Недостаточно свободной RAM для распознавания с сохранением резерва системы".into(),
         );
     }
+    let reserved_gpu = state
+        .entries
+        .lock()
+        .map_err(|_| "resource_scheduler")?
+        .values()
+        .filter(|e| e.status == "running" && !e.confirmed)
+        .map(|e| e.gpu_gb)
+        .sum::<f64>();
+    if vram_gb > 0.0 && memory.gpu_gb.unwrap_or(0.0) - reserved_gpu < vram_gb {
+        return Err("Insufficient free VRAM for video generation".into());
+    }
     {
         let mut entries = state
             .entries
@@ -514,25 +536,29 @@ pub async fn acquire_speech(
             lease_id.clone(),
             Entry {
                 request_id: lease_id,
-                model: format!("whisper:{model}"),
+                model: if source == "speech" {
+                    format!("whisper:{model}")
+                } else {
+                    model.to_string()
+                },
                 status: "running".into(),
                 reason: String::new(),
                 free_ram_gb: memory.ram_gb,
                 reserve_ram_gb: policy.reserve_ram_gb,
                 extra_ram_gb: ram_gb,
                 free_vram_gb: memory.gpu_gb,
-                extra_vram_gb: 0.0,
+                extra_vram_gb: vram_gb,
                 context: 0,
                 blocking_models: Vec::new(),
                 blocking_tasks: 0,
                 queue_position: 0,
                 priority: "normal".into(),
                 paused: false,
-                source: "speech".into(),
+                source: source.into(),
                 queued_at: now_ms(),
                 same_model_reuse: false,
                 has_images: false,
-                gpu_gb: 0.0,
+                gpu_gb: vram_gb,
                 confirmed: false,
             },
         );

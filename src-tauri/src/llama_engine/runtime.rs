@@ -52,6 +52,7 @@ pub(crate) struct Runtime {
     pub(super) ngl_auto: bool,
     pub(super) device_flag: bool,
     pub(super) mmproj: bool,
+    pub(crate) video: bool,
     pub(super) ubatch: bool,
     pub(super) moe_cache: bool,
     pub(super) moe_cpu_share: bool,
@@ -74,6 +75,9 @@ impl Runtime {
         let mut input_modalities = vec![Modality::Text];
         if self.mmproj {
             input_modalities.push(Modality::Image);
+        }
+        if self.video && video_ffmpeg_dir().is_some() {
+            input_modalities.push(Modality::Video);
         }
         EngineCapabilities {
             backend: "llama.cpp",
@@ -504,6 +508,9 @@ pub(super) async fn verify(exe: PathBuf) -> Result<Runtime, RuntimeIssue> {
         ngl_auto: help.contains("auto") && help.contains("--n-gpu-layers"),
         device_flag: help.contains("--device"),
         mmproj: help.contains("--mmproj"),
+        video: help.contains("--mmproj")
+            && help.contains("--video-fps")
+            && help.contains("--video-ffmpeg-dir"),
         ubatch: help.contains("--ubatch-size"),
         moe_cache: help.contains("--moe-cache-mib"),
         moe_cpu_share: help.contains("--moe-cache-cpu-share"),
@@ -613,6 +620,20 @@ pub(crate) async fn validate_installation(exe: PathBuf, backend: &str) -> Result
         return Err("The selected GPU backend could not detect a compatible device. The previous runtime was retained. Choose another backend (Vulkan or CPU).".into());
     }
     Ok(())
+}
+pub(crate) fn video_ffmpeg_dir() -> Option<PathBuf> {
+    let exe = crate::audio_inference::conversion::ffmpeg()?;
+    let dir = exe.parent()?;
+    let probe = dir.join(if cfg!(windows) {
+        "ffprobe.exe"
+    } else {
+        "ffprobe"
+    });
+    let m = std::fs::symlink_metadata(&probe).ok()?;
+    if !m.is_file() || crate::agent_file_scope::is_reparse(&m) {
+        return None;
+    }
+    Some(dir.to_path_buf())
 }
 pub async fn status(app: &tauri::AppHandle) -> Value {
     match resolve_runtime(app).await {
