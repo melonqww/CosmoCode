@@ -2505,7 +2505,7 @@ function App() {
               setEditingTitle={setEditingTitle}
               projectPanelOpen={projectPanelOpen}
               setProjectPanelOpen={setProjectPanelOpen}
-              onOpenMaterials={()=>{if(imageEditorTarget&&!window.confirm(t("Закрыть редактор без сохранения правок?")))return;const editing=!!imageEditorTarget;setImageEditorTarget(null);setDocumentPreview(null);setPlanPreview(null);if(!selectedProject)setProjectTab("created");setProjectPanelOpen(open=>editing||!open);}}
+              onOpenMaterials={()=>{if(imageEditorTarget&&!window.confirm(t("Закрыть редактор без сохранения правок?")))return;const editing=!!imageEditorTarget;setImageEditorTarget(null);setDocumentPreview(null);setPlanPreview(null);if(!selectedProject)setProjectTab(current=>current==="subagents"&&!editing?"subagents":"created");setProjectPanelOpen(open=>editing||!open);}}
               onOpenAgentAccess={()=>setAgentAccessChatId(selectedChat?.id??null)}
               onOpenGithub={() => setInsightWindow("github")}
               onOpenTokens={() => setInsightWindow("tokens")}

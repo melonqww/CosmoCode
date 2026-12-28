@@ -111,7 +111,7 @@ Connect your local Obsidian vault directly inside CosmoCode:
 
 ## Quick start (Windows x64 Beta)
 
-CosmoCode is currently in **beta (`0.8.0`)** and targets **Windows x64**.
+CosmoCode is currently in **beta (`0.9.0`)** and targets **Windows x64**.
 
 1. **Download the installer** — get the `-setup.exe` from [GitHub Releases](https://github.com/melonqww/CosmoCode/releases) and verify its SHA-256 checksum against `SHA256SUMS.txt` from the same release. *(GitHub source archives contain source code only.)*
 2. **Install** — setup includes bundled adapters and runtime resources. If WebView2 or the x64 Microsoft Visual C++ Runtime are missing or outdated, setup downloads hash-verified packages from Microsoft (requires Internet access and may require Windows administrator approval). You can choose whether CosmoCode starts at Windows sign-in.
@@ -124,6 +124,15 @@ CosmoCode is currently in **beta (`0.8.0`)** and targets **Windows x64**.
 > **Beta notes:** Current beta installers may be unsigned; check the release notes for signing status and do not bypass Windows security warnings for unverified files. Export important chats and back up project files before testing new builds.
 
 ---
+
+## What's new in 0.9.0
+
+- **Subagents in every chat:** ordinary conversations and projects share the Subagents and Created panels. Delegate to compatible local or configured API text, image, sound and video models; inspect status, progress, replies and saved results from the parent chat.
+- **Scoped delegation:** explicit attachments and saved media references only; ordinary children do not inherit project roots or sibling chats. Verified native video input and cloud approval remain required. The parent receives real artifact references without silently treating metadata as media.
+- **Continuity and stability:** correctly persist child progress, prevent simultaneous continuation and late resurrection after deletion, retain completed outputs when stopping or switching chats, and refresh the local model inventory before reporting a model missing on startup.
+- **Model and catalog fixes:** recognize the verified Qwen Image 2.1 GGUF architecture, correct restored MCP catalog status without removing installed packages, and improve regression coverage of scope, recovery and media handoff.
+
+See the [0.9.0 beta release notes](docs/release-notes/0.9.0.md) and [agent workspace guide](docs/agent-workspace.md).
 
 ## What's new in 0.8.0
 

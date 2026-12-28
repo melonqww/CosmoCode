@@ -2,6 +2,13 @@ import type { Dispatch, SetStateAction } from "react";
 import { t } from "../../i18n";
 import type { Chat } from "../../types/workspace";
 
+/** A selected parent never falls back to sibling chats, even when its list is empty. */
+export function scopedSubagents(chats: Chat[], projectId: string | null, parentChatId: string | null): Chat[] {
+  return chats.filter(c => c.subagent && c.projectId === projectId
+    && (parentChatId !== null ? c.parentChatId === parentChatId : projectId !== null))
+    .sort((a,b) => (b.subagent?.createdAt ?? 0) - (a.subagent?.createdAt ?? 0));
+}
+
 export function renameSubagentChat(
   setChats: Dispatch<SetStateAction<Chat[]>>,
   subagentId: string,

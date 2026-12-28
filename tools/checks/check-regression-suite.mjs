@@ -7,7 +7,7 @@ const suites=['system-offline','agent-loop','agent-reliability','sidebar','skill
 const external=['catalog:updates','skills'];
 suites.push('transfers','transfer-contract','obsidian-lifecycle','obsidian-sessions','model-display-names','thinking-badge','model-speeds','transfer-speed','library-preparation','chat-review','message-rail','pdf-read','extension-transfers','free-search');
 suites.push('localization','agent-access', 'agent-browser','test-environment','audio','video','video-input');
-suites.push('model-compatibility');
+suites.push('model-compatibility','subagents');
 suites.push('app-updater');
 suites.push('agent-modules','chat-modules','adapter-modules','module-boundaries','platform-modules','chat-hosts','review-fixes','chat-recovery','resource-queue','lifecycle-budget');
 suites.push('hybrid-routing','created-capabilities','document-stability');

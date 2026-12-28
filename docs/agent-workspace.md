@@ -1,4 +1,4 @@
-# Agent workspace in CosmoCode 0.8.0
+# Agent workspace in CosmoCode 0.9.0
 
 The **Test environment** is a disposable, app-managed workspace for a chat or agent. It is not a VM and does not replace the normal project shell.
 
@@ -30,14 +30,20 @@ A site review issues a single TLS-validated HEAD through the existing DNS-pinned
 
 A local report maps IDs to relative source locations. Optional model analysis receives only redacted IDs, rule descriptions, severities and line numbers, with no agent tools, prior chat, raw paths, URLs or source content. API analysis requires separate disclosure consent. Revoked project access or a deleted Test environment invalidates the current evidence. Audit is not penetration testing or an assurance of security; the normal project shell remains separate and is not an isolation boundary.
 
-## Audio generation in project chats
+## Subagents in ordinary conversations and projects
 
-Choose a ready local audio model or a supported configured API audio model with `spawn_subagent`. Local audio subagents can generate a bounded sequence of clips; a cloud generation delegates one request and requires explicit approval. Output is stored in the child chat, linked to the parent message and shown in Created. Generated audio is not automatically written into the project folder or sent as raw content to another model. Attach audio explicitly for analysis by a verified compatible input model; Whisper fallback is for speech. The parent/child integration was tested with synthetic native fixtures, not a complete live cloud project workflow.
+The same Subagents drawer is available in ordinary chats and project chats. The coordinator delegates with `spawn_subagent` to a compatible text, image, audio or video model and receives the child's verified result or error. The drawer lists only children of the current conversation, shows progress and history, and supports explicit stopping and continuing a completed or interrupted child. Children cannot spawn further children or run two simultaneous continuations. Stopping only the parent leaves detached child work running; deleting the owner stops its children.
+
+Ordinary children have no project file roots or access to unrelated chat history. Forwarding media or documents requires an explicit reference from the parent: exact named attachments or saved generated image, audio and video IDs/paths. Unsupported video input is refused rather than replaced by unrelated inference. Cloud media or data disclosure remains separately authorized. Completed media is stored under its child, linked into the parent transcript and Created panel; a saved reference is metadata, not automatic native understanding. Persistent user memory, if enabled, is shared across chats by design.
+
+## Audio generation through subagents
+
+Choose a ready local audio model or a supported configured API audio model with `spawn_subagent`. Local audio subagents can generate a bounded sequence of clips; a cloud generation delegates one request and requires explicit approval. Output is stored in the child chat, linked to the parent message and shown in Created. Generated audio is not automatically written into the project folder or sent as raw content to another model. Attach audio explicitly for analysis by a verified compatible input model; Whisper fallback is for speech. The local parent/child SFX workflow and saved result playback were exercised in an isolated Windows profile; API contracts were exercised without live cloud calls.
 
 ## Live text follow-ups
 
 During text inference, send further text in the same chat. Instructions are queued, saved and included at a safe boundary; the running model call is not interrupted. Stop remains a separate action. Queued instructions remain visible after interruption and can be delivered on resume. Model/tool timing excludes explicit user approval waits. Files, special modes and image/audio generation require a separate request.
 
-## Video generation in project chats
+## Video generation through subagents
 
 Select a ready local video model or an explicitly enabled API video model for delegation. The same model-specific settings and approval rules apply as in direct chat; local generation is resource-scheduled. Files stay in the child chat and the parent receives linked result metadata and playback. Raw video is supplied only through an explicit attachment to a verified video-capable model. Recovery of a stored provider job preserves the child/parent scope. See [video capabilities and limits](video.md).

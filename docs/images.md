@@ -1,8 +1,8 @@
-# Images in CosmoCode 0.8.0
+# Images in CosmoCode 0.9.0
 
 ## Generate and view
 
-Choose an image-capable API or local model, set the parameters offered for that model, and send the request. Main chat and project subagents show real per-image sampling progress, let you open each completed image before the rest of its batch finishes, retain completed images on partial failure, and support cancellation. Local SD progress drains both output streams and carriage-return updates; preparation and non-streaming providers use an indeterminate indicator rather than invented percentages. API spending gates include parent/subagent image usage; unknown prior billing requires confirmation. Provider availability, charges, sizes, reference images, and conversation context depend on the selected model.
+Choose an image-capable API or local model, set the parameters offered for that model, and send the request. Main chat and subagents in ordinary chats and projects show real per-image sampling progress, let you open each completed image before the rest of its batch finishes, retain completed images on partial failure, and support cancellation. Local SD progress drains both output streams and carriage-return updates; preparation and non-streaming providers use an indeterminate indicator rather than invented percentages. API spending gates include parent/subagent image usage; unknown prior billing requires confirmation. Provider availability, charges, sizes, reference images, and conversation context depend on the selected model.
 
 Local generation uses a separate stable-diffusion.cpp CLI and compatible downloaded weights, not the llama.cpp chat server. Install the pinned verified engine through Model settings; required companion files depend on the model family. CPU, Vulkan, and CUDA runtimes are available. Automatic CUDA selection requires a successful NVIDIA memory probe; a GPU name alone is not proof of support. No model weights or image runtime binaries are committed in the source repository.
 
@@ -53,6 +53,6 @@ Successful local generations record per-image wall time through successful saved
 
 ## Catalog coverage
 
-0.8.0 includes 39 curated image recipes and 177 primary model variants. Companion files are matched using exact publisher and runtime evidence. A listed recipe is not proof that every configuration runs on every device; unresolved dependencies remain visible.
+0.9.0 includes 39 curated image recipes and 177 primary model variants. Companion files are matched using exact publisher and runtime evidence. The exact Qwen Image 2.1 architecture identifier is recognized in the local GGUF registry. A listed recipe is not proof that every configuration runs on every device; unresolved dependencies remain visible.
 
 Text, image, sound and video families use the same catalog, common cards and actual quantization sizes; image runtime installation is managed under Computer & context rather than the catalog. Image and audio timing samples are separated; neither predicts an unobserved setting. For audio generation and playback, see [Audio](audio.md).

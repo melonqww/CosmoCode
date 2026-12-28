@@ -36,7 +36,7 @@ assert.equal(globalThis.agentMock.executed,1);
 console.log('PASS pending clarification blocks vault/memory/automation/subagent mutations while permitting independent reads');
 
 
-let parentStep=0,childStep=0,chats=[{id:'parent',messages:[]}];
+let parentStep=0,childStep=0,chats=[{id:'parent',projectId:'project',messages:[]}];
 const done={content:'',thinking:'',done:true,promptTokens:10,outputTokens:10,contextTokens:100,doneReason:'stop',stage:'answer',resetContent:false};
 globalThis.reviewIPC=async(name,args)=>{
   if(name==='count_local_tokens')return {tokens:100,estimated:true};

@@ -307,7 +307,8 @@
       "retiredReason": "Файл лицензии отсутствует в закреплённой версии пакета. Установленная копия сохранена."
     }
   ],
-  "mcps": [
+  "mcps": [],
+  "previouslyRetiredMcps": [
     {
       "id": "fetch",
       "name": "Fetch",

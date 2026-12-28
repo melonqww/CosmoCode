@@ -1,3 +1,4 @@
+import { scopedSubagents } from "../../lib/subagents/history";
 import {VideoGallery} from "../chat/VideoGallery";
 import { useEffect, useRef, useState, type Dispatch, type MouseEvent, type SetStateAction } from "react";
 import { createPortal } from "react-dom";
@@ -77,7 +78,7 @@ export function ProjectSubagentsPanel({
   onOpenChanges,
   onClose,
 }: {
-  project: Project;
+  project: Project | null;
   parentChatId: string | null;
   chats: Chat[];
   setChats: Dispatch<SetStateAction<Chat[]>>;
@@ -103,16 +104,8 @@ export function ProjectSubagentsPanel({
   const { tasks: resourceTasks } = useResourceScheduleTasks();
   const renameInputRef = useRef<HTMLInputElement>(null);
 
-  const chatScoped = chats
-    .filter((c) => c.subagent && parentChatId && c.parentChatId === parentChatId)
-    .sort((a, b) => (b.subagent?.createdAt ?? 0) - (a.subagent?.createdAt ?? 0));
-  const projectScoped = chats
-    .filter((c) => c.subagent && c.projectId === project.id)
-    .sort((a, b) => (b.subagent?.createdAt ?? 0) - (a.subagent?.createdAt ?? 0));
-  const list = chatScoped.length > 0 ? chatScoped : projectScoped;
-  const activeChat = activeSubagentId
-    ? chats.find((c) => c.id === activeSubagentId && c.subagent) ?? null
-    : null;
+  const list = scopedSubagents(chats, project?.id ?? null, parentChatId);
+  const activeChat = list.find(c => c.id === activeSubagentId) ?? null;
 
   const loadSubagentMessagesRef = useRef(loadSubagentMessages);
   loadSubagentMessagesRef.current = loadSubagentMessages;
@@ -249,8 +242,8 @@ export function ProjectSubagentsPanel({
               type="button"
               className="panel-close"
               onClick={onClose}
-              data-tooltip={t("Скрыть файлы проекта")}
-              aria-label={t("Скрыть файлы проекта")}
+              data-tooltip={t(project ? "Скрыть панель проекта" : "Скрыть панель чата")}
+              aria-label={t(project ? "Скрыть панель проекта" : "Скрыть панель чата")}
             >
               <CloseIcon size={15} />
             </button>
@@ -359,13 +352,6 @@ export function ProjectSubagentsPanel({
                   ) : null}
                   <div className="subagent-msg-hover-bar">
                     <span className="subagent-msg-model">{msgModel}</span>
-                    {message.role === "assistant" &&
-                  ((message.generatedImages?.length ?? 0) > 0 || message.imageGeneration?.active) ? (
-                    <GeneratedImageGallery
-                      images={message.generatedImages}
-                      generation={message.imageGeneration}
-                    />
-                  ) : null}
                   {message.text ? (
                       <button
                         type="button"
@@ -415,8 +401,8 @@ export function ProjectSubagentsPanel({
           type="button"
           className="panel-close"
           onClick={onClose}
-          data-tooltip={t("Скрыть файлы проекта")}
-          aria-label={t("Скрыть файлы проекта")}
+          data-tooltip={t(project ? "Скрыть панель проекта" : "Скрыть панель чата")}
+          aria-label={t(project ? "Скрыть панель проекта" : "Скрыть панель чата")}
         >
           <CloseIcon size={15} />
         </button>
@@ -427,7 +413,7 @@ export function ProjectSubagentsPanel({
           <img src={subagentBadgeIconUrl} alt="" className="subagent-avatar-img large muted" />
           <p>{t("Субагенты ещё не запускались в этом чате.")}</p>
           <small>
-            {t("Модель в проектном чате может создавать субагентов для параллельной работы над задачами.")}
+            {t("Модель в этом чате может создавать субагентов для параллельной работы над задачами.")}
           </small>
         </div>
       ) : (

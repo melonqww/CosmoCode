@@ -11,10 +11,9 @@ const reasons={
  'finishing-a-development-branch':'Предписывает специфическую очистку Git-веток и worktree; не подходит для общего каталога.',
  'marketing-psychology':'Слишком общий маркетинговый справочник; в каталоге оставлены навыки с конкретным результатом.',
  'marketing-ideas':'Пересекается с контент-стратегией и текстами; убран для сокращения похожих карточек.',
- 'launch':'Узкий маркетинговый сценарий запуска продукта; пока снят с общего каталога.',
- 'fetch':'Дублирует встроенное чтение ссылок и требует отдельного Python-окружения.',
- 'markitdown':'Пересекается со встроенными документами; предварительная версия с тяжёлыми зависимостями.',
- 'qdrant':'Требует отдельной модели эмбеддингов и сложного первого запуска; отложен до полноценной настройки.'
+ 'launch':'Узкий маркетинговый сценарий запуска продукта; пока снят с общего каталога.'
+ // Fetch, MarkItDown and Qdrant are active again. Their prior descriptions
+ // are audit history, not a policy to remove a currently supported package.
 };
 for(const kind of ['skills','mcps']){
  const current=kind==='skills'?skills:mcps;

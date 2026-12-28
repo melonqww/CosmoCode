@@ -38,7 +38,7 @@ export type SubagentHostContext = {
   parentModel: string;
   parentContextLimit: number;
   parentEffort: string;
-  project: Project;
+  project: Project | null;
   accessMode: Mode;
   settings: Settings;
   localModels: LocalModel[];
@@ -69,6 +69,7 @@ export type SubagentLoopInput = {
   effort: string;
   thinkingPreference?: import("../localInference").ThinkingPreference;
   roots: string[];
+  forwardedAttachments: import("../../types/workspace").Attachment[];
   query: string;
   tools: unknown[];
   canceled: () => boolean;

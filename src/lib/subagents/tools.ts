@@ -5,7 +5,7 @@ export const spawnSubagentTool = {
   function: {
     name: "spawn_subagent",
     description:
-      "Spawn an isolated project subagent (or continue an existing one via subagentId) to perform a self-contained coding, research, audio/image generation, or document creation task in the current project. Subagents have full project tools (read/edit code, commands, DOCX/PPTX/XLSX/PDF documents, web search, skills, MCP) but cannot spawn nested subagents. Only available in project chats.",
+      "Delegate an independent task (text, images, audio, video or documents) to an isolated child of this chat, or continue its earlier child via subagentId. Project paths are available only with a project folder. Use only permitted attachments/materials. Children cannot spawn children.",
     parameters: {
       type: "object",
       properties: {
@@ -47,17 +47,17 @@ export const spawnSubagentTool = {
           type: "array",
           items: { type: "string" },
           description:
-            "Optional list of project file paths or filenames of documents/images attached earlier in the parent chat to attach to this subagent.",
+            "Optional exact attachment names or generated image/video IDs from this parent chat. Project file paths require a project folder.",
         },
         aspectRatio: {
           type: "string",
           description:
-            "Optional aspect ratio ONLY when delegating to an image-generation model (e.g. '1:1', '16:9', '9:16', '4:3'). Unsupported values for the chosen model are ignored.",
+            "Optional aspect ratio for a compatible image or video model (e.g. '1:1', '16:9', '9:16', '4:3'). Unsupported values for the chosen model are ignored.",
         },
         resolution: {
           type: "string",
           description:
-            "Optional output resolution tier ONLY when delegating to an image-generation model that supports it (e.g. '1K', '2K', '4K').",
+            "Optional output resolution tier for an image or video model that supports it (e.g. '1K', '2K', '4K').",
         },
         size: {
           type: "string",

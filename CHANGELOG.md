@@ -2,6 +2,14 @@
 
 Changes are recorded here before publication. A section under Unreleased does not mean that its installer has been published or independently tested on every supported machine.
 
+## 0.9.0 (beta)
+
+- **Subagents in every chat:** ordinary conversations and projects share the Subagents and Created panels. Delegate to compatible local or configured API text, image, sound and video models; inspect status, progress, replies and saved results from the parent chat.
+- **Scoped delegation:** explicit attachments and saved media references only; ordinary children do not inherit project roots or sibling chats. Verified native video input and cloud approval remain required. The parent receives real artifact references without silently treating metadata as media.
+- **Continuity and stability:** correctly persist child progress, prevent simultaneous continuation and late resurrection after deletion, retain completed outputs when stopping or switching chats, and refresh the local model inventory before reporting a model missing on startup.
+- **Model and catalog fixes:** recognize the verified Qwen Image 2.1 GGUF architecture, correct restored MCP catalog status without removing installed packages, and improve regression coverage of scope, recovery and media handoff.
+- See the [0.9.0 beta release notes](docs/release-notes/0.9.0.md).
+
 ## 0.8.0 (beta)
 
 - **Video generation:** optional local stable-diffusion.cpp video recipes (10 curated model recipes, 115 pinned variants) and supported Google Gemini Omni and OpenRouter video APIs; no bundled weights or automatic paid requests. Text-to-video and reference-image generation are offered only where supported.

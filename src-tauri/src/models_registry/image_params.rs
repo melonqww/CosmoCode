@@ -518,6 +518,7 @@ pub(crate) fn is_local_diffusion_arch(arch: &str) -> bool {
             | "z-image"
             | "chroma"
             | "qwen_image"
+            | "qwen_image21" // exact general.architecture from Qwen Image 2.1 GGUF
             | "qwen-image"
             | "lumina"
             | "auraflow"
@@ -557,6 +558,13 @@ pub(crate) fn local_sd_image_capabilities(supports_img2img: bool) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn qwen_image_21_native_arch_is_not_hidden_or_treated_as_a_text_model() {
+        assert!(is_local_diffusion_arch("qwen_image21"));
+        assert!(!is_local_diffusion_arch("qwen3vl"));
+        assert!(!is_local_diffusion_arch("qwen_image_future_unverified"));
+    }
 
     #[test]
     fn parses_openrouter_images_catalog_supported_parameters() {

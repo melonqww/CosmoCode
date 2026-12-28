@@ -55,6 +55,7 @@ import { summarizeCost,mergeTokenUsage } from "./tokenUsage";
 import {
   countLocalToolTokens,
   getModelImageSupport,
+  listLocalModels,
   resolveApiTarget,
   streamLocalChat,
   toInferenceMessages,
@@ -404,8 +405,22 @@ export async function runChatSend(
     modelSetup.connected &&
     !modelSetup.models.some((item) => item.name === activeSendModel)
   ) {
-    rejectSend(t("Выберите установленную модель или скачайте её в настройках."));
-    return;
+    // On startup, the runtime reports connected before its async model inventory
+    // arrives. Do not reject an installed model from a stale/empty React snapshot.
+    let available;
+    try {
+      available = await listLocalModels();
+    } catch {
+      rejectSend(t("Не удалось получить список локальных моделей. Повторите попытку."));
+      return;
+    }
+    // The authoritative query may finish after navigation; never submit a stale
+    // draft or an answer to a recovered question into a different chat.
+    if (!ctx.automationName && !ctx.onAutomationError && selectedChatRef.current !== selectedChatId) return;
+    if (!available.some((item) => item.name === activeSendModel)) {
+      rejectSend(t("Выберите установленную модель или скачайте её в настройках."));
+      return;
+    }
   }
   const sendKey = selectedChatId ?? "new";
   if (sending.current.has(sendKey) || (selectedChatId && activeInference.current.has(selectedChatId))) {
@@ -1637,7 +1652,7 @@ export async function runChatSend(
         visualRequested: userMessage.visual,
         documentRequested: userMessage.document || (/созда|сдела|подготов|create|make|generate/iu.test(text) && /\b(?:pdf|docx|pptx|xlsx)\b|документ|презентац/iu.test(text)),
         subagentHost:
-          selectedProject && !strictScope && !planningTask && !selectedChat?.parentChatId
+          !strictScope && !holdOldContext && !planningTask && !auditRequested && !selectedChat?.parentChatId
             ? {
                 flushHistory: async()=>{flushSync(()=>setChats(c=>[...c]));await flushHistory()},
                 parentChatId: targetId,

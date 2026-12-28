@@ -1,0 +1,99 @@
+{
+  "version": "0.9.0",
+  "suggestedTag": "v0.9.0-beta",
+  "profile": "release/LTO",
+  "architecture": "Windows x64",
+  "localBuild": true,
+  "signed": false,
+  "baseCommit": "01dc43740af5b5fa633d049af4002b1f1c3685cf",
+  "preReceiptSourceTree": "cd2e822a9ffa30ef50f1ac83effa9424bafae52b",
+  "builtAtUtc": "2026-12-28T11:36:57.023857+00:00",
+  "artifacts": [
+    {
+      "name": "CosmoCode_0.9.0_x64-setup.exe",
+      "sha256": "b416730047bd061bdafee5e7d93c3f562127aa352a1c7aef7d9370f396a29cfd",
+      "bytes": 57751333,
+      "productVersion": "0.9.0",
+      "fileVersion": "0.9.0",
+      "authenticode": "NotSigned"
+    },
+    {
+      "name": "CosmoCode.exe (actual NSIS payload)",
+      "sha256": "5147e36f2c6b2aa1006bbab716c059ff50348ed23439316c045376cb5211f498",
+      "bytes": 32975360,
+      "productVersion": "0.9.0"
+    }
+  ],
+  "nsis": {
+    "installerSha256": "b416730047bd061bdafee5e7d93c3f562127aa352a1c7aef7d9370f396a29cfd",
+    "decompressedBytes": 282016004,
+    "headerBytes": 1243808,
+    "packagedExeOffset": 1362502,
+    "packagedExeSha256": "5147e36f2c6b2aa1006bbab716c059ff50348ed23439316c045376cb5211f498",
+    "packagedExeSize": 32975360,
+    "markerNormalized": "UNK to NSS only",
+    "payloadChunks": 3823,
+    "resourceFiles": 5779,
+    "resourceBytes": 257786649,
+    "matchedAllManifestResources": true,
+    "resourceManifestSha256": "fa236c079bf4d9d25a092275104fe27a334c1abd2d6629036ba797ffe33428a4"
+  },
+  "verification": {
+    "offlineRegression": {
+      "suites": 78,
+      "passLines": 559,
+      "failed": 0
+    },
+    "rust": {
+      "passed": 338,
+      "failed": 0,
+      "ignoredOptional": 24
+    },
+    "formatting": true,
+    "clippy": true,
+    "licenses": {
+      "npm": 479,
+      "rust": 339,
+      "releaseQuestions": 0
+    },
+    "installerFixtures": {
+      "callbacks": true,
+      "migration": true,
+      "prerequisites": true
+    },
+    "nativePayload": {
+      "isolated": true,
+      "adapterTools": 26,
+      "imageCatalog": {
+        "invalidRejected": true,
+        "models": 39,
+        "verifiedDownloadTags": 177,
+        "weightsDownloaded": false
+      },
+      "reopenChecks": 3,
+      "persistChecks": 2,
+      "realLocalTextDelegation": true
+    },
+    "dailyUseDevelopmentQA": {
+      "minutes": 16.4,
+      "resourceSamples": 185,
+      "realTextImageAudioVideo": true,
+      "startupRecoveryRetested": true,
+      "primaryProfileUntouched": true
+    },
+    "limitations": [
+      "API provider contracts offline only; no live keys or paid requests.",
+      "Model weights not included; individual live verification of all catalog variants is not implied.",
+      "Actual NSIS extracted and verified; no full installation/uninstallation against personal profile or separate clean Windows machine.",
+      "Non-Windows runtime not tested."
+    ]
+  },
+  "cleanup": {
+    "removedInstallers": 5,
+    "removedInstallerBytes": 288244227.0,
+    "incrementalCacheBytes": 5260798694,
+    "diskFreeDelta": 4494725120,
+    "originalModelsAndUserProfilesPreserved": true,
+    "unpublishedUniqueInstallersRetained": true
+  }
+}

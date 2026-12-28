@@ -174,12 +174,12 @@ export function ChatHeader({
             </svg>
           </button>
         )}
-        {(selectedProject || selectedChat?.messages.some(message=>message.unloaded||message.generatedImages?.length||message.generatedAudio?.length||message.generatedVideo?.length||message.attachments?.length||message.activity?.some(event=>event.artifact||event.subagent?.artifacts?.length||event.subagent?.generatedImages?.length||event.subagent?.generatedAudio?.length||event.subagent?.generatedVideo?.length))) && (
+        {(selectedProject || selectedChat) && (
           <button
             className={`project-panel-toggle ${projectPanelOpen ? "active" : ""}`}
             onClick={() => onOpenMaterials?onOpenMaterials():setProjectPanelOpen((open) => !open)}
-            aria-label={selectedProject?(projectPanelOpen ? t("Скрыть файлы проекта") : t("Показать файлы проекта")):(projectPanelOpen?t("Скрыть материалы чата"):t("Показать материалы чата"))}
-            data-tooltip={selectedProject?(projectPanelOpen ? t("Скрыть файлы проекта") : t("Показать файлы проекта")):(projectPanelOpen?t("Скрыть материалы чата"):t("Показать материалы чата"))}
+            aria-label={selectedProject?(projectPanelOpen ? t("Скрыть файлы проекта") : t("Показать файлы проекта")):(projectPanelOpen?t("Скрыть панель чата"):t("Открыть панель чата"))}
+            data-tooltip={selectedProject?(projectPanelOpen ? t("Скрыть файлы проекта") : t("Показать файлы проекта")):(projectPanelOpen?t("Скрыть панель чата"):t("Открыть панель чата"))}
           >
             <FilesPanelIcon />
           </button>

@@ -1,3 +1,4 @@
+import {stopSubagentById} from "./subagents/queue";
 import {removeChatTestEnvironment} from "./testEnvironment";
 import { useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { archiveRecord, isRunActive, restoreRecord } from "./chatLifecycle";
@@ -100,6 +101,7 @@ export function useChatLifecycle<TEditor extends { id: string } | null>({
             .map((chat) => chat.id),
         );
         affectedIds.add(target.id);
+        for (const id of affectedIds) stopSubagentById(id);
         const runs = [...affectedIds]
           .map((id) => activeInference.current.get(id))
           .filter((run): run is NonNullable<typeof run> => Boolean(run));
@@ -157,6 +159,7 @@ export function useChatLifecycle<TEditor extends { id: string } | null>({
         }
       } else {
         const projectChats = chats.filter((chat) => chat.projectId === target.id);
+        for (const chat of projectChats) stopSubagentById(chat.id);
         const runs = projectChats.flatMap((chat) => {
           const run = activeInference.current.get(chat.id);
           return run ? [run] : [];

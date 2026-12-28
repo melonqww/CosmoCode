@@ -80,6 +80,7 @@ export class SubagentExecutionQueue {
   }
 
   register(subagentId: string, requestId: string) {
+    if (this.controllers.has(subagentId) || activeSubagentQueues.has(subagentId)) throw new Error('This subagent is already running.');
     const ctrl = { canceled: false, requestId };
     this.controllers.set(subagentId, ctrl);
     return ctrl;

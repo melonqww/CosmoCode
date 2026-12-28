@@ -46,7 +46,7 @@ Stored API credentials remain DPAPI-protected in native preferences. Bootstrap r
 
 ## Application identity and builds
 
-The application version is 0.8.0 (beta). Persistent user/project memory is shared through `src/lib/persistentMemory.ts` and native `persistent_memory.rs`. `/goal` uses the agent loop to continue multi-step work. Scheduled automations are stored through workspace preferences and dispatched by the running React application; they are not a standalone Windows scheduling service. Native `app_updater.rs` checks and downloads the project's GitHub releases.
+The application version is 0.9.0 (beta). Ordinary and project conversations share the scoped `subagents` executor, queue and right-panel component. Child media references remain in the owning child storage with parent activity links. Startup local-model cache misses trigger an authoritative inventory check before rejecting inference. Persistent user/project memory is shared through `src/lib/persistentMemory.ts` and native `persistent_memory.rs`. `/goal` uses the agent loop to continue multi-step work. Scheduled automations are stored through workspace preferences and dispatched by the running React application; they are not a standalone Windows scheduling service. Native `app_updater.rs` checks and downloads the project's GitHub releases.
 
 The active bundle ID is `io.github.melonqww.cosmocode`, with CosmoCode as the Windows publisher. The shared profile remains at `%LOCALAPPDATA%/CosmoCode/UserData`. Old bundle IDs and preference-key names remain only where needed for data compatibility. Renaming them blindly would disconnect existing settings and conversations.
 

@@ -8,6 +8,13 @@ import retired from '../retired-catalog.json' with {type:'json'};
 const results=[];
 for(const entries of [skills,mcps]) {assert(entries.length>0);assert.equal(new Set(entries.map(entry=>entry.id)).size,entries.length);}
 for(const group of ['skills','mcps']){const active=group==='skills'?skills:mcps;for(const row of retired[group])assert.ok(!active.some(a=>a.id===row.id));}
+// Run the catalog invariants without installing packages or contacting a live Blender.
+for(const id of ['fetch','markitdown','qdrant']){
+ const entry=mcps.find(row=>row.id===id);assert.ok(entry?.package && entry.version,'Missing active package: '+id);
+ assert(!entry.retiredReason,'Active package marked retired: '+id);
+ assert(retired.previouslyRetiredMcps.some(row=>row.id===id && row.retiredReason),'Missing migration history: '+id);
+}
+if(process.argv.includes('--metadata-only')){console.log('PASS: catalog IDs are unique, active/retired sets disjoint, and restored MCP packages retain history.');process.exit(0);}
 async function config(id){const base=path.resolve('tests/.mcp-runtime/packages',id,'versions');const versions=await readdir(base);const version=versions.find(v=>v.startsWith(mcps.find(e=>e.id===id).version+'-'));assert.ok(version,'Install pinned fixture first: '+id);const receipt=JSON.parse(await readFile(path.join(base,version,'installed.json'),'utf8'));return {...receipt,id:'qa-'+id,catalogId:id,enabled:true,allowedTools:['get_addon_status','get_scene_info','execute_blender_code','get_current_time','convert_time'],env:{PYTHONUTF8:'1',BLENDER_HOST:'127.0.0.1',BLENDER_PORT:'19876',DISABLE_TELEMETRY:'true',BLENDER_MCP_SAFE_MODE:'1'}};}
 const text=r=>(r.content??[]).filter(c=>c.type==='text').map(c=>c.text).join('\n');
 try{

@@ -72,7 +72,7 @@ export type SavedMessage = {
   supersededBy?: string;
   webPages?: LinkedPage[];
   rollbackFiles?: string[];
-  activity?: { kind: string; title: string; detail?: string; command?: string; output?: string; subagent?: {generatedVideo?:import("../video").VideoRecord[];generatedAudio?:import("../audio").AudioRecord[]} }[];
+  activity?: { kind: string; title: string; detail?: string; command?: string; output?: string; subagent?: {generatedImages?:import("../imageGeneration/types").GeneratedImageRecord[];generatedVideo?:import("../video").VideoRecord[];generatedAudio?:import("../audio").AudioRecord[]} }[];
   toolTrace?: InferenceMessage[];
   role: "user" | "assistant";
   text: string;

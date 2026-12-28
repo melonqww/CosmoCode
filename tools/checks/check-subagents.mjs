@@ -4,7 +4,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 await build({
-  stdin:{contents:"export * from './src/lib/subagentRuntime';export {runWithTools} from './src/lib/agentTools';export {setActiveApiProvider} from './src/lib/inference/apiProvider';",resolveDir:process.cwd()},
+  stdin:{contents:"export * from './src/lib/subagentRuntime';export {scopedSubagents} from './src/lib/subagents/history';export {toInferenceMessages} from './src/lib/inference/history';export {runWithTools} from './src/lib/agentTools';export {setActiveApiProvider} from './src/lib/inference/apiProvider';",resolveDir:process.cwd()},
   outfile: "output/subagent-runtime-test.mjs",
   bundle: true,
   platform: "node",
@@ -320,3 +320,68 @@ assert.equal(generated,3);allowCloud=false;let denied=await runSubagentTask({hos
 
 // Main chat agent really dispatches spawn_subagent via tool loop; synthetic native provider results only.
 const {runWithTools,setActiveApiProvider,spawnSubagentTool}=mod;setActiveApiProvider(audioConfig);let parentCalls=0;const loopEvents=[];const loopAudio=[];globalThis.__subagentInvoke=async(cmd,payload)=>{if(cmd==="api_stream_chat"){parentCalls++;const result={content:parentCalls===1?"":"Audio artifact is ready",thinking:"",done:true,promptTokens:20,outputTokens:5,contextTokens:25,doneReason:parentCalls===1?"tool_calls":"stop",stage:"answer",resetContent:false,...(parentCalls===1?{toolCalls:[{function:{name:"spawn_subagent",arguments:{name:"Sound worker",task:"Original quiet wind",model:"api:elevenlabs:eleven_text_to_sound_v2",audioDuration:4}}}]}:{})};payload.onEvent.onmessage(result);return result;}if(cmd==="count_local_tokens")return{tokens:10,estimated:true};if(cmd==="audio_model_capabilities")return{generator:true,kind:"sound",formats:["mp3"],duration:true,maxDuration:30};if(cmd==="generate_audio"){const req=payload.request;const record={id:"main-loop-audio",path:req.chatId+"/main-loop-audio.mp3",bytes:100,model:req.model,prompt:req.prompt,format:"MP3",mimeType:"audio/mpeg",createdAt:1};loopAudio.push(record);return record;}return{};};const loopHost={...audioHost,parentModel:"api:google:gemini-4-neon",requestToolApproval:async()=>true};const loopResult=await runWithTools({requestId:"audio-parent",model:loopHost.parentModel,messages:[{role:"user",content:"Delegate audio generation using spawn_subagent."}],limit:32000,budget:1024,effort:"medium",catalog:{tools:[spawnSubagentTool],status:[]},query:"Delegate sound generation with a subagent",taskQuery:"Delegate sound generation with a subagent",goalMode:true,subagentHost:loopHost,canceled:()=>false,approve:async()=>true,onUpdate(){},onActivity:e=>loopEvents.push(structuredClone(e))});assert.equal(loopAudio.length,1);assert(loopEvents.some(e=>e.subagent?.generatedAudio?.some(a=>a.path===loopAudio[0].path)));assert.equal(loopResult.content,"Audio artifact is ready");console.log("PASS main chat agent spawn_subagent tool loop to generated audio child and parent activity");
+
+// Public ordinary chats: same coordinator; no project-root, sibling, or implicit attachments.
+const parent="ordinary-parent", sibling="ordinary-sibling";
+const refMedia={id:"graphic-1",path:"child-id/graphic-1.png",mimeType:"image/png",bytes:4,model:"still",prompt:"Original shape"};
+const refSound={id:"sound-1",path:"child-id/sound-1.wav",mimeType:"audio/wav",bytes:4,duration:.4,model:"sfx",prompt:"Tap",format:"wav"};
+const wav="data:audio/wav;base64,AAAA";
+const refVideo={id:"vid-1",path:"child-id/vid-1.webm",mimeType:"video/webm",bytes:5,duration:.5,model:"video",prompt:"Original silent motion",format:"webm"};
+const img="data:image/png;base64,AAAA", vid="data:video/webm;base64,AAAA";
+chats.push({id:parent,title:"Ordinary",projectId:null,messages:[{id:"m1",role:"assistant",text:"",activity:[{kind:"tool",title:"Child",subagent:{generatedImages:[refMedia],generatedVideo:[refVideo],generatedAudio:[refSound]}}]}]},
+ {id:sibling,title:"Private sibling",projectId:null,messages:[{id:"s1",role:"user",text:"",attachments:[{name:"private.txt",type:"text/plain",dataUrl:"data:text/plain;base64,c2VjcmV0",size:6}]}]});
+const ordinary={...host,project:null,parentChatId:parent};
+const ordinaryEvents=[];
+const nativeCalls=[];
+globalThis.__subagentInvoke=async(cmd,payload)=>{
+ nativeCalls.push({cmd,payload});
+ if(cmd==="read_generated_audio")return wav;
+ if(cmd==="read_generated_image")return img;
+ if(cmd==="read_generated_video")return vid;
+ if(cmd==="prepare_agent_tools")return {tools:[]};
+ return {};
+};
+const execute=(args={},h=ordinary,cb=async i=>({content:"done",done:true}))=>runSubagentTask({
+ host:h,args:{name:"Worker",task:"Describe the expressly selected items",model:"api:google:gemini-4-neon",...args},
+ parentCanceled:()=>false,onParentEventUpdate:e=>ordinaryEvents.push(e),queue,executeLoop:cb});
+const isolated=await execute({files:[refMedia.path,refVideo.id,refSound.path]},ordinary,async i=>{
+ assert.deepEqual(i.roots,[]);assert.deepEqual(i.messages.at(-1).images,[img]);
+ assert.equal(i.messages.at(-1).videos[0].dataUrl,vid);
+ assert.equal(i.messages.at(-1).audios[0].dataUrl,wav);
+ assert.deepEqual(i.forwardedAttachments.map(x=>x.name),["graphic-1.png","vid-1.webm","sound-1.wav"]);
+ return {content:"selected media received",done:true};
+});
+assert(isolated.completed,JSON.stringify(isolated));assert.equal(chats.find(c=>c.id===isolated.chatId).projectId,null);
+const preparedChild=nativeCalls.find(x=>x.cmd==="prepare_agent_tools").payload;
+assert.equal(preparedChild.restrictedScope,true);assert.deepEqual(preparedChild.roots,[]);assert.equal(preparedChild.materialChatId,isolated.chatId);
+assert.equal(mod.scopedSubagents(chats,null,parent).length,1);assert.deepEqual(mod.scopedSubagents(chats,null,sibling),[]);assert.deepEqual(mod.scopedSubagents(chats,null,null),[]);
+assert(!mod.scopedSubagents(chats,"proj-1","parent-1").some(c=>c.id===isolated.chatId));
+const referenceContext=mod.toInferenceMessages(chats.find(c=>c.id===parent).messages)[0].content;
+assert(referenceContext.includes(refMedia.path));assert(referenceContext.includes(refSound.path));assert(referenceContext.includes(refVideo.path));assert(!referenceContext.includes("data:"));
+await assert.rejects(execute({files:["private.txt"]}),/not an attachment/);
+await assert.rejects(execute({subagentId:isolated.chatId},{...ordinary,parentChatId:sibling}),/not found/);
+await assert.rejects(execute({},{...ordinary,parentChatId:"missing-parent"}),/no longer available/);
+assert((await execute({subagentId:isolated.chatId})).completed);assert.equal(mod.scopedSubagents(chats,null,parent).length,1);
+queue.register("same-live","req-1");assert.throws(()=>queue.register("same-live","req-2"),/already running/);queue.unregister("same-live");
+console.log("PASS ordinary parent, explicit image/audio/video bytes, native scope, persisted metadata, continuation, missing parent, empty sibling, and duplicate live run");
+
+// A user stop is scoped to the running child; late events never resurrect deleted history.
+let enter,releaseRun;
+const inside=new Promise(r=>enter=r),released=new Promise(r=>releaseRun=r);
+const stoppedPromise=execute({name:"Cancel me"},ordinary,async i=>{
+ enter();await released;if(i.canceled())throw Error("Stopped by user");return {content:"unexpected",done:true};
+});
+await inside;const cancelChild=mod.scopedSubagents(chats,null,parent).find(c=>c.title==="Cancel me");
+assert(cancelChild);queue.stop(cancelChild.id);releaseRun();const stopped=await stoppedPromise;
+assert(!stopped.completed);assert.equal(stopped.status,"stopped");assert.equal(chats.find(c=>c.id===cancelChild.id).subagent.status,"stopped");
+const siblingCount=mod.scopedSubagents(chats,null,sibling).length;
+const missingHost={...ordinary,parentChatId:"delete-live-parent"};
+chats.push({id:missingHost.parentChatId,projectId:null,messages:[],title:"Delete test"});
+const orphan=await execute({},missingHost,async i=>{
+ chats=chats.filter(c=>c.id!==missingHost.parentChatId&&c.parentChatId!==missingHost.parentChatId);
+ assert(i.canceled(),"Deleting the owner invalidates the live child run");
+ i.onUpdate({content:"Late event",thinking:"",done:false,promptTokens:0,outputTokens:1,contextTokens:1});
+ return {content:"Late result",done:true};
+});
+assert(!chats.some(c=>c.id===orphan.chatId));assert.equal(mod.scopedSubagents(chats,null,sibling).length,siblingCount);
+console.log("PASS scoped child stop, persisted stopped status, and no orphan after late completion against deleted parent");

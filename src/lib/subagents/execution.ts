@@ -1,3 +1,5 @@
+import { audioPayload, MAX_AUDIO_SECONDS } from "../audio/attachments";
+import { toInferenceMessages } from "../inference/history";
 import {knownVideoModel,loadVideoCapabilities,readVideoSettings,normalizedVideoSettings,videoApiEstimate,mergeVideoUsage,markVideoAttempt,createVideoState,generateVideoBatch,finishVideoState,type VideoRecord,type VideoState} from "../video";
 import {generateAudioBatch,createAudioGeneration,loadAudioCapabilities,inheritedAudioSettings,type AudioRecord,type AudioGenerationState} from "../audio";
 import {mergeTokenUsage} from "../tokenUsage";
@@ -68,8 +70,10 @@ export async function runSubagentTask(params: {
   });
 
   const existingSubagentId = typeof args.subagentId === "string" && args.subagentId.trim() ? args.subagentId.trim() : undefined;
+  const projectId = host.project?.id ?? null;
+  const roots = host.project ? projectFolders(host.project) : [];
   const existingChat = existingSubagentId
-    ? host.getChats().find((c) => c.id === existingSubagentId && c.parentChatId === host.parentChatId)
+    ? host.getChats().find((c) => c.id === existingSubagentId && !!c.subagent && c.parentChatId === host.parentChatId && c.projectId === projectId)
     : undefined;
   if (existingSubagentId && !existingChat) {
     throw new Error(`Subagent '${existingSubagentId}' was not found in this chat.`);
@@ -124,6 +128,9 @@ export async function runSubagentTask(params: {
     ? args.files.filter((item): item is string => typeof item === "string" && item.trim().length > 0).map((s) => s.trim())
     : [];
   const parentChat = host.getChats().find((c) => c.id === host.parentChatId);
+  if (!parentChat || parentChat.parentChatId || parentChat.projectId !== projectId) throw new Error("Parent chat is no longer available in this scope.");
+  const parentAudio=parentChat.messages.flatMap(m=>[...(m.generatedAudio??[]),...(m.activity??[]).flatMap(a=>a.subagent?.generatedAudio??[])]);
+  const parentImages=parentChat.messages.flatMap(m=>[...(m.generatedImages??[]),...(m.activity??[]).flatMap(a=>a.subagent?.generatedImages??[])]);
   const parentAttachments: Attachment[] = parentChat
     ? parentChat.messages.flatMap((m) => m.attachments ?? [])
     : [];
@@ -131,19 +138,32 @@ export async function runSubagentTask(params: {
   const forwardedAttachments: Attachment[] = [];
   const forwardedProjectPaths: string[] = [];
   for (const ref of requestedFiles) {
-    const base = ref.split(/[\\/]/).pop()?.toLowerCase() ?? ref.toLowerCase();
-    const matched = parentAttachments.find(
-      (att) => att.name.toLowerCase() === ref.toLowerCase() || att.name.toLowerCase() === base,
-    );
+    const candidates = parentAttachments.filter(a => a.name.toLowerCase() === ref.toLowerCase());
+    if (new Set(candidates.map(a => a.dataUrl)).size > 1) throw new Error(`Ambiguous attachment name: ${ref}`);
+    const matched = candidates[0];
     if (matched) {
       if (!forwardedAttachments.some((a) => a.name === matched.name && a.size === matched.size)) {
         forwardedAttachments.push(matched);
       }
-    } else if(parentVideos.some(v=>v.path===ref)){
-      const video=parentVideos.find(v=>v.path===ref)!;
+    } else if(parentImages.some(item=>item.path===ref || item.id===ref)){
+      const item=parentImages.find(item=>item.path===ref || item.id===ref)!;
+      if(!["image/png","image/jpeg","image/webp"].includes(item.mimeType) || (item.bytes??0)>20*1024*1024) throw Error("Unsupported or oversized image reference.");
+      const dataUrl=await invoke<string>("read_generated_image",{path:item.path});
+      if(!dataUrl.startsWith("data:"+item.mimeType+";base64,") || dataUrl.length>28*1024*1024)throw Error("Invalid image reference.");
+      if(!forwardedAttachments.some(a=>a.dataUrl===dataUrl))forwardedAttachments.push({name:item.path.split("/").pop()??item.id,type:item.mimeType,size:item.bytes??Math.ceil(dataUrl.length*0.75),dataUrl});
+    } else if(parentAudio.some(a=>a.path===ref || a.id===ref)){
+      const item=parentAudio.find(a=>a.path===ref || a.id===ref)!;
+      if(!item.mimeType.startsWith("audio/") || item.bytes>25*1024*1024 || (item.duration??0)>MAX_AUDIO_SECONDS)throw Error(t("Некорректный или слишком большой аудиофайл."));
+      const dataUrl=await invoke<string>("read_generated_audio",{path:item.path});
+      audioPayload(dataUrl); // Same MIME and size checks as a normal user attachment.
+      if(!forwardedAttachments.some(a=>a.dataUrl===dataUrl))forwardedAttachments.push({name:item.path.split("/").pop()??item.id,type:item.mimeType,size:item.bytes,dataUrl});
+    } else if(parentVideos.some(v=>v.path===ref || v.id===ref)){
+      const video=parentVideos.find(v=>v.path===ref || v.id===ref)!;
       if(video.bytes>12*1024*1024||(video.duration??61)>60)throw Error(t("Video attachments are limited to 12 MiB and 60 seconds"));
       const dataUrl=await invoke<string>("read_generated_video",{path:video.path});
       if(!forwardedAttachments.some(a=>a.dataUrl===dataUrl))forwardedAttachments.push({name:video.path.split("/").pop()??"video."+video.format,type:video.mimeType,size:video.bytes,dataUrl,videoDuration:video.duration});
+    } else if (!host.project || !roots.length) {
+      throw new Error(`The requested file is not an attachment or generated item in the parent chat: ${ref}`);
     } else if (!forwardedProjectPaths.includes(ref)) {
       forwardedProjectPaths.push(ref);
     }
@@ -156,7 +176,7 @@ export async function runSubagentTask(params: {
   const subagentRequestId = crypto.randomUUID();
   const ctrl = queue.register(subagentChatId, subagentRequestId);
   // Detached from parentCanceled so stopping the parent chat keeps subagents running independently.
-  const isCanceled = () => ctrl.canceled;
+  const isCanceled = () => ctrl.canceled || !host.getChats().some(c => c.id === host.parentChatId && c.projectId === projectId);
   void parentCanceled;
 
   const now = Date.now();
@@ -206,11 +226,12 @@ export async function runSubagentTask(params: {
     },
     activity: assistantActivity.map((e) => ({ ...e })),
     ...(liveImageGeneration ? { imageGeneration: liveImageGeneration } : {}),
+    ...(liveVideoGeneration ? { videoGeneration: liveVideoGeneration } : {}),
     ...(liveAudioGeneration?{audioGeneration:liveAudioGeneration}:{}),
     ...(collectedImages.length > 0 ? { generatedImages: [...collectedImages] } : {}),
     ...(collectedVideo.length?{generatedVideo:[...collectedVideo]}:{}),
     ...(collectedAudio.length?{generatedAudio:[...collectedAudio]}:{}),
-    ...(projectFolders(host.project).length > 0 ? { checkpointId: subagentRequestId } : {}),
+    ...(roots.length > 0 ? { checkpointId: subagentRequestId } : {}),
     ...(collectedSources.length > 0 ? { sources: [...collectedSources] } : {}),
   });
 
@@ -227,12 +248,13 @@ export async function runSubagentTask(params: {
     if (errorText) assistantMsg.error = errorText;
 
     host.setChats((current) => {
+      if (!current.some(c => c.id === host.parentChatId && c.projectId === projectId && !c.parentChatId)) return current;
       const exists = current.some((c) => c.id === subagentChatId);
       if (!exists) {
         const newChat: Chat = {
           id: subagentChatId,
           title: rawName,
-          projectId: host.project.id,
+          projectId: projectId,
           parentChatId: host.parentChatId,
           model: targetDisplayName,
           localModel: targetModel,
@@ -364,7 +386,6 @@ export async function runSubagentTask(params: {
     if (isCanceled()) throw new Error(t("Генерация остановлена"));
     syncChildChat("running");
 
-    const roots = projectFolders(host.project);
     const audioCaps=await loadAudioCapabilities(targetModel);
     const videoCaps=await loadVideoCapabilities(targetModel,host.settings.apiProvider);
     if(knownVideoModel(targetModel,host.settings.apiProvider)&&!videoCaps.generator)throw Error(t("Video model or runtime unavailable"));
@@ -524,7 +545,11 @@ export async function runSubagentTask(params: {
       roots,
       mode: host.accessMode === "confirm" ? "confirm" : "auto",
       planning: false,
-      testEnvironmentOwner:{chatId:subagentChatId,projectId:host.project.id,apiModel:targetModel.startsWith("api:")||host.parentModel.startsWith("api:")},
+      restrictedScope: !host.project,
+      materialChatId: subagentChatId,
+      allowExistingMaterials: false,
+      allowAttachments: false,
+      testEnvironmentOwner:{chatId:subagentChatId,projectId:projectId,apiModel:targetModel.startsWith("api:")||host.parentModel.startsWith("api:")},
     });
     toolsPrepared = true;
 
@@ -605,7 +630,7 @@ export async function runSubagentTask(params: {
       : [];
 
     const systemPrompt = [
-      `You are an isolated CosmoCode project subagent named "${rawName}" working inside project "${host.project.name}".`,
+      host.project ? `You are an isolated CosmoCode subagent named "${rawName}" working inside project "${host.project.name}".` : `You are an isolated CosmoCode subagent named "${rawName}" working for the current chat. You have no project folder or access to other chats.`,
       roots.length > 0
         ? `Project root folder(s): ${roots.join(" ; ")}. ALWAYS pass absolute paths inside "${roots[0]}" (or exact paths accepted by the file tools) when reading, creating, or editing project files.`
         : "No project folder is configured on disk.",
@@ -613,7 +638,7 @@ export async function runSubagentTask(params: {
       repoMapSection,
       projectRulesSection,
       memorySection,
-      "Focus strictly on the assigned task. You have full project tools (files, code search/edit, commands, documents DOCX/PPTX/XLSX/PDF, web search, skills, MCP).",
+      "Focus strictly on the assigned task. Use only tools available in this context, within their stated permissions.",
       "Always verify that files you create or edit actually succeeded before reporting completion. If a tool returns an error, inspect the error and fix the path/arguments.",
       "You cannot spawn nested subagents. Use message_parent to report progress, key findings, blockers, or your completed result to the parent coordinator.",
       "You may either provide a concise final report in your last response or deliver your result via message_parent and finish immediately.",
@@ -622,11 +647,10 @@ export async function runSubagentTask(params: {
       .join("\n\n");
 
     const attachmentContextParts: string[] = [];
-    const forwardedImages: string[] = [];
+    const media = forwardedAttachments.filter(a => /^(?:image|video|audio)\//.test(a.type));
+    const nativeMedia = media.length ? toInferenceMessages([{role: 'user', text: rawTask, attachments: media}])[0] : undefined;
     for (const att of forwardedAttachments) {
       if (att.type.startsWith("image/") && att.dataUrl) {
-        const b64 = att.dataUrl.includes(",") ? att.dataUrl.split(",").pop()! : att.dataUrl;
-        if (b64) forwardedImages.push(b64);
         attachmentContextParts.push(`[Attached image from parent chat: ${att.name}]`);
       } else if (att.extractedText) {
         attachmentContextParts.push(
@@ -651,7 +675,9 @@ export async function runSubagentTask(params: {
       {
         role: "user",
         content: taskPrompt,
-        ...(forwardedImages.length > 0 ? { images: forwardedImages } : {}),
+        ...(nativeMedia?.images?.length ? {images:nativeMedia.images} : {}),
+        ...(nativeMedia?.videos?.length ? {videos:nativeMedia.videos} : {}),
+        ...(nativeMedia?.audios?.length ? {audios:nativeMedia.audios} : {}),
       },
     ];
 
@@ -699,13 +725,14 @@ export async function runSubagentTask(params: {
       thinkingPreference,
       roots,
       query: rawTask,
+      forwardedAttachments,
       tools: prepared.tools ?? [],
       canceled: isCanceled,
       approve: (req) =>
         host.requestToolApproval(req, subagentRequestId, t("Субагент «{{name}}»", { name: rawName })),
       onActivity: (event) => {
         if(event.agentBrowser)host.setChats(current=>current.map(chat=>chat.id===subagentChatId?{...chat,agentBrowserUsed:true,agentBrowserId:event.agentBrowser!.id}:chat.id===host.parentChatId?{...chat,agentBrowserUsed:true}:chat));
-        if(event.testEnvironment)host.setChats(current=>current.map(chat=>chat.id===subagentChatId?{...chat,testEnvironmentUsed:true,testEnvironmentId:event.testEnvironment!.id,testEnvironmentRevision:event.testEnvironment!.revision,testEnvironmentProjectId:host.project.id}:chat.id===host.parentChatId?{...chat,testEnvironmentUsed:true}:chat));
+        if(event.testEnvironment)host.setChats(current=>current.map(chat=>chat.id===subagentChatId?{...chat,testEnvironmentUsed:true,testEnvironmentId:event.testEnvironment!.id,testEnvironmentRevision:event.testEnvironment!.revision,testEnvironmentProjectId:projectId}:chat.id===host.parentChatId?{...chat,testEnvironmentUsed:true}:chat));
         if (event.kind !== "reasoning") {
           stepCount = assistantActivity.filter((e) => e.kind !== "reasoning").length + 1;
         }

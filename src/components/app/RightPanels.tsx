@@ -1,3 +1,4 @@
+import { scopedSubagents } from "../../lib/subagents/history";
 import type { Dispatch, SetStateAction } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { t } from "../../i18n";
@@ -77,7 +78,7 @@ export function RightPanels({
   chats,
   setChats,
   setProjects,
-  projectTab,
+  projectTab: requestedTab,
   setProjectTab,
   activeSubagentId,
   setActiveSubagentId,
@@ -101,6 +102,10 @@ export function RightPanels({
   budgetLimitUSD,
   onBudgetLimitChange,
 }: RightPanelsProps) {
+  const tabs: RightPanelsProps["projectTab"][] = selectedProject
+    ? ["files", ...(selectedChat ? ["created" as const] : []), "context", "subagents", ...(diffTarget ? ["diff" as const] : [])]
+    : ["created","subagents"];
+  const projectTab = tabs.includes(requestedTab) ? requestedTab : tabs[0];
   return (
     <>
       {imageEditorTarget&&<ResizablePanel inactive={!projectPanelOpen||settingsOpen} className="image-editor-panel-shell" defaultWidth={420}><ImageEditorWorkspace image={imageEditorTarget} onClose={()=>{setImageEditorTarget(null);setProjectPanelOpen(false);}} onSaved={image=>{setImageEditorTarget(image);window.dispatchEvent(new Event("stored-images-changed"));}}/></ResizablePanel>}
@@ -136,7 +141,7 @@ export function RightPanels({
         !imageEditorTarget &&
         !documentPreview &&
         !planPreview &&
-        selectedProject && (
+        (selectedProject || selectedChat) && (
           <ResizablePanel
             inactive={!projectPanelOpen}
             className={`${projectTab === "diff" && diffTarget ? "showing-diff" : ""}`}
@@ -144,11 +149,10 @@ export function RightPanels({
             <div
               className="project-panel-tabs"
               role="tablist"
-              aria-label={t("Панель проекта")}
+              aria-label={selectedProject?t("Панель проекта"):t("Панель чата")}
               onKeyDown={(event) => {
                 if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
                 event.preventDefault();
-                const tabs = ["files", "created", "context", "subagents", ...(diffTarget ? ["diff"] : [])] as const;
                 const index = tabs.indexOf(projectTab);
                 const next =
                   tabs[
@@ -162,14 +166,10 @@ export function RightPanels({
                 document.getElementById("project-" + next + "-tab")?.focus();
               }}
             >
-              {(["files", "created", "context", "subagents", ...(diffTarget ? ["diff"] : [])] as const).map((tab) => {
+              {tabs.map((tab) => {
                 const subagentCount =
                   tab === "subagents"
-                    ? chats.filter(
-                        (c) =>
-                          c.subagent &&
-                          (selectedChatId ? c.parentChatId === selectedChatId : c.projectId === selectedProject.id),
-                      ).length
+                    ? scopedSubagents(chats, selectedProject?.id ?? null, selectedChatId).length
                     : 0;
                 return (
                   <button
@@ -190,16 +190,14 @@ export function RightPanels({
                             ? "Субагенты"
                             : tab === "diff"
                               ? "Изменения"
-                              : tab === "github"
-                                ? "GitHub"
-                                : "Токены",
+                              : "Созданные",
                     )}
                     {subagentCount > 0 ? ` (${subagentCount})` : ""}
                   </button>
                 );
               })}
             </div>
-            {projectTab === "created" && selectedChat ? <ChatMaterialsPanel key={selectedChat.id} chat={selectedChat} onClose={()=>setProjectPanelOpen(false)} onDocument={id=>setDocumentPreview(id)} loadMessages={loadSubagentMessages}/> : projectTab === "diff" && diffTarget ? (
+            {projectTab === "created" && selectedChat ? <div id="project-created-content" role="tabpanel" aria-labelledby="project-created-tab" className="project-tab-content"><ChatMaterialsPanel key={selectedChat.id} chat={selectedChat} onClose={()=>setProjectPanelOpen(false)} onDocument={id=>setDocumentPreview(id)} loadMessages={loadSubagentMessages}/></div> : projectTab === "diff" && diffTarget ? (
               <div
                 id="project-diff-content"
                 role="tabpanel"
@@ -269,7 +267,7 @@ export function RightPanels({
                   onClose={() => setProjectPanelOpen(false)}
                 />
               </div>
-            ) : projectTab === "context" ? (
+            ) : projectTab === "context" && selectedProject ? (
               <div
                 id="project-context-content"
                 role="tabpanel"
@@ -283,7 +281,7 @@ export function RightPanels({
                   onClose={() => setProjectPanelOpen(false)}
                 />
               </div>
-            ) : (
+            ) : selectedProject ? (
               <div
                 id="project-files-content"
                 role="tabpanel"
@@ -316,7 +314,7 @@ export function RightPanels({
                   onOpenTerminal={openProjectTerminal}
                 />
               </div>
-            )}
+            ) : null}
           </ResizablePanel>
         )}
 
@@ -353,7 +351,6 @@ export function RightPanels({
           )}
         </InsightDialog>
       )}
-      {projectPanelOpen&&!settingsOpen&&!storageOpen&&!imageEditorTarget&&!documentPreview&&!planPreview&&!selectedProject&&selectedChat&&<ResizablePanel><ChatMaterialsPanel key={selectedChat.id} chat={selectedChat} onClose={()=>setProjectPanelOpen(false)} onDocument={id=>setDocumentPreview(id)} loadMessages={loadSubagentMessages}/></ResizablePanel>}
     </>
   );
 }
