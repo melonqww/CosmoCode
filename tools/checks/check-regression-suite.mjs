@@ -3,7 +3,7 @@ import {mkdir,writeFile,realpath} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {regressionOutput} from './regression-output.mjs';
 const root='tests/.performance-runtime';await mkdir(root,{recursive:true});
-const suites=['system-offline','agent-loop','agent-reliability','sidebar','skills','chemistry','storage','catalog:updates','catalog:notices','mcp:events','sounds','questions','plan-progress','task-state','task-completion','tool-recovery','runtime-upgrades','code-search','chat-continuity','prompt-efficiency','runtime-regressions','project-git','token-usage'];
+const suites=['system-offline','agent-loop','agent-reliability','sidebar','skills','skill-fixtures','chemistry','storage','catalog:updates','catalog:notices','mcp:events','sounds','questions','plan-progress','task-state','task-completion','tool-recovery','runtime-upgrades','code-search','chat-continuity','prompt-efficiency','runtime-regressions','project-git','token-usage'];
 const external=['catalog:updates','skills'];
 suites.push('transfers','transfer-contract','obsidian-lifecycle','obsidian-sessions','model-display-names','thinking-badge','model-speeds','transfer-speed','library-preparation','chat-review','message-rail','pdf-read','extension-transfers','free-search');
 suites.push('localization','agent-access', 'agent-browser','test-environment','audio','video','video-input');

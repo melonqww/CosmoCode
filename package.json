@@ -22,6 +22,7 @@
     "test:sidebar": "node tools/checks/check-sidebar-activity.mjs",
     "test:agent-real": "node tools/checks/check-agent-real.mjs",
     "test:skills": "node tools/checks/check-skills.mjs",
+    "test:skill-fixtures": "node tools/checks/check-skill-fixtures.mjs",
     "test:subagents": "node tools/checks/check-subagents.mjs",
     "test:chemistry": "node tools/checks/check-chemistry.mjs",
     "test:audio": "node tools/checks/check-audio.mjs",
